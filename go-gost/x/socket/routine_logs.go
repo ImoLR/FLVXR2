@@ -21,7 +21,9 @@ func isRoutineCommand(command string) bool {
 	// 「收到命令」 line per push, ~1350/h on node 32); failures as above.
 	// MonitorPort (plan 255): the panel re-sends the full check-port list on
 	// every reconnect; the manager logs real opens / closes itself.
-	case "TcpPing", "PipePing", "ServiceMonitorCheck", "GetServiceClientIPs", "ListServices", "ApplyLandingDesired", "SetQuotaGroups", "MonitorPort", "LeiKwanHostSync":
+	// LandingPeerRtt (plan 335): the 利群「端内」 measurement asks the exit
+	// node every 2 min (~700 「收到命令」 lines a day on Fachost); read-only.
+	case "TcpPing", "PipePing", "ServiceMonitorCheck", "GetServiceClientIPs", "ListServices", "ApplyLandingDesired", "SetQuotaGroups", "MonitorPort", "LeiKwanHostSync", "LandingPeerRtt":
 		return true
 	default:
 		return false
@@ -54,6 +56,8 @@ func routineCommandTarget(cmd CommandMessage) string {
 		return fmt.Sprintf("tunnel=%d/127.0.0.1:%d", req.TunnelID, req.Port)
 	case "ServiceMonitorCheck":
 		return strings.ToLower(req.Type) + ":" + strings.TrimSpace(req.Target)
+	case "LandingPeerRtt":
+		return "port=" + strconv.Itoa(req.Port)
 	case "GetServiceClientIPs":
 		sort.Slice(req.ForwardIDs, func(i, j int) bool { return req.ForwardIDs[i] < req.ForwardIDs[j] })
 		return fmt.Sprint(req.ForwardIDs)

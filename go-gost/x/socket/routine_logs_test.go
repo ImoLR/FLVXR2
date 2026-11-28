@@ -206,3 +206,24 @@ func TestOtherRoutineSuccessesAreSilent(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+// Plan 335: the 利群「端内」 measurement (LandingPeerRtt every 2 min) writes
+// no 「收到命令」 line; the response is unchanged and a failure is still
+// logged once (first + summary + recovery, as for the other routine ones).
+func TestLandingPeerRttIsRoutine(t *testing.T) {
+	reporter, peer := routineTestReporter(t)
+	out := captureRoutineOutput(t, func() {
+		for i := 0; i < 30; i++ {
+			reporter.routeCommand(CommandMessage{Type: "LandingPeerRtt", RequestId: fmt.Sprint(i), Data: map[string]interface{}{"port": 30001, "max": 16}})
+			if r := readRoutineResponse(t, peer); r.Type != "LandingPeerRttResponse" || r.RequestId != fmt.Sprint(i) {
+				t.Fatalf("response changed: %+v", r)
+			}
+		}
+	})
+	if strings.Contains(out, "收到命令") || strings.Count(out, "首次失败") > 1 || strings.Count(out, "\n") > 1 {
+		t.Fatal(out)
+	}
+	if got := routineCommandTarget(CommandMessage{Type: "LandingPeerRtt", Data: map[string]interface{}{"port": 30001, "max": 16}}); got != "port=30001" {
+		t.Fatalf("target = %q", got)
+	}
+}
