@@ -62,12 +62,12 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
 - [x] On-connect report via the checker; `sendPublicIPs` returns success
 - [x] Agent unit tests: fake panel over tcp4/tcp6, debounce (flaky answer ignored), fallback rate,
       no change = no report, spacing, failed send retried, invalid / wrong-family answers ignored
-- [ ] Netns E2E (scripts/public-ip-e2e): real panel + real agent, NAT router netns, WS on IPv6,
+- [x] Netns E2E (scripts/public-ip-e2e): real panel + real agent, NAT router netns, WS on IPv6,
       SNAT IPv4 change → reported_ip_v4 + fake-CF PUT within ~2 min, WS not reconnected;
       base agent comparison + RSS/CPU/fd numbers
 - [x] go vet + go test (go-backend SQLite ./..., PG handler/repo/contract; go-gost/x socket etc.)
       vs baseline failures
-- [ ] Ledger row (build finished)
+- [x] Ledger row (build finished)
 - [ ] Release (next free fork) + panel upgrade + checks
 - [ ] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
       Tcscloud Seednet (idle → now; busy → 02–06 TW / quiet moment; never 03:45–04:25 TW);
@@ -89,3 +89,10 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
   45.88.0.10 → 45.88.0.20 → reported_ip_v4 + fake-CF PUT after 62 s (panel + ip.sb agreed in one
   round), WS not reconnected. Lab note: in the netns Happy Eyeballs put the WS on IPv4, so the lab
   pins 面板连接 IPv6 only (the check itself still dials both families).
+- Full E2E (18:05–18:17 UTC, result in run dir work/e2e-result.json): **base agent (fork.181 code)**: WS
+  IPv6, connect report 45.88.0.10, SNAT → .20, **180 s later still 45.88.0.10** (bug reproduced).
+  **New agent**: connect report 45.88.0.10 + IPv6; change → reported_ip_v4 45.88.0.20 and fake-CF PUT
+  at **99.6 s**, exactly 1 PUT, WS sessions 1 (no reconnect), log 「公网 IPv4 变化：45.88.0.10 →
+  45.88.0.20（面板 + 备用查询）」. Idle 300 s: 0 reports, 0 CF calls, panel SYNs 1.0/min IPv4 +
+  1.0/min IPv6 (base agent 0 / 0.5 — other agent HTTP). Agent idle 120 s: new CPU 0.275 % RSS 53.5 MB
+  8 threads 10 fds vs base 0.292 % 54.5 MB 8 / 10. Panel log: 0 whoami lines.
