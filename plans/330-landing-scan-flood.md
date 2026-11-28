@@ -1,4 +1,4 @@
-# 330 — 「禁止端口扫描」 第 4 项「单目标洪水」（先仅告警一周）— BUILD ONLY
+# 330 — 「禁止端口扫描」 第 4 项「单目标洪水」（先仅告警一周）— BUILT (build only, waiting for the user's OK on the screens)
 
 Base: tag `3.0.27-fork.181` (branch started at fork.180, rebased) · branch `feature/3.0.27-landing-scan-flood` · build only
 (release ≈ fork.182 after the user approves the screens). Brief: `/root/flvx-workers/runs/landing-scan-flood/brief.md`
@@ -34,11 +34,30 @@ Core f1311cd, contract `/root/flvx-workers/contracts/landing-scan-guard-v1.md` �
 - [x] Panel: events (observe rows, labels), admin notice, TG rate limit, peak view, user view only in block mode
 - [x] Panel tests (handler + contract, SQLite + PostgreSQL): byte-identical payload for old agents / off / shares,
       observe never disables, block disables + unblock, peaks max + prune, TG rate limit
-- [ ] UI: 内置 row flood line + mode switch + peak line (admin), user locked view (block only), event list, node card
+- [x] UI: 内置 row flood line + mode switch + peak line (admin), user locked view (block only), event list, node card
       reason, 「需要升级节点」 / 「共享服务器暂不支持」 / Core 需重启; desktop + H5
-- [ ] Gates: go build + vet (go-backend, go-gost, go-gost/x), go test (+ contract SQLite + PG), frontend tsc / build /
+- [x] Gates: go build + vet (go-backend, go-gost, go-gost/x), go test (+ contract SQLite + PG), frontend tsc / build /
       lint vs base
 - [x] Resource numbers (agent CPU / RSS at 200 and 2000 new conns/s, panel writes)
-- [ ] Screens gallery `/root/mmwx-preview/landing-scan-flood/` (:8791), desktop 1440 + H5 390, light + dark
-- [ ] Release notes `runs/landing-scan-flood/release-notes.md`, push, CI green
-- [ ] final.md + summary.md
+- [x] Screens gallery `/root/mmwx-preview/landing-scan-flood/` (:8791), desktop 1440 + H5 390, light + dark
+- [x] Release notes `runs/landing-scan-flood/release-notes.md`, push, CI green
+- [x] final.md + summary.md
+
+## Results
+- Commits: efb4006d (agent + Core pin), bb761b82 (panel), 7134ece2 (lab numbers), 3bbe148e (UI), + this doc.
+- Agent: unit tests (fake Core) all pass; real-Core upgrade v1.4.83 → v1.4.96 passes; `TestScanFloodNetnsE2E` (own netns
+  flvxsf-*): observe 300/300 served, 1 notice, peak 300, no repeat; block 199 reached, 200th refused, 解除禁用 back in
+  347 ms; chain egress 400 dials → 0 counted; old Core v1.4.83: flood state core_update, flood passes, v1 vertical hit
+  still caught. Plan-202 `TestScanGuardNetnsE2E` passes on the new Core.
+- Resources (netns, 20 s per run, both orders): scan read per 10 s tick 0.6–6 ms; agent CPU 0.05–0.25 %; Core CPU at
+  2000 new conns/s 123–129 % with or without flood (noise); 2000/s to one target in 仅告警: 40000/40000 served, 1 notice.
+- Panel: handler flow test + contract tests SQLite + PostgreSQL pass. Old agents / 关闭 / shares: payload and revision
+  byte-identical. Peaks written only when they rise.
+- Gates on 3bbe148e: go-backend build + vet ok, `go test ./...` 29/30 packages ok — `TestUserAccessCleanupContract/postgres`
+  failed once in the full run (tunnel-grant user names, untouched area) and passed 2/2 alone on the branch and 2/2 on the
+  fork.181 base, and the whole contract package re-run passed (SQLite + PG) → flaky; go-gost/x + go-gost build / vet / test ok; frontend tsc ok, build ok, eslint on the changed files
+  0 errors / 0 warnings (base 0 / 0). CI 46175666309 green.
+- Screens: http://104.145.236.29:8791/landing-scan-flood/ (48 PNG, desktop 1440 + H5 390, light + dark, TG sample text),
+  lab = branch paneld on a copy of the prod DB in a loopback-only netns, test user test-flood (lab only); 72/72 checks,
+  0 page errors. DB copy deleted afterwards.
+- Release notes: `/root/flvx-workers/runs/landing-scan-flood/release-notes.md`.
