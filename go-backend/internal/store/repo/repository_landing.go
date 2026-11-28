@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"go-backend/internal/landingcustom"
-	"go-backend/internal/landingegress"
 	"go-backend/internal/store/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -875,7 +874,7 @@ func (r *Repository) createLandingNode(userID, serverID int64, name, protocol st
 				return err
 			}
 			if block != nil {
-				return errors.New(landingegress.ScanCreateMessage(block.Reason()))
+				return errors.New(block.CreateMessage())
 			}
 		}
 		limit, _, err := effectiveLandingMaxNodes(tx, &u)

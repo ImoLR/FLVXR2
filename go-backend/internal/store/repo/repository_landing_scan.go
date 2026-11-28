@@ -23,6 +23,21 @@ import (
 // applies Desired.scan_guard and reports scan hits.
 const LandingScanGuardVersion = 1
 
+// LandingScanFloodVersion (plan 330): landing_scan_guard 2 also applies the
+// 单目标洪水 keys and reports notices / peaks / the flood state.
+const LandingScanFloodVersion = 2
+
+// Plan 330 peaks: kept 30 days; the admin view shows the last 7.
+const (
+	landingScanPeakKeepDays = 30
+	LandingScanPeakViewDays = 7
+)
+
+var landingScanDayZone = time.FixedZone("UTC+8", 8*3600)
+
+// LandingScanDay is a day key of the peaks (UTC+8).
+func LandingScanDay(t time.Time) string { return t.In(landingScanDayZone).Format("2006-01-02") }
+
 // Event retention: 30 days AND at most 5000 rows.
 const (
 	landingScanEventKeep    = 30 * 24 * time.Hour
@@ -42,6 +57,29 @@ type LandingScanHit struct {
 	Seq        int64     `json:"seq"`
 }
 
+// LandingFloodPeak (plan 330) is one node's daily peak as reported by the
+// agent (Status.scan_guard.flood_peaks).
+type LandingFloodPeak struct {
+	ID         int64     `json:"id"`
+	InboundTag string    `json:"inbound_tag"`
+	Day        string    `json:"day"`
+	Count      int       `json:"count"`
+	Host       string    `json:"host"`
+	Port       int       `json:"port"`
+	WindowS    int       `json:"window_s"`
+	At         time.Time `json:"at"`
+}
+
+// LandingScanReport is the agent's Status.scan_guard as recorded: the v1
+// state + hits (nodes disabled), and (plan 330) the flood state + observe
+// notices (recorded, nothing disabled).
+type LandingScanReport struct {
+	State      string
+	FloodState *string // nil = not reported (older agent / share): kept
+	Hits       []LandingScanHit
+	Notices    []LandingScanHit
+}
+
 // LandingScanBlock is the reason stored on a disabled node (ScanBlock JSON).
 type LandingScanBlock struct {
 	Type    string `json:"type"`
@@ -56,6 +94,23 @@ type LandingScanBlock struct {
 // Reason is the short text of the block (see landingegress.ScanReason).
 func (b LandingScanBlock) Reason() string {
 	return landingegress.ScanReason(b.Type, b.Count, b.Port, b.Host, b.WindowS)
+}
+
+// UserMessage is the owner's message on the disabled node (plan 330: its
+// own wording for a 单目标洪水 block).
+func (b LandingScanBlock) UserMessage() string {
+	if b.Type == landingegress.ScanFlood {
+		return landingegress.FloodUserMessage(b.Count, b.Port, b.Host, b.WindowS)
+	}
+	return landingegress.ScanUserMessage(b.Reason())
+}
+
+// CreateMessage is the plan-205 新建 refusal.
+func (b LandingScanBlock) CreateMessage() string {
+	if b.Type == landingegress.ScanFlood {
+		return landingegress.FloodCreateMessage(b.Count, b.Port, b.Host, b.WindowS)
+	}
+	return landingegress.ScanCreateMessage(b.Reason())
 }
 
 // LandingScanBlockOf decodes a node's reason (nil = not scan-blocked).
@@ -81,6 +136,8 @@ type LandingScanNotice struct {
 	NodeName   string
 	UserID     int64
 	Block      LandingScanBlock
+	// Observe (plan 330): a 仅告警 notice, the node was not disabled.
+	Observe bool
 }
 
 func scanGuardFromSetting(s model.LandingEgressSetting) landingegress.ScanGuard {
@@ -89,10 +146,15 @@ func scanGuardFromSetting(s model.LandingEgressSetting) landingegress.ScanGuard 
 	for _, f := range []struct {
 		v   int
 		dst *int
-	}{{s.ScanHorizontal, &g.Horizontal}, {s.ScanHorizontalWeb, &g.HorizontalWeb}, {s.ScanVertical, &g.Vertical}, {s.ScanTotal, &g.Total}} {
+	}{{s.ScanHorizontal, &g.Horizontal}, {s.ScanHorizontalWeb, &g.HorizontalWeb}, {s.ScanVertical, &g.Vertical}, {s.ScanTotal, &g.Total},
+		{s.ScanFlood, &g.Flood}, {s.ScanFloodWindowS, &g.FloodWindowS}} {
 		if f.v > 0 {
 			*f.dst = f.v
 		}
+	}
+	switch s.ScanFloodMode {
+	case landingegress.FloodObserve, landingegress.FloodBlock, landingegress.FloodOff:
+		g.FloodMode = s.ScanFloodMode
 	}
 	return g
 }
@@ -121,8 +183,9 @@ func (r *Repository) SaveLandingScanGuard(g landingegress.ScanGuard) error {
 	on := g.On
 	row := model.LandingEgressSetting{ID: 1, SourceWhitelist: "[]", GlobalForced: "[]", GlobalDefault: "[]", GlobalAction: landingegress.ActionDirect,
 		BuiltinScanGuard: &on, ScanHorizontal: g.Horizontal, ScanHorizontalWeb: g.HorizontalWeb, ScanVertical: g.Vertical, ScanTotal: g.Total,
+		ScanFlood: g.Flood, ScanFloodWindowS: g.FloodWindowS, ScanFloodMode: g.FloodMode,
 		GlobalSeedVersion: landingGlobalSeedVersion, PresetSeedVersion: landingPresetSeedVersion, UpdatedTime: time.Now().UnixMilli()}
-	return r.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"builtin_scan_guard", "scan_horizontal", "scan_horizontal_web", "scan_vertical", "scan_total"})}).Create(&row).Error
+	return r.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"builtin_scan_guard", "scan_horizontal", "scan_horizontal_web", "scan_vertical", "scan_total", "scan_flood", "scan_flood_window_s", "scan_flood_mode"})}).Create(&row).Error
 }
 
 // RecordLandingScanStatus stores the agent's guard state and records the
@@ -132,24 +195,43 @@ func (r *Repository) SaveLandingScanGuard(g landingegress.ScanGuard) error {
 // next push sends back as scan_guard.seen. It returns the nodes it disabled
 // and whether the high-water mark moved (the agent then needs a push).
 func (r *Repository) RecordLandingScanStatus(serverID int64, state string, hits []LandingScanHit, now time.Time) ([]LandingScanNotice, bool, error) {
-	var notices []LandingScanNotice
+	notices, _, advanced, err := r.RecordLandingScanReport(serverID, LandingScanReport{State: state, Hits: hits}, now)
+	return notices, advanced, err
+}
+
+// RecordLandingScanReport is RecordLandingScanStatus plus (plan 330) the
+// flood state and the observe notices: each notice becomes one event
+// (observe, nothing disabled) in the same transaction and moves the same
+// high-water mark (hits and notices share the Core's seq counter). It
+// returns the disabled nodes, the recorded notices and whether the mark moved.
+func (r *Repository) RecordLandingScanReport(serverID int64, rep LandingScanReport, now time.Time) ([]LandingScanNotice, []LandingScanNotice, bool, error) {
+	var notices, observed []LandingScanNotice
 	advanced := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var s model.LandingServer
-		if err := tx.Select("id", "name", "source", "scan_seen_seq", "scan_state").First(&s, serverID).Error; err != nil {
+		if err := tx.Select("id", "name", "source", "scan_seen_seq", "scan_state", "scan_flood_state").First(&s, serverID).Error; err != nil {
 			return err
 		}
 		updates := map[string]any{}
-		if state != s.ScanState {
-			updates["scan_state"] = state
+		if rep.State != s.ScanState {
+			updates["scan_state"] = rep.State
 		}
-		fresh := []LandingScanHit{}
+		if rep.FloodState != nil && *rep.FloodState != s.ScanFloodState {
+			updates["scan_flood_state"] = *rep.FloodState
+		}
+		type entry struct {
+			LandingScanHit
+			observe bool
+		}
+		fresh := []entry{}
 		top := s.ScanSeenSeq
-		for _, h := range hits {
-			if h.Seq > s.ScanSeenSeq && h.InboundTag != "" {
-				fresh = append(fresh, h)
-				if h.Seq > top {
-					top = h.Seq
+		for i, list := range [][]LandingScanHit{rep.Hits, rep.Notices} {
+			for _, h := range list {
+				if h.Seq > s.ScanSeenSeq && h.InboundTag != "" {
+					fresh = append(fresh, entry{h, i == 1})
+					if h.Seq > top {
+						top = h.Seq
+					}
 				}
 			}
 		}
@@ -187,10 +269,13 @@ func (r *Repository) RecordLandingScanStatus(serverID int64, state string, hits 
 					kind = kind[:16]
 				}
 				block := LandingScanBlock{Type: kind, Count: h.Count, Port: h.Port, Host: host, WindowS: h.WindowS, At: at, Seq: h.Seq}
-				ev := model.LandingScanEvent{LandingServerID: serverID, Seq: h.Seq, Type: kind, Count: h.Count, Port: h.Port, Host: host, WindowS: h.WindowS, HitAt: at, CreatedTime: nowMs}
+				ev := model.LandingScanEvent{LandingServerID: serverID, Seq: h.Seq, Type: kind, Count: h.Count, Port: h.Port, Host: host, WindowS: h.WindowS, HitAt: at, CreatedTime: nowMs, Observe: h.observe}
 				ev.LandingNodeID, ev.UserID, ev.NodeName = n.ID, n.UserID, n.Name
-				// A node already disabled by a scan keeps its first reason.
-				if n.ScanBlockedAt == 0 && !n.DeletePending {
+				if h.observe {
+					// Plan 330 仅告警: recorded and reported, nothing disabled.
+					observed = append(observed, LandingScanNotice{ServerID: serverID, ServerName: s.Name, NodeID: n.ID, NodeName: n.Name, UserID: n.UserID, Block: block, Observe: true})
+				} else if n.ScanBlockedAt == 0 && !n.DeletePending {
+					// A node already disabled by a scan keeps its first reason.
 					raw, _ := json.Marshal(block)
 					if err := tx.Model(&model.LandingNode{}).Where("id = ?", n.ID).Updates(map[string]any{"status": "disabled", "auto_disabled": false, "scan_blocked_at": nowMs, "scan_block": string(raw), "updated_time": nowMs}).Error; err != nil {
 						return err
@@ -220,9 +305,9 @@ func (r *Repository) RecordLandingScanStatus(serverID int64, state string, hits 
 		return tx.Model(&model.LandingServer{}).Where("id = ?", serverID).Updates(updates).Error
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
-	return notices, advanced, nil
+	return notices, observed, advanced, nil
 }
 
 // landingScanOpenBlock matches the events that disabled a node and were not
@@ -442,7 +527,7 @@ func (r *Repository) ListLandingScanEvents(nodeID int64, limit int) ([]LandingSc
 	out := make([]LandingScanEventView, 0, len(rows))
 	for _, e := range rows {
 		out = append(out, LandingScanEventView{LandingScanEvent: e, ServerName: servers[e.LandingServerID], UserName: names[e.UserID],
-			Reason: landingegress.ScanReason(e.Type, e.Count, e.Port, e.Host, e.WindowS), TypeLabel: landingegress.ScanTypeLabel(e.Type), NodeBlocked: blocked[e.LandingNodeID]})
+			Reason: landingegress.ScanReason(e.Type, e.Count, e.Port, e.Host, e.WindowS), TypeLabel: landingegress.ScanEventLabel(e.Type, e.Observe), NodeBlocked: blocked[e.LandingNodeID]})
 	}
 	return out, total, nil
 }
@@ -468,4 +553,159 @@ func NativeLandingScanTargets(nodes []model.LandingNode, serverID int64, isExtra
 	}
 	sort.Strings(tags)
 	return tags
+}
+
+// LandingScanFloodPayload (plan 330) adds the 单目标洪水 keys to a native
+// payload for an agent with landing_scan_guard 2 while the rule is on and
+// the mode is not 关闭 (otherwise the payload stays the plan-202 one).
+func LandingScanFloodPayload(payload map[string]interface{}, g landingegress.ScanGuard) {
+	if payload == nil || !g.FloodActive() {
+		return
+	}
+	payload["flood"], payload["flood_window_s"], payload["flood_action"] = g.Flood, g.FloodWindowS, g.FloodMode
+}
+
+// RecordLandingScanPeaks (plan 330) raises the stored daily peak of each
+// reported node (one row per node and day, only when the count is higher;
+// nodes are checked against the server) and drops peaks older than 30 days.
+// The caller sends only peaks that rose since its last write.
+func (r *Repository) RecordLandingScanPeaks(serverID int64, peaks []LandingFloodPeak, now time.Time) error {
+	if len(peaks) == 0 {
+		return nil
+	}
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		tags := make([]string, 0, len(peaks))
+		for _, p := range peaks {
+			tags = append(tags, p.InboundTag)
+		}
+		var nodes []model.LandingNode
+		if err := tx.Select("id", "user_id", "inbound_tag").Where("landing_server_id = ? AND inbound_tag IN ?", serverID, tags).Find(&nodes).Error; err != nil {
+			return err
+		}
+		byTag := map[string]model.LandingNode{}
+		for _, n := range nodes {
+			byTag[n.InboundTag] = n
+		}
+		nowMs := now.UnixMilli()
+		rows := []model.LandingScanPeak{}
+		for _, p := range peaks {
+			n, ok := byTag[p.InboundTag]
+			if !ok || p.Count <= 0 || len(p.Day) != 10 {
+				continue
+			}
+			host := p.Host
+			if len(host) > 64 {
+				host = host[:64]
+			}
+			at := p.At.UnixMilli()
+			if p.At.IsZero() {
+				at = nowMs
+			}
+			rows = append(rows, model.LandingScanPeak{LandingNodeID: n.ID, Day: p.Day, LandingServerID: serverID, UserID: n.UserID, Count: p.Count, Host: host, Port: p.Port, WindowS: p.WindowS, At: at, UpdatedTime: nowMs})
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "landing_node_id"}, {Name: "day"}},
+			DoUpdates: clause.AssignmentColumns([]string{"count", "host", "port", "window_s", "at", "updated_time", "landing_server_id", "user_id"}),
+			Where:     clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "landing_scan_peak.count < excluded.count"}}},
+		}).Create(&rows).Error; err != nil {
+			return err
+		}
+		return tx.Where("day < ?", LandingScanDay(now.AddDate(0, 0, -landingScanPeakKeepDays))).Delete(&model.LandingScanPeak{}).Error
+	})
+}
+
+// LandingScanPeakView is one node's highest 单目标洪水 count of the last days.
+type LandingScanPeakView struct {
+	model.LandingScanPeak
+	NodeName   string `json:"nodeName"`
+	ServerName string `json:"serverName"`
+	UserName   string `json:"userName"`
+	Target     string `json:"target"`
+}
+
+// LandingScanPeaks returns, per node, the highest stored peak of the last
+// `days` days (UTC+8, today included), highest first, at most limit rows.
+func (r *Repository) LandingScanPeaks(now time.Time, days, limit int) ([]LandingScanPeakView, error) {
+	var rows []model.LandingScanPeak
+	if err := r.db.Where("day >= ?", LandingScanDay(now.AddDate(0, 0, 1-days))).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	best := map[int64]model.LandingScanPeak{}
+	for _, p := range rows {
+		if cur, ok := best[p.LandingNodeID]; !ok || p.Count > cur.Count || (p.Count == cur.Count && p.At > cur.At) {
+			best[p.LandingNodeID] = p
+		}
+	}
+	list := make([]model.LandingScanPeak, 0, len(best))
+	for _, p := range best {
+		list = append(list, p)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Count != list[j].Count {
+			return list[i].Count > list[j].Count
+		}
+		return list[i].LandingNodeID < list[j].LandingNodeID
+	})
+	if limit > 0 && len(list) > limit {
+		list = list[:limit]
+	}
+	if len(list) == 0 {
+		return []LandingScanPeakView{}, nil
+	}
+	nodeIDs, serverIDs, userIDs := []int64{}, []int64{}, []int64{}
+	for _, p := range list {
+		nodeIDs, serverIDs, userIDs = append(nodeIDs, p.LandingNodeID), append(serverIDs, p.LandingServerID), append(userIDs, p.UserID)
+	}
+	nodeNames, serverNames := map[int64]string{}, map[int64]string{}
+	var ns []model.LandingNode
+	if err := r.db.Select("id", "name").Where("id IN ?", nodeIDs).Find(&ns).Error; err != nil {
+		return nil, err
+	}
+	for _, n := range ns {
+		nodeNames[n.ID] = n.Name
+	}
+	var ss []model.LandingServer
+	if err := r.db.Select("id", "name").Where("id IN ?", serverIDs).Find(&ss).Error; err != nil {
+		return nil, err
+	}
+	for _, s := range ss {
+		serverNames[s.ID] = s.Name
+	}
+	users, err := r.UserNamesByIDs(userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LandingScanPeakView, 0, len(list))
+	for _, p := range list {
+		out = append(out, LandingScanPeakView{LandingScanPeak: p, NodeName: nodeNames[p.LandingNodeID], ServerName: serverNames[p.LandingServerID], UserName: users[p.UserID], Target: landingegress.FloodTarget(p.Host, p.Port)})
+	}
+	return out, nil
+}
+
+// LandingScanObserveSince (plan 330): 仅告警 notices recorded since `since`
+// (unix ms) and the newest of them (nil = none), for the admin notice line.
+func (r *Repository) LandingScanObserveSince(since int64) (int64, *LandingScanEventView, error) {
+	q := r.db.Model(&model.LandingScanEvent{}).Where("observe = ? AND created_time >= ?", true, since)
+	var n int64
+	if err := q.Count(&n).Error; err != nil || n == 0 {
+		return n, nil, err
+	}
+	var rows []model.LandingScanEvent
+	if err := r.db.Where("observe = ? AND created_time >= ?", true, since).Order("created_time DESC, id DESC").Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
+		return n, nil, err
+	}
+	e := rows[0]
+	var ss []model.LandingServer
+	_ = r.db.Select("id", "name").Where("id = ?", e.LandingServerID).Find(&ss).Error
+	view := LandingScanEventView{LandingScanEvent: e, Reason: landingegress.ScanReason(e.Type, e.Count, e.Port, e.Host, e.WindowS), TypeLabel: landingegress.ScanEventLabel(e.Type, true)}
+	if len(ss) == 1 {
+		view.ServerName = ss[0].Name
+	}
+	if names, err := r.UserNamesByIDs([]int64{e.UserID}); err == nil {
+		view.UserName = names[e.UserID]
+	}
+	return n, &view, nil
 }

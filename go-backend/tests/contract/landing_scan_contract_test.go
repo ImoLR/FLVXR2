@@ -41,7 +41,7 @@ func TestLandingScanGuardContract(t *testing.T) {
 			if err := r.SaveLandingScanGuard(landingegress.ScanGuard{On: true, Horizontal: 3, HorizontalWeb: 500, Vertical: 30, Total: 1000}); err == nil {
 				t.Fatal("horizontal 3 saved")
 			}
-			want := landingegress.ScanGuard{On: false, Horizontal: 120, HorizontalWeb: 600, Vertical: 40, Total: 2000}
+			want := landingegress.ScanGuard{On: false, Horizontal: 120, HorizontalWeb: 600, Vertical: 40, Total: 2000, Flood: 300, FloodWindowS: 20, FloodMode: landingegress.FloodBlock}
 			if err := r.SaveLandingScanGuard(want); err != nil {
 				t.Fatal(err)
 			}

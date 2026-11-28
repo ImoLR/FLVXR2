@@ -33,18 +33,38 @@ type landingScanReport struct {
 	Error   string                `json:"error"`
 	Hits    []repo.LandingScanHit `json:"hits"`
 	Blocked []string              `json:"blocked"`
+	// Plan 330 (landing_scan_guard 2, only while flood is sent): the flood
+	// state, the 仅告警 notices and the daily peaks.
+	Flood      string                  `json:"flood"`
+	Notices    []repo.LandingScanHit   `json:"notices"`
+	FloodPeaks []repo.LandingFloodPeak `json:"flood_peaks"`
 }
 
 // landingScanNotifier rate-limits the admin Telegram notices: at most one
 // message per minute; disables arriving meanwhile go into the next message.
+// Plan 330: the 仅告警 notifier also keeps one line per node per hour
+// (lastNode) and counts flood blocks for the header (floods).
 type landingScanNotifier struct {
-	mu      sync.Mutex
-	pending []string
-	last    time.Time
-	timer   *time.Timer
+	mu       sync.Mutex
+	pending  []string
+	floods   int
+	last     time.Time
+	timer    *time.Timer
+	lastNode map[int64]time.Time
 }
 
 const landingScanNoticeGap = time.Minute
+
+// landingFloodNodeGap: one 单目标洪水 Telegram line per node per hour.
+const landingFloodNodeGap = time.Hour
+
+// landingFloodPeakCache (plan 330) remembers the daily peak last written per
+// server, node tag and day, so a report that brings nothing higher writes
+// nothing (the agent repeats today's and yesterday's peaks every sync).
+type landingFloodPeakCache struct {
+	mu   sync.Mutex
+	seen map[string]int
+}
 
 func (h *Handler) registerLandingScan(mux *http.ServeMux) {
 	routes := map[string]http.HandlerFunc{
@@ -72,7 +92,10 @@ func (h *Handler) registerLandingScan(mux *http.ServeMux) {
 // SS2022 / VLESS nodes of the server while the rule is on) and the highest
 // hit seq the panel recorded. Always sent to such agents, so a switched-off
 // rule still lets the agent hand over and release its pending hits.
-func (h *Handler) landingScanPayload(s *model.LandingServer, nodes []model.LandingNode, notSent func(string) bool) (map[string]interface{}, error) {
+// Plan 330: flood = the agent reports landing_scan_guard 2; the 单目标洪水
+// keys join only then and only while the mode is not 关闭 (older agents and
+// 关闭 keep the plan-202 payload and signature byte for byte).
+func (h *Handler) landingScanPayload(s *model.LandingServer, nodes []model.LandingNode, notSent func(string) bool, flood bool) (map[string]interface{}, error) {
 	g, err := h.repo.GetLandingScanGuard()
 	if err != nil {
 		return nil, err
@@ -81,7 +104,11 @@ func (h *Handler) landingScanPayload(s *model.LandingServer, nodes []model.Landi
 	if g.On {
 		ids = repo.NativeLandingScanTargets(nodes, s.ID, notSent)
 	}
-	return repo.LandingScanPayload(g, ids, s.ScanSeenSeq), nil
+	payload := repo.LandingScanPayload(g, ids, s.ScanSeenSeq)
+	if flood {
+		repo.LandingScanFloodPayload(payload, g)
+	}
+	return payload, nil
 }
 
 // landingScanSig joins the payload into the revision signature.
@@ -108,8 +135,9 @@ func sharedScanReport(g *landingcustom.ScanGuardReport) *landingScanReport {
 // recordNativeScan stores the reported guard state and the new hits of a
 // native agent or (plan 205) a share's status poll; true = the seen mark
 // moved (push again so the agent / Helper drops them and gets the disabled
-// nodes).
-func (h *Handler) recordNativeScan(s *model.LandingServer, rep *landingScanReport) bool {
+// nodes). Plan 330: flood = an agent with landing_scan_guard 2 (its flood
+// state, 仅告警 notices and daily peaks are recorded too).
+func (h *Handler) recordNativeScan(s *model.LandingServer, rep *landingScanReport, flood bool) bool {
 	if rep == nil {
 		return false
 	}
@@ -117,10 +145,25 @@ func (h *Handler) recordNativeScan(s *model.LandingServer, rep *landingScanRepor
 	if len(state) > 32 {
 		state = state[:32]
 	}
-	notices, advanced, err := h.repo.RecordLandingScanStatus(s.ID, state, rep.Hits, time.Now())
+	report := repo.LandingScanReport{State: state, Hits: rep.Hits}
+	if flood {
+		fs := rep.Flood
+		if len(fs) > 16 {
+			fs = fs[:16]
+		}
+		report.FloodState, report.Notices = &fs, rep.Notices
+	}
+	now := time.Now()
+	notices, observed, advanced, err := h.repo.RecordLandingScanReport(s.ID, report, now)
 	if err != nil {
 		log.Printf("[landing-scan] server=%d hits not recorded: %v", s.ID, err)
 		return false
+	}
+	if flood {
+		h.recordFloodPeaks(s.ID, rep.FloodPeaks, now)
+	}
+	if len(observed) > 0 {
+		h.notifyLandingFlood(observed, now)
 	}
 	if len(notices) > 0 {
 		h.notifyLandingScan(notices)
@@ -161,20 +204,36 @@ func (h *Handler) notifyLandingScan(notices []repo.LandingScanNotice) {
 	}
 	names, _ := h.repo.UserNamesByIDs(userIDs)
 	lines := []string{}
+	floods := 0
 	for _, n := range notices {
 		reason := n.Block.Reason()
 		log.Printf("[landing-scan] node=%d server=%d user=%d disabled: %s", n.NodeID, n.ServerID, n.UserID, reason)
-		user := names[n.UserID]
-		if user == "" {
-			user = fmt.Sprintf("#%d", n.UserID)
+		if n.Block.Type == landingegress.ScanFlood {
+			floods++
 		}
-		lines = append(lines, fmt.Sprintf("· %s（用户 %s，服务器 %s）\n  %s，%s", n.NodeName, user, n.ServerName, reason, landingegress.ScanTime(n.Block.At)))
+		lines = append(lines, landingScanNoticeLine(n, names))
 	}
 	st := &h.landingScanNote
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.pending = append(st.pending, lines...)
-	if st.timer != nil {
+	st.floods += floods
+	h.scheduleScanNotice(st, h.flushLandingScanNotice)
+}
+
+// landingScanNoticeLine: 「· 节点（用户 x，服务器 y）\n  原因，时间」.
+func landingScanNoticeLine(n repo.LandingScanNotice, names map[int64]string) string {
+	user := names[n.UserID]
+	if user == "" {
+		user = fmt.Sprintf("#%d", n.UserID)
+	}
+	return fmt.Sprintf("· %s（用户 %s，服务器 %s）\n  %s，%s", n.NodeName, user, n.ServerName, n.Block.Reason(), landingegress.ScanTime(n.Block.At))
+}
+
+// scheduleScanNotice (st.mu held) sends the queued lines at most once per
+// minute.
+func (h *Handler) scheduleScanNotice(st *landingScanNotifier, flush func()) {
+	if st.timer != nil || len(st.pending) == 0 {
 		return // a flush is scheduled and takes these too
 	}
 	wait := time.Until(st.last.Add(landingScanNoticeGap))
@@ -182,11 +241,57 @@ func (h *Handler) notifyLandingScan(notices []repo.LandingScanNotice) {
 		wait = 0
 	}
 	// Not tracked by egressSyncWG: a waiting notice must not hold syncs up.
-	st.timer = time.AfterFunc(wait, h.flushLandingScanNotice)
+	st.timer = time.AfterFunc(wait, flush)
 }
 
 func (h *Handler) flushLandingScanNotice() {
 	st := &h.landingScanNote
+	st.mu.Lock()
+	lines, floods := st.pending, st.floods
+	st.pending, st.floods, st.timer, st.last = nil, 0, nil, time.Now()
+	st.mu.Unlock()
+	if len(lines) == 0 {
+		return
+	}
+	text := landingScanNoticeText(lines)
+	if floods > 0 {
+		text = landingScanFloodBlockText(lines)
+	}
+	h.sendScanNotice(text)
+}
+
+// notifyLandingFlood (plan 330) logs each 仅告警 notice and queues one
+// Telegram line per node per hour (the event list keeps every notice).
+func (h *Handler) notifyLandingFlood(observed []repo.LandingScanNotice, now time.Time) {
+	userIDs := make([]int64, 0, len(observed))
+	for _, n := range observed {
+		userIDs = append(userIDs, n.UserID)
+	}
+	names, _ := h.repo.UserNamesByIDs(userIDs)
+	st := &h.landingFloodNote
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.lastNode == nil {
+		st.lastNode = map[int64]time.Time{}
+	}
+	for id, at := range st.lastNode {
+		if now.Sub(at) >= landingFloodNodeGap {
+			delete(st.lastNode, id)
+		}
+	}
+	for _, n := range observed {
+		log.Printf("[landing-scan] node=%d server=%d user=%d flood observe: %s", n.NodeID, n.ServerID, n.UserID, n.Block.Reason())
+		if _, recent := st.lastNode[n.NodeID]; recent {
+			continue
+		}
+		st.lastNode[n.NodeID] = now
+		st.pending = append(st.pending, landingScanNoticeLine(n, names))
+	}
+	h.scheduleScanNotice(st, h.flushLandingFloodNotice)
+}
+
+func (h *Handler) flushLandingFloodNotice() {
+	st := &h.landingFloodNote
 	st.mu.Lock()
 	lines := st.pending
 	st.pending, st.timer, st.last = nil, nil, time.Now()
@@ -194,7 +299,57 @@ func (h *Handler) flushLandingScanNotice() {
 	if len(lines) == 0 {
 		return
 	}
-	text := landingScanNoticeText(lines)
+	h.sendScanNotice(landingFloodNoticeText(lines))
+}
+
+// recordFloodPeaks (plan 330) writes the reported daily peaks that are
+// higher than the last written ones (normally nothing: one map lookup per
+// node and day).
+func (h *Handler) recordFloodPeaks(serverID int64, peaks []repo.LandingFloodPeak, now time.Time) {
+	if len(peaks) == 0 {
+		return
+	}
+	c := &h.landingFloodPeaks
+	c.mu.Lock()
+	if c.seen == nil {
+		c.seen = map[string]int{}
+	}
+	cutoff := repo.LandingScanDay(now.AddDate(0, 0, -2))
+	for k := range c.seen {
+		if k[strings.LastIndexByte(k, '|')+1:] < cutoff {
+			delete(c.seen, k)
+		}
+	}
+	rise := []repo.LandingFloodPeak{}
+	keys := []string{}
+	for _, p := range peaks {
+		if p.InboundTag == "" || p.Count <= 0 || len(p.Day) != 10 || p.Day < cutoff {
+			continue
+		}
+		key := strconv.FormatInt(serverID, 10) + "|" + p.InboundTag + "|" + p.Day
+		if c.seen[key] >= p.Count {
+			continue
+		}
+		rise, keys = append(rise, p), append(keys, key)
+	}
+	c.mu.Unlock()
+	if len(rise) == 0 {
+		return
+	}
+	if err := h.repo.RecordLandingScanPeaks(serverID, rise, now); err != nil {
+		log.Printf("[landing-scan] server=%d flood peaks not recorded: %v", serverID, err)
+		return
+	}
+	c.mu.Lock()
+	for i, key := range keys {
+		if rise[i].Count > c.seen[key] {
+			c.seen[key] = rise[i].Count
+		}
+	}
+	c.mu.Unlock()
+}
+
+func (h *Handler) sendScanNotice(text string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	if _, err := h.tgBot().SendNotice(ctx, text); err != nil && !errors.Is(err, tgbot.ErrNoToken) && !errors.Is(err, tgbot.ErrNoChats) {
@@ -217,6 +372,38 @@ func landingScanNoticeText(lines []string) string {
 		text += fmt.Sprintf("\n…另有 %d 个", len(lines)-len(shown))
 	}
 	return text + "\n在面板「落地」页的节点卡片上点「解除禁用」可恢复。"
+}
+
+// landingScanFloodBlockText (plan 330): the same message when a 单目标洪水
+// block (直接禁用) is among the lines.
+func landingScanFloodBlockText(lines []string) string {
+	text := landingScanNoticeText(lines)
+	head := fmt.Sprintf("⚠️ %d 个落地节点因端口扫描已被禁用", len(lines))
+	if len(lines) == 1 {
+		head = "⚠️ 落地节点因端口扫描已被禁用"
+	}
+	next := fmt.Sprintf("⚠️ %d 个落地节点因「禁止端口扫描」规则已被禁用", len(lines))
+	if len(lines) == 1 {
+		next = "⚠️ 落地节点因「禁止端口扫描」规则已被禁用"
+	}
+	return next + strings.TrimPrefix(text, head)
+}
+
+// landingFloodNoticeText (plan 330): the 仅告警 message, at most 10 nodes.
+func landingFloodNoticeText(lines []string) string {
+	head := fmt.Sprintf("⚠️ 单目标洪水·仅告警：%d 个落地节点（未禁用）", len(lines))
+	if len(lines) == 1 {
+		head = "⚠️ 单目标洪水·仅告警（节点未禁用）"
+	}
+	shown := lines
+	if len(shown) > 10 {
+		shown = shown[:10]
+	}
+	text := head + "\n" + strings.Join(shown, "\n")
+	if len(lines) > len(shown) {
+		text += fmt.Sprintf("\n…另有 %d 个", len(lines)-len(shown))
+	}
+	return text + "\n同一节点 1 小时内只提醒一次；全部记录在面板「落地」→ 内置规则「禁止端口扫描」→「查看记录」。"
 }
 
 // landingScanServerState: whether the rule works on a server, as a key and
@@ -267,9 +454,39 @@ func landingScanSharedState(s *model.LandingServer, on bool, nodes int) (string,
 	return "pending", "未生效：等待同步到共享服务器"
 }
 
+// landingScanFloodState (plan 330): whether 单目标洪水 works on a server.
+// Shares never get it (Helper has no flood support yet). nodes = the
+// server's live landing nodes (-1 unknown; 0 = 暂无节点, like plan 335).
+func landingScanFloodState(s *model.LandingServer, agent *model.Node, g landingegress.ScanGuard, nodes int) (string, string) {
+	switch {
+	case s == nil:
+		return "pending", "未生效：落地服务器状态未知"
+	case s.Source == "shared":
+		return "shared", "共享服务器暂不支持"
+	case !g.On:
+		return "off", "未生效：全局已关闭"
+	case g.FloodMode == landingegress.FloodOff:
+		return "flood_off", "未生效：单目标洪水已关闭"
+	case agent == nil || agent.LandingScanGuard < repo.LandingScanFloodVersion:
+		return "agent", "未生效：需要升级节点"
+	case s.ScanFloodState == "core_update":
+		return "core", "未生效：落地 Core 需要重启一次（服务器卡片上确认升级 Core）"
+	case s.ScanFloodState == "error":
+		return "error", "检测异常：读取落地 Core 的扫描记录失败"
+	case s.ScanFloodState == "on" && g.FloodMode == landingegress.FloodBlock:
+		return "on", "生效中（直接禁用）"
+	case s.ScanFloodState == "on":
+		return "on", "生效中（仅告警）"
+	case nodes == 0:
+		return "idle", "暂无节点：新建节点后自动生效"
+	}
+	return "pending", "未生效：等待同步到落地服务器"
+}
+
 // landingScanCardView (plan 218): one server's 禁止端口扫描 state for the admin
 // server list, computed exactly like the 内置 per-server row (agent = the
 // native server's node, liveNodes = a share's nodes not being deleted).
+// Plan 330: flood = the server's 单目标洪水 state (nil = not computed).
 func landingScanCardView(s *model.LandingServer, agent *model.Node, on bool, liveNodes int) map[string]any {
 	state, label := landingScanServerState(s, agent, on, liveNodes)
 	if s != nil && s.Source == "shared" {
@@ -284,6 +501,11 @@ func landingScanSettingsView(g landingegress.ScanGuard) map[string]any {
 		"windowS": landingegress.ScanWindowS, "totalWindowS": landingegress.ScanTotalWindowS, "webPorts": landingegress.ScanWebPorts}
 }
 
+// landingScanFloodSettings (plan 330) adds the 单目标洪水 settings to a view.
+func landingScanFloodSettings(view map[string]any, g landingegress.ScanGuard) {
+	view["flood"], view["floodWindowS"], view["floodMode"] = g.Flood, g.FloodWindowS, g.FloodMode
+}
+
 // landingScanAdminView: settings + per-server state + counts (admin 内置).
 func (h *Handler) landingScanAdminView() (map[string]any, error) {
 	g, err := h.repo.GetLandingScanGuard()
@@ -291,6 +513,7 @@ func (h *Handler) landingScanAdminView() (map[string]any, error) {
 		return nil, err
 	}
 	view := landingScanSettingsView(g)
+	landingScanFloodSettings(view, g)
 	servers, err := h.repo.ListLandingServers(0, true)
 	if err != nil {
 		return nil, err
@@ -316,9 +539,27 @@ func (h *Handler) landingScanAdminView() (map[string]any, error) {
 			agent, _ = h.repo.GetNodeByID(s.NodeID)
 		}
 		st := landingScanCardView(s, agent, g.On, liveNodes[s.ID])
-		list = append(list, map[string]any{"id": s.ID, "name": s.Name, "source": s.Source, "state": st["state"], "label": st["label"]})
+		fState, fLabel := landingScanFloodState(s, agent, g, liveNodes[s.ID])
+		list = append(list, map[string]any{"id": s.ID, "name": s.Name, "source": s.Source, "state": st["state"], "label": st["label"],
+			"floodState": fState, "floodLabel": fLabel})
 	}
 	view["servers"] = list
+	// Plan 330: the highest single-target counts of the last 7 days (what the
+	// observe week is for) and the 仅告警 notices of the last 24 hours.
+	now := time.Now()
+	peaks, err := h.repo.LandingScanPeaks(now, repo.LandingScanPeakViewDays, 20)
+	if err != nil {
+		return nil, err
+	}
+	view["floodPeaks"], view["floodPeakDays"] = peaks, repo.LandingScanPeakViewDays
+	observed, latest, err := h.repo.LandingScanObserveSince(now.Add(-24 * time.Hour).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	view["floodObserved24h"] = observed
+	if latest != nil {
+		view["floodObservedLatest"] = latest
+	}
 	blocked, events, err := h.repo.LandingScanCounts()
 	if err != nil {
 		return nil, err
@@ -350,6 +591,12 @@ func (h *Handler) landingScanNodeView(s *model.LandingServer) map[string]any {
 	state, label := landingScanServerState(s, agent, g.On, nodes)
 	view := landingScanSettingsView(g)
 	view["state"], view["label"] = state, label
+	// Plan 330: users see the 单目标洪水 line only in 直接禁用 (in 仅告警 and
+	// 关闭 this view stays the plan-202 one, key for key).
+	if g.On && g.FloodMode == landingegress.FloodBlock {
+		landingScanFloodSettings(view, g)
+		view["floodState"], view["floodLabel"] = landingScanFloodState(s, agent, g, nodes)
+	}
 	return view
 }
 
@@ -361,7 +608,7 @@ func landingScanBlockView(n *model.LandingNode) map[string]any {
 	}
 	reason := b.Reason()
 	return map[string]any{"type": b.Type, "typeLabel": landingegress.ScanTypeLabel(b.Type), "count": b.Count, "port": b.Port, "host": b.Host,
-		"windowS": b.WindowS, "at": b.At, "blockedAt": n.ScanBlockedAt, "reason": reason, "message": landingegress.ScanUserMessage(reason)}
+		"windowS": b.WindowS, "at": b.At, "blockedAt": n.ScanBlockedAt, "reason": reason, "message": b.UserMessage()}
 }
 
 func (h *Handler) landingScanGet(w http.ResponseWriter, r *http.Request) {
@@ -376,17 +623,19 @@ func (h *Handler) landingScanGet(w http.ResponseWriter, r *http.Request) {
 // landingScanSave stores the switch and thresholds and pushes the native
 // servers once (the same debounced path as other 内置 switches).
 func (h *Handler) landingScanSave(w http.ResponseWriter, r *http.Request) {
-	var req landingegress.ScanGuard
+	before, err := h.repo.GetLandingScanGuard()
+	if err != nil {
+		landingError(w, err)
+		return
+	}
+	// Fields a request leaves out keep their value (plan 330: a page loaded
+	// before the release saves the thresholds without the flood fields).
+	req := before
 	if err := landingDecode(r, &req); err != nil {
 		landingError(w, err)
 		return
 	}
 	if err := req.Validate(); err != nil {
-		landingError(w, err)
-		return
-	}
-	before, err := h.repo.GetLandingScanGuard()
-	if err != nil {
 		landingError(w, err)
 		return
 	}
@@ -409,7 +658,7 @@ func (h *Handler) landingScanSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, by := h.landingActorName(r)
-		log.Printf("[landing-scan] settings by=%q on=%t horizontal=%d web=%d vertical=%d total=%d servers=%d shared=%d", by, req.On, req.Horizontal, req.HorizontalWeb, req.Vertical, req.Total, len(native), shared)
+		log.Printf("[landing-scan] settings by=%q on=%t horizontal=%d web=%d vertical=%d total=%d flood=%d/%ds %s servers=%d shared=%d", by, req.On, req.Horizontal, req.HorizontalWeb, req.Vertical, req.Total, req.Flood, req.FloodWindowS, req.FloodMode, len(native), shared)
 		// Shares pick the change up on the shared loop's next pass (≤ 5 s):
 		// their desired content (and revision) follows the setting.
 		h.scheduleLandingLayerApply(native)

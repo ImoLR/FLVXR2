@@ -100,6 +100,11 @@ type LandingEgressSetting struct {
 	ScanHorizontalWeb int    `gorm:"column:scan_horizontal_web;not null;default:0" json:"-"`
 	ScanVertical      int    `gorm:"column:scan_vertical;not null;default:0" json:"-"`
 	ScanTotal         int    `gorm:"column:scan_total;not null;default:0" json:"-"`
+	// Plan 330 「单目标洪水」 (0 / '' = default: 200 dials to one IP:port per
+	// 10 s, 仅告警); mode observe | block | off.
+	ScanFlood        int    `gorm:"column:scan_flood;not null;default:0" json:"-"`
+	ScanFloodWindowS int    `gorm:"column:scan_flood_window_s;not null;default:0" json:"-"`
+	ScanFloodMode    string `gorm:"column:scan_flood_mode;type:varchar(16);not null;default:''" json:"-"`
 	// One-time seed markers (plan 140): the disabled 全局·强制 starter rules and
 	// the preset library. Once set, deleted seeds never come back.
 	// GlobalSeedVersion 2 (plan 143): the 防滥用 seeds were moved to 内置.

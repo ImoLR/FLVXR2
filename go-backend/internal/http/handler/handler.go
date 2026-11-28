@@ -150,6 +150,10 @@ type Handler struct {
 	layerApply       layerApplyState // debounced push after global rule saves (plan 134)
 	// Plan 202: rate limit of the 禁止端口扫描 admin Telegram notices.
 	landingScanNote landingScanNotifier
+	// Plan 330: 单目标洪水 仅告警 notices (≤ 1 per node per hour, ≤ 1
+	// message per minute) and the last written daily peak per node.
+	landingFloodNote  landingScanNotifier
+	landingFloodPeaks landingFloodPeakCache
 	// landingRates keeps the last two committed counters per landing node for the
 	// monitor's live rates (memory only); see landing_monitor_rates.go.
 	landingRatesOnce sync.Once

@@ -480,6 +480,8 @@ type landingEgressCatalog struct {
 	// scanOn (plan 218): the global 禁止端口扫描 switch, read at most once per
 	// request (admin server cards show each server's state).
 	scanOn func() bool
+	// scanGuard (plan 330): the whole setting (same single read as scanOn).
+	scanGuard func() (landingegress.ScanGuard, bool)
 	// vendors (plan 316): the vendor list + switch, read at most once.
 	vendors func() repo.LandingVendorSettings
 }
@@ -507,12 +509,18 @@ func (h *Handler) landingEgressCatalog() landingEgressCatalog {
 		vendorOnce.Do(func() { vendors, _ = h.repo.GetLandingVendorSettings() })
 		return vendors
 	}
+	var scanGuard landingegress.ScanGuard
+	var scanErr error
 	c.scanOn = func() bool {
 		scanOnce.Do(func() {
-			g, err := h.repo.GetLandingScanGuard()
-			scanOn = err == nil && g.On
+			scanGuard, scanErr = h.repo.GetLandingScanGuard()
+			scanOn = scanErr == nil && scanGuard.On
 		})
 		return scanOn
+	}
+	c.scanGuard = func() (landingegress.ScanGuard, bool) {
+		c.scanOn()
+		return scanGuard, scanErr == nil
 	}
 	o, p, err := h.repo.LandingEgressCatalog()
 	if err != nil {

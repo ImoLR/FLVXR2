@@ -269,7 +269,15 @@ func (h *Handler) landingServerViewWith(s model.LandingServer, admin bool, catal
 	}
 	// Plan 218: the server's 禁止端口扫描 state (same as the 内置 per-server
 	// row), read-only, for the card's admin-attention marker.
-	v["scanGuard"] = landingScanCardView(&s, agent, catalog.scanOn != nil && catalog.scanOn(), st.live)
+	scanCard := landingScanCardView(&s, agent, catalog.scanOn != nil && catalog.scanOn(), st.live)
+	// Plan 330: the 单目标洪水 state of a native server (⚠ for 需要升级节点 /
+	// Core 需重启, same helper).
+	if catalog.scanGuard != nil && s.Source == "native" {
+		if g, ok := catalog.scanGuard(); ok {
+			scanCard["floodState"], scanCard["floodLabel"] = landingScanFloodState(&s, agent, g, st.live)
+		}
+	}
+	v["scanGuard"] = scanCard
 	// Plan 290: Reality dests on Cloudflare / Reality listeners without 防盗
 	// (admin ⚠; read from stored state, existing nodes are never changed).
 	if s.Source == "shared" {
@@ -591,7 +599,7 @@ func (h *Handler) landingServerList(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if scanBlock != nil {
-				v["scanCreateBlocked"] = landingegress.ScanCreateMessage(scanBlock.Reason())
+				v["scanCreateBlocked"] = scanBlock.CreateMessage()
 			}
 			out = append(out, v)
 		}

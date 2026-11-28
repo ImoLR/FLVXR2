@@ -538,7 +538,7 @@ func (h *Handler) pollSharedLanding(ctx context.Context, client *landingcustom.C
 	// request). New hits disable their nodes and move the seen mark, so the
 	// push right after this poll carries a new revision (seen + enabled:false).
 	if status.ScanGuard != nil {
-		h.recordNativeScan(&s, sharedScanReport(status.ScanGuard))
+		h.recordNativeScan(&s, sharedScanReport(status.ScanGuard), false)
 	}
 	if status.Egress != nil {
 		_ = h.repo.RecordLandingEgressStatus(s.ID, status.Egress.State, status.Egress.Error, true, status.Egress.Warnings)

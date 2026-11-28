@@ -335,7 +335,7 @@ func (h *Handler) syncNativeLandingServerLocked(serverID int64) (*landingSyncSna
 	// the recorded-hit mark) joins the signature.
 	var scanGuard map[string]interface{}
 	if node.LandingScanGuard >= repo.LandingScanGuardVersion {
-		if scanGuard, err = h.landingScanPayload(s, nodes, notSent); err != nil {
+		if scanGuard, err = h.landingScanPayload(s, nodes, notSent, node.LandingScanGuard >= repo.LandingScanFloodVersion); err != nil {
 			return nil, errors.New("落地服务器状态不可用")
 		}
 		connSig += landingScanSig(scanGuard)
@@ -489,7 +489,7 @@ func (h *Handler) syncNativeLandingServerLocked(serverID int64) (*landingSyncSna
 	}
 	h.recordNativeEgress(s.ID, snapshot.Egress, egressWarnings, egressErr)
 	if node.LandingScanGuard >= repo.LandingScanGuardVersion {
-		snapshot.scanAdvanced = h.recordNativeScan(s, snapshot.ScanGuard)
+		snapshot.scanAdvanced = h.recordNativeScan(s, snapshot.ScanGuard, node.LandingScanGuard >= repo.LandingScanFloodVersion)
 	}
 	if node.LandingReality >= 1 {
 		// omitempty on the agent: no guarded dest = no pins.

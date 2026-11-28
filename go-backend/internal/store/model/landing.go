@@ -106,6 +106,9 @@ type LandingServer struct {
 	// guard state ("" = old agent / not reported, off, on, core_update, error).
 	ScanSeenSeq int64  `gorm:"not null;default:0" json:"-"`
 	ScanState   string `gorm:"not null;default:''" json:"-"`
+	// Plan 330: the agent's 单目标洪水 state ("" = old agent / not sent, on,
+	// core_update = one Core restart needed, error).
+	ScanFloodState string `gorm:"type:varchar(16);not null;default:''" json:"-"`
 	// Plan 227 「伪装域名」: RealityMode "auto" (default: after every 测速 the
 	// fastest usable non-blocked candidate becomes RealityDest for NEW nodes)
 	// or "manual" (admin pick). RealityProbe = last 测速 table (JSON results
@@ -292,10 +295,31 @@ type LandingScanEvent struct {
 	Blocked         bool   `gorm:"not null;default:false" json:"blocked"`
 	UnblockedAt     int64  `gorm:"not null;default:0" json:"unblockedAt"`
 	UnblockedBy     string `gorm:"type:varchar(64);not null;default:''" json:"unblockedBy"`
-	CreatedTime     int64  `gorm:"not null;index" json:"createdTime"`
+	// Observe (plan 330): a 单目标洪水 notice in 仅告警 mode (nothing disabled).
+	Observe     bool  `gorm:"not null;default:false" json:"observe"`
+	CreatedTime int64 `gorm:"not null;index" json:"createdTime"`
 }
 
 func (LandingScanEvent) TableName() string { return "landing_scan_event" }
+
+// LandingScanPeak (plan 330) is one landing node's highest 单目标洪水 count of
+// a day (UTC+8, "2006-01-02"): the destination and when it was reached. One
+// row per node and day, raised only when a higher peak arrives; kept 30 days.
+type LandingScanPeak struct {
+	ID              int64  `gorm:"primaryKey;autoIncrement" json:"-"`
+	LandingNodeID   int64  `gorm:"not null;uniqueIndex:idx_landing_scan_peak_node_day,priority:1" json:"landingNodeId"`
+	Day             string `gorm:"type:varchar(10);not null;uniqueIndex:idx_landing_scan_peak_node_day,priority:2;index" json:"day"`
+	LandingServerID int64  `gorm:"not null;default:0" json:"landingServerId"`
+	UserID          int64  `gorm:"not null;default:0" json:"userId"`
+	Count           int    `gorm:"not null;default:0" json:"count"`
+	Host            string `gorm:"type:varchar(64);not null;default:''" json:"host"`
+	Port            int    `gorm:"not null;default:0" json:"port"`
+	WindowS         int    `gorm:"not null;default:0" json:"windowS"`
+	At              int64  `gorm:"not null;default:0" json:"at"`
+	UpdatedTime     int64  `gorm:"not null;default:0" json:"-"`
+}
+
+func (LandingScanPeak) TableName() string { return "landing_scan_peak" }
 
 type LandingUserSetting struct {
 	UserID   int64 `gorm:"primaryKey;autoIncrement:false" json:"userId"`

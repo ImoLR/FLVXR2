@@ -324,7 +324,7 @@ func autoMigrateAll(db *gorm.DB) error {
 		&model.LandingOutbound{}, &model.LandingRouteProfile{}, &model.LandingWarpAccount{}, &model.LandingEgressSetting{}, &model.LandingEgressPreset{},
 		&model.ForwardChain{}, &model.ForwardChainNode{}, &model.LandingExternalNode{},
 		&model.UserSubscription{}, &model.UserSubSource{}, &model.UserSubRuleSet{},
-		&model.TGBotChat{}, &model.TGBotSent{}, &model.TGBotAck{}, &model.LandingScanEvent{},
+		&model.TGBotChat{}, &model.TGBotSent{}, &model.TGBotAck{}, &model.LandingScanEvent{}, &model.LandingScanPeak{},
 		&model.User{},
 		&model.UserQuota{},
 		&model.UserQuotaHistory{},
