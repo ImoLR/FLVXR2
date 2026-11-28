@@ -68,16 +68,37 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
 - [x] go vet + go test (go-backend SQLite ./..., PG handler/repo/contract; go-gost/x socket etc.)
       vs baseline failures
 - [x] Ledger row (build finished)
-- [ ] Release (next free fork) + panel upgrade + checks
-- [ ] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
+- [x] Release (next free fork) + panel upgrade + checks
+- [x] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
       Tcscloud Seednet (idle → now; busy → 02–06 TW / quiet moment; never 03:45–04:25 TW);
       post-upgrade node checks
 - [ ] Live proof on Tcscloud Seednet (IPv4 only → WS reconnect path; measure seconds to
       reported_ip_v4 + CF record via CF API read)
 - [ ] Ledger → 已发布, memory notes, summary
 
+## Release (11-29 TW)
+- fork.182: tag → 17e37ecc, branch maintenance/3.0.27-fork.182-public-ip-whoami, Images 46173987704,
+  Latest, 10 assets, gost-amd64 sha256 ok (binary contains the whoami path). Panel swap
+  02:17:59–02:18:07 TW; rollback /opt/flvx-svc/rollback/pre-fork182-20261128T181759Z/rollback.sh.
+  Live: `curl -4/-6 https://flvxxht.imgamer.top/api/v1/node/whoami` → dev box v4 / v6 correct.
+  Checks: nodes / landing nodes / forwards identical, 31 redeploys failed=0, Fachost landing revision
+  +2 at startup (benign, seen on earlier swaps), probe 38 nodes on the 2nd read.
+- Agent OTA (panel node/upgrade, backup + restore-agent.sh on each host first), all inside 02–06 TW:
+  Tcscloud Seednet 02:19 (10 s), Boil HKT 99u 02:20 (6 s), Fachost seednet 黑五 02:21 (7 s),
+  PQS TW 02:22 (8 s), Boil Hinet 马年 02:23 (7 s); landing Core PID unchanged on all five; each logged
+  one connect report 「公网 IPv4/IPv6：…（面板看到），已上报面板」. 99u's WS runs over IPv6 (auto) —
+  exactly the case the checker covers.
+- Post-upgrade check (8 forwards ending at these hosts: TW, Soga, 備線·281/615/280/282→no, 263,
+  khalilgao 沪台 / Nathan): panel diagnose 3/3 OK before and after, last hop p50 within ±3 ms;
+  TCP RTT from AWS HK p50 within ±0.5 ms. No speed test: an agent OTA does not restart the landing
+  Core (the data path, PID unchanged), and a speed run through a user's landing node would take one
+  of his IP slots / quota. Tcscloud: 0 forwards, 0 landing nodes.
+
 ## Nodes that hit the fallback
-(filled after OTA)
+None of the five: from each host `curl -4/-6 https://flvxxht.imgamer.top/api/v1/node/whoami` answered
+the node's own IPv4 and IPv6 (Tcscloud Seednet has no IPv6 → the agent checks IPv4 only). All five use
+addr flvxxht.imgamer.top (CF, A + AAAA). The rest of the fleet: check at the 330 fleet OTA
+(work/whoami-check.sh ALIAS…).
 
 ## Test log (11-29 ~02:05 TW)
 - go-gost/x `go test ./...`: all ok (landing package needs a short TMPDIR: unix socket path > 108 chars

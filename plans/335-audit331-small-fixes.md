@@ -28,7 +28,11 @@ Source: /root/flvx-workers/runs/user-node-audit-1128/audit-full.md items 2–4.
   Not an admin ⚠ (admin-attention only flags scan error / core).
 
 ## Tasks
-- [ ] a. LandingPeerRtt routine (no 「收到命令」) + test
-- [ ] b. TakeTraffic + clamps + tests
-- [ ] c. native 0-node idle state (card, admin list, rules view) + handler test
-- [ ] tests pass (with plan 334), released with plan 334
+- [x] a. LandingPeerRtt routine (no 「收到命令」) + test
+- [x] b. TakeTraffic + clamps + tests
+- [x] c. native 0-node idle state (card, admin list, rules view) + handler test
+- [x] tests pass (with plan 334), released with plan 334
+
+## Result
+Released in fork.182 (11-29 02:17 TW) with plan 334. Agent parts (a, b) are on the 5 OTA'd dynamic-IP
+nodes only; the rest of the fleet gets them with the 330 fleet OTA. (c) is panel-side and live now.
