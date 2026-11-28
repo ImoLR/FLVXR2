@@ -107,6 +107,7 @@ Frontend:
 ## Release needs
 
 Panel only (backend + frontend), no DB migration, no OTA. New endpoint `POST /api/v1/landing/node/rename`.
-Waits for the user's OK on the screenshots. Data note for prod: 4 old 妙妙屋共享 servers (Boil Hinet 马年 /
-PQS TW / Boil Hinet 158 / Boil HKT 99u shared copies) have no 显示地区 → admin 只看我的 shows a 「未设置地区」
-group; native Dmit T1 has no override (GeoIP says HK).
+Waits for the user's OK on the screenshots. Data notes seen in the real-data shots: Boil Hinet 158 has no
+显示地区 → its own 「未设置地区」 group (admin 只看我的); native Dmit T1 has no override (GeoIP says HK, so it
+sits under 香港); the 4 old 妙妙屋共享 copies (Boil HKT 99u / Boil Hinet 马年 / PQS TW / Dmit T1) are 离线
+and show as cards under 「以下服务器还没有节点」 / 「以下服务器没有用户节点」.
