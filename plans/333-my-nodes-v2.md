@@ -24,8 +24,46 @@ Branch `feature/3.0.27-333-my-nodes-v2` from `maintenance/3.0.27-fork.181-endin-
 - [x] 5. Focus jump `?focus=forward:<id>` (and node / server / external) opens region/user → server → node.
 - [ ] 6. go test ./... (SQLite) + PG for landingegress/handler; npm run build + lint/tsc on changed files.
 - [x] 7. Label check against a read-only copy of the prod DB (old vs new paneld, isolated netns).
-- [ ] 8. Lab + screenshots a–f (+ fork.180 before of a and c), gallery /root/mmwx-preview/my-nodes-v2/.
+- [x] 8. Lab + screenshots a–f (+ fork.180 before of a and c), gallery /root/mmwx-preview/my-nodes-v2/
+      (round 2: real data — see "Addenda" below; the first fake-data gallery was replaced).
 - [ ] 9. Push, CI green, ledger row 333 待用户看图, summary.
+
+## Addenda (user 11-28 23:30 – 11-29 00:05 TW)
+
+- [x] A1. Phone expanded node card: 「协议」 = protocol pill (like the header), 「出站」 = real outbound pill
+      (强制 IPv4 via the backend fix; 链式代理 node keeps the orange chip). Desktop card: protocol is already
+      a pill, 出站 chip only when it differs from the server's. Admin 节点详情 dialog: every row is plain
+      text (no pills next to them) — left as is.
+- [x] A2. 改名 for the owner (and admin): `POST /landing/node/rename` (name only; `landingOwnedNode`;
+      non-empty, ≤ 100 bytes, unique per user trimmed + case-insensitive: 「你已有叫「X」的节点，换个名字」);
+      create refuses a duplicate too; the forward form's automatic node (新建落地, named after the forward)
+      gets 「 2」 「 3」 … instead of failing the forward. Rename purges the owner's subscription cache and
+      syncs the server like the admin edit (shared servers carry the name in the 妙妙屋 desired state).
+      Follows the name: direct link fragment (#name), subscription direct entry 「X（直连）」, links dialog
+      title, 全部用户 / admin lists. Not changed: port, keys, inbound tag, forward names (forwards have their
+      own names; forward links use forward name · entry node name), 专属域名. UI: ✎改名 pill next to the
+      name on the desktop card, 「改名」 button in the phone expanded card; create dialog placeholder
+      「起个你认得出的名字，如 台湾家宽-游戏」. Contract test `TestLandingNodeRenameContract`. Existing data
+      untouched (prod: 0 duplicate names per user). 3 shared-landing contract fixtures created two nodes
+      named 「shared-node」 for one user → numbered names.
+- [x] A3. fork.179 look back: servers without nodes = the fork.179 card (status pill, one chip line, ≤ 4 facts
+      — 还可创建 / 节点 (admin), 计费 only when not 双向 · 1×, 可用至 only when a real date — solid full-width
+      「创建节点」 + 设置 / 共享详情 for admin) in a md:2 grid; servers with nodes = same header typography +
+      status pill + labelled 「＋ 创建节点」 (phones too, never icon-only); 地区 and 全部用户 用户 headers = the
+      fork.179 region group header (tinted, accent edge, sticky when open; an open server header inside sticks
+      just below it). The 「以下服务器还没有节点」 divider only when servers with nodes are above it.
+- [x] A4. Screenshots from real data: branch paneld + dist on a backup-API copy of the prod SQLite DB, inside
+      `unshare -n -m` (loopback only — agents, DDNS/Cloudflare, TG, 妙妙屋 share sync unreachable; a bind-mounted
+      hosts file gives the 6 landing host names their current IPs since the netns has no DNS). Test user
+      test-v2 created through the lab's own APIs (user, 7 grants in 5 regions, 9 tunnel grants, 4 nodes,
+      8 forwards, an external node, duplicate-name create + rename refused, a rename). Not producible offline
+      (they probe live nodes): 链式代理 for test-v2, 线路机加速, 端口转发 to a Trojan external (every TLS-allowing
+      tunnel is a 线路机 tunnel) — real accounts show them (ns-hajimi 链式代理 + 线路机, liuchen 端口转发).
+      Online / live numbers / node states overlaid from a read-only prod snapshot (list calls); labels always
+      from the branch backend. test-v2's new 专属域名 rows set to synced in the copy (Cloudflare unreachable).
+      「Before」 = read-only prod shots (fork.181 = fork.180 UI, every write-like request aborted: 0) for imolr,
+      wings, ns-hajimi; fork.179 「before」 = fork.179 dist on fork.181 paneld on the same copy. khalilgao has
+      no FLVX account (his sub 33 belongs to imolr) → ns-hajimi as the third real account.
 
 ## What changed
 
@@ -48,5 +86,5 @@ Frontend:
   section header (地区 / 用户), one-line server row, empty server rows + divider, node card (one header line,
   one chip line, slim usage bar), page header = count line, phone toolbar fits 390 px.
 - `admin-groups.tsx` LandingCardTree: `cols="rows"`, per-item className (divider / empty leaf).
-- CSS `flvx-mytree-section*`, `flvx-mytree-avatar`, `flvx-landing-tree-rows`, `flvx-landing-tree-divider`,
-  `flvx-mytree-server-empty`.
+- CSS `flvx-mytree-section`, `flvx-mytree-avatar`, `flvx-landing-tree-rows` (+ `-leaf-cards`),
+  `flvx-landing-tree-divider`, nested sticky offset (addendum 3 replaced the round-1 section / empty-row styles).
