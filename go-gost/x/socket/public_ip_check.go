@@ -120,6 +120,8 @@ type publicIPChecker struct {
 	errLogAt     [2]time.Time
 	errLogged    [2]bool
 	kick         chan struct{}
+	pendingDue   bool // a pending connect round reports even unchanged values (publicIPReportDue)
+	resend       bool // the last report may have died with its session: resend at the next connect round
 
 	// Hooks; tests replace them.
 	now      func() time.Time
@@ -165,12 +167,34 @@ func (w *WebSocketReporter) publicIPCheck() *publicIPChecker {
 	return w.publicIP
 }
 
-// kickConnect asks for a connect round (a new session was due a report).
-func (c *publicIPChecker) kickConnect() {
+// kickConnect asks for a connect round: every new session checks at once
+// (a changed address is reported right away); due = the old on-connect report
+// is due (publicIPReportDue), so unchanged values are sent too.
+func (c *publicIPChecker) kickConnect(due bool) {
+	c.mu.Lock()
+	c.pendingDue = c.pendingDue || due
+	c.mu.Unlock()
 	select {
 	case c.kick <- struct{}{}:
 	default:
 	}
+}
+
+// sessionStart is called for every new panel session with the time of the
+// last frame the panel sent on the previous one (zero = none). A report sent
+// after that frame may have gone into a connection that was already dead —
+// PQS TW 11-29 04:03: the check saw the new IPv4 and wrote it into the old
+// IPv4 WS 29 s before the pong timeout noticed the NAT had dropped it. Such a
+// report is not trusted: the next connect round resends at once (no spacing).
+func (c *publicIPChecker) sessionStart(prevRecv time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sentAt.IsZero() || prevRecv.After(c.sentAt) {
+		return false
+	}
+	c.resend = true
+	c.sentAt = time.Time{}
+	return true
 }
 
 func publicIPCheckWait() time.Duration {
@@ -184,16 +208,19 @@ func (c *publicIPChecker) run(ctx context.Context) {
 	t := time.NewTimer(publicIPCheckWait())
 	defer t.Stop()
 	for {
-		connect := false
+		connect, due := false, false
 		select {
 		case <-ctx.Done():
 			return
 		case <-c.kick:
 			connect = true
+			c.mu.Lock()
+			due, c.pendingDue = c.pendingDue, false
+			c.mu.Unlock()
 		case <-t.C:
 		}
 		if c.online == nil || c.online() {
-			c.round(ctx, connect)
+			c.round(ctx, connect, due)
 		}
 		if !t.Stop() {
 			select {
@@ -208,7 +235,7 @@ func (c *publicIPChecker) run(ctx context.Context) {
 // round asks for both families, debounces and reports a change. connect = a
 // new session: what is seen is reported at once (the old on-connect report),
 // the third-party lookup runs for a family the panel could not answer.
-func (c *publicIPChecker) round(ctx context.Context, connect bool) {
+func (c *publicIPChecker) round(ctx context.Context, connect, due bool) {
 	v4ok, v6ok := c.families()
 	var seen [2]string
 	var src [2]ipSource
@@ -237,7 +264,7 @@ func (c *publicIPChecker) round(ctx context.Context, connect bool) {
 			}
 		}
 	}
-	c.decide(seen, src, connect)
+	c.decide(seen, src, connect, due)
 }
 
 // askPanel runs whoami unless the panel is known to lack it for a while, and
@@ -302,7 +329,7 @@ func (c *publicIPChecker) fallbackDue(f ipFamily) bool {
 	return true
 }
 
-func (c *publicIPChecker) decide(seen [2]string, src [2]ipSource, connect bool) {
+func (c *publicIPChecker) decide(seen [2]string, src [2]ipSource, connect, due bool) {
 	now := c.now()
 	c.mu.Lock()
 	changed := false
@@ -333,11 +360,16 @@ func (c *publicIPChecker) decide(seen [2]string, src [2]ipSource, connect bool) 
 		}
 	}
 	if connect && (seen[famV4] != "" || seen[famV6] != "") {
-		// The old on-connect report: sent every due session, changed or not.
+		// A new session reports what it sees when something changed, when the
+		// old on-connect report is due, or when the last report may be lost.
 		for f := range seen {
 			if seen[f] != "" {
 				want[f] = seen[f]
 			}
+		}
+		if want == c.sent && !due && !c.resend {
+			c.mu.Unlock()
+			return
 		}
 	} else if !changed {
 		c.mu.Unlock()
@@ -352,7 +384,7 @@ func (c *publicIPChecker) decide(seen [2]string, src [2]ipSource, connect bool) 
 		c.mu.Unlock()
 		return
 	}
-	prev := c.sent
+	prev, resend := c.sent, c.resend
 	srcs := [2]ipSource{c.cand[famV4].src, c.cand[famV6].src}
 	for f := range src {
 		if srcs[f] == 0 {
@@ -368,7 +400,11 @@ func (c *publicIPChecker) decide(seen [2]string, src [2]ipSource, connect bool) 
 	c.mu.Lock()
 	c.sent, c.sentAt = want, now
 	c.cand = [2]ipCandidate{}
+	c.resend = false
 	c.mu.Unlock()
+	if resend && want == prev {
+		c.logf("🌐 重新上报公网 IP（上次上报后连接就断了）：IPv4 %s / IPv6 %s", orDash(want[famV4]), orDash(want[famV6]))
+	}
 	for _, f := range []ipFamily{famV4, famV6} {
 		if want[f] == "" || want[f] == prev[f] {
 			continue
@@ -379,6 +415,13 @@ func (c *publicIPChecker) decide(seen [2]string, src [2]ipSource, connect bool) 
 			c.logf("🌐 公网 %s 变化：%s → %s（%s），已上报面板", f, prev[f], want[f], srcs[f].text())
 		}
 	}
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 // panelWhoami asks the panel which address it sees for this node over a

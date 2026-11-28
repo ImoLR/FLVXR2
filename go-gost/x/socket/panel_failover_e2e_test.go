@@ -147,7 +147,7 @@ func TestPanelFailoverE2E(t *testing.T) {
 	defer os.Chdir(cwd)
 	oldNft, oldIPs := newNftablesManager, reportPublicIPsOnConnect
 	newNftablesManager = func() (NftablesManagerInterface, error) { return nil, nil }
-	reportPublicIPsOnConnect = func(*WebSocketReporter) {}
+	reportPublicIPsOnConnect = func(*WebSocketReporter, bool) {}
 	defer func() { newNftablesManager, reportPublicIPsOnConnect = oldNft, oldIPs }()
 
 	// Firewall helpers (this namespace only).
