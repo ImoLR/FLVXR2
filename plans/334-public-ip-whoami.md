@@ -72,8 +72,8 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
 - [x] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
       Tcscloud Seednet (idle → now; busy → 02–06 TW / quiet moment; never 03:45–04:25 TW);
       post-upgrade node checks
-- [ ] Live proof on Tcscloud Seednet (IPv4 only → WS reconnect path; measure seconds to
-      reported_ip_v4 + CF record via CF API read)
+- [ ] Live proof: Tcscloud Seednet has no IPv6 (no IPv6-WS test possible) → boil's 04:00 TW IP change
+      on PQS TW / Fachost / 马年 / Tcscloud with the new agent (journal + panel DDNS + CF API read)
 - [ ] Ledger → 已发布, memory notes, summary
 
 ## Release (11-29 TW)
@@ -88,7 +88,7 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
   PQS TW 02:22 (8 s), Boil Hinet 马年 02:23 (7 s); landing Core PID unchanged on all five; each logged
   one connect report 「公网 IPv4/IPv6：…（面板看到），已上报面板」. 99u's WS runs over IPv6 (auto) —
   exactly the case the checker covers.
-- Post-upgrade check (8 forwards ending at these hosts: TW, Soga, 備線·281/615/280/282→no, 263,
+- Post-upgrade check (8 forwards ending at these hosts: TW, Soga, 備線·281 / 615 / 280 / 263,
   khalilgao 沪台 / Nathan): panel diagnose 3/3 OK before and after, last hop p50 within ±3 ms;
   TCP RTT from AWS HK p50 within ±0.5 ms. No speed test: an agent OTA does not restart the landing
   Core (the data path, PID unchanged), and a speed run through a user's landing node would take one
@@ -99,6 +99,20 @@ None of the five: from each host `curl -4/-6 https://flvxxht.imgamer.top/api/v1/
 the node's own IPv4 and IPv6 (Tcscloud Seednet has no IPv6 → the agent checks IPv4 only). All five use
 addr flvxxht.imgamer.top (CF, A + AAAA). The rest of the fleet: check at the 330 fleet OTA
 (work/whoami-check.sh ALIAS…).
+
+Fleet sweep 11-29 ~02:45 TW (read-only, `curl -4/-6 …/whoami` from each host, work/whoami-fleet.txt):
+- Panel addr = IPv4 literal **104.145.236.29:63665** (direct, not via CF): Bestvm sg 年付, Bestvm JP B,
+  Bestvm US, Bestvm HK STD, Datawave HK 2, Lightlayer TW (no IPv6), Vmsilo TW → IPv4 via whoami works
+  (direct peer address), IPv6 can never reach an IPv4 literal → **IPv6 via the ip.sb fallback (≤ every
+  5 min)**. Follow-up commit 7547c7fa (not released, rides the 330 fleet release): such a family is
+  skipped quietly (no failure count, no log) instead of failing every round + hourly warning.
+- Leikwanhost 沪台IPLC: global IPv6 on the NIC but `curl -6` to CF fails → IPv6 via fallback; IPv4 via
+  CF answers 114.35.6.24 (one of its two egress IPv4s; reported_ip_v4 was 103.246.219.39 from ip.sb) →
+  after its OTA reported_ip_v4 moves once to the panel's view and then stays (no more ip.sb flip).
+  Repeated-failure summary now every 6 h (7547c7fa).
+- No IPv6 on the NIC (IPv4 only, no fallback): Tcscloud Seednet, NexKR, 百度云广州, 阿里广州, Lightlayer TW.
+- All others: both families answered by the panel via CF. 火山广州 / 火山上海 unreachable by ssh (offline,
+  known).
 
 ## Test log (11-29 ~02:05 TW)
 - go-gost/x `go test ./...`: all ok (landing package needs a short TMPDIR: unix socket path > 108 chars
