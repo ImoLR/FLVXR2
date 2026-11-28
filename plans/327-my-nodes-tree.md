@@ -117,7 +117,25 @@ effect → the agent withholds the node (`coveredLandingTags` includes chained n
 - [x] 2d. Failed: chip red ⚠ + child row red 「链式代理未生效：本节点和 N 条转发都不通」 (reason in title)
 - [x] 3. requiresAdmin: /api/v1/node-tag/, /api/v1/tunnel-group-new/ (+ same-table alias /api/v1/tunnel-group/
       and /api/v1/tunnel-list/ whose list had no check); contract test user 403 on every route, admin OK
-- [ ] go test ./... (SQLite) + contract, npm run build, eslint on changed files
+- [x] go test ./... (SQLite) + contract, npm run build, eslint on changed files
 - [x] Lab + screenshots: re-shoot j (new card name), new section l 链式代理节点 (chip, last row, fold with
       5 forwards, failed red, dialog note on/off; 1440 + 390, light + dark), captions
-- [ ] Push, CI green → release fork.180 (plan 328)
+- [x] Push, CI green → release fork.180 (plan 328)
+
+### Round 2 results
+
+- Code: c6fa9122 (my-tree.tsx ChainExitRow + pinned row outside the fold, chain-proxy.tsx ChainPill / dialog note /
+  ChainNote without a doubled prefix, landing.tsx virtual name + forwardCount, globals.css `flvx-mytree-kid-chain*`,
+  middleware requiresAdmin + tests/contract/tag_folder_admin_guard_contract_test.go).
+- Decided beyond the brief: `/api/v1/tunnel-group/*` (older alias, same tunnel_group_new table, same missing check)
+  and `/api/v1/tunnel-list/*` (its list returned every tunnel name to users) are admin-only too; no frontend / H5 /
+  App code calls any of the four prefixes. The 外部节点 card's 「被 N 个面板节点用作链式出口」 tag is orange now
+  (same colour as the chain chip / row). H5 rows stay name + protocol (the chip shows in the expanded 「出站」 line;
+  the orange row is always visible under the row).
+- Tests: go vet ok; SQLite `go test ./...` 30 packages ok; PG (local 15471) handler / repo / contract ok; the new
+  contract test fails on the old middleware (user got node-tag/list) and passes with it; tsc + eslint clean on the
+  changed files (landing.tsx identical to the base); npm run build ok; CI 46150297209 (feature) + 46151995741
+  (release branch) green incl. PG contract.
+- Lab: 62/62 checks, 0 page errors, 94 shots (all sections re-shot with the round-2 build; new section l, j re-shot
+  with 「朋友的香港节点 #18」). Lab seed: HK-家宽 + 1 forward (3), new node 110 「TW 家宽 链式」 with 5 forwards.
+- Released as fork.180 (plan 328).
