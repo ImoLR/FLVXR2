@@ -22,11 +22,11 @@ Branch `feature/3.0.27-333-my-nodes-v2` from `maintenance/3.0.27-fork.181-endin-
       removed facts reachable for admin (ⓘ popover); page header without the long sub-text; node card
       one header line + one chip line + slim usage bar; 出站 chip only when it differs.
 - [x] 5. Focus jump `?focus=forward:<id>` (and node / server / external) opens region/user → server → node.
-- [ ] 6. go test ./... (SQLite) + PG for landingegress/handler; npm run build + lint/tsc on changed files.
+- [x] 6. go test ./... (SQLite) + PG for landingegress/handler; npm run build + lint/tsc on changed files.
 - [x] 7. Label check against a read-only copy of the prod DB (old vs new paneld, isolated netns).
 - [x] 8. Lab + screenshots a–f (+ fork.180 before of a and c), gallery /root/mmwx-preview/my-nodes-v2/
       (round 2: real data — see "Addenda" below; the first fake-data gallery was replaced).
-- [ ] 9. Push, CI green, ledger row 333 待用户看图, summary.
+- [x] 9. Push, CI green (46172737760), ledger row 333 待用户看图, summary.
 
 ## Addenda (user 11-28 23:30 – 11-29 00:05 TW)
 
@@ -88,3 +88,25 @@ Frontend:
 - `admin-groups.tsx` LandingCardTree: `cols="rows"`, per-item className (divider / empty leaf).
 - CSS `flvx-mytree-section`, `flvx-mytree-avatar`, `flvx-landing-tree-rows` (+ `-leaf-cards`),
   `flvx-landing-tree-divider`, nested sticky offset (addendum 3 replaced the round-1 section / empty-row styles).
+
+## Results
+
+- Go: `go vet ./...` ok; SQLite `go test ./...` all packages ok (after the fixture fix; the 3 shared-landing
+  failures were the new unique-name rule meeting fixtures that named two nodes 「shared-node」); PG (local
+  15471) landingegress / handler / repo / contract ok; new tests: landingegress label cases, handler
+  `TestLandingLabelIgnoresRuleToDefault` (fails on the old code with 「按规则分流」), contract
+  `TestLandingNodeRenameContract` (SQLite + PG).
+- Frontend: tsc clean, eslint clean on changed files, `npm run build` ok.
+- Prod-DB copy check (old vs new paneld, netns): servers 14/14 「按规则分流」 → 「强制 IPv4」 (routed false),
+  nodes 40 「按规则分流」 → 「强制 IPv4」, 1 链式代理 unchanged.
+- Real-data lab: 14 + 2 checks ok, 0 page errors; read-only prod before shots: 0 write requests, 0 page errors.
+  Gallery http://104.145.236.29:8791/my-nodes-v2/ (55 shots, admin only). DB copies, prod snapshot and lab
+  secrets deleted afterwards.
+- CI 46172737760 (feature branch @ f45d4776): frontend, backend, PG contract, agent green.
+
+## Release needs
+
+Panel only (backend + frontend), no DB migration, no OTA. New endpoint `POST /api/v1/landing/node/rename`.
+Waits for the user's OK on the screenshots. Data note for prod: 4 old 妙妙屋共享 servers (Boil Hinet 马年 /
+PQS TW / Boil Hinet 158 / Boil HKT 99u shared copies) have no 显示地区 → admin 只看我的 shows a 「未设置地区」
+group; native Dmit T1 has no override (GeoIP says HK).
