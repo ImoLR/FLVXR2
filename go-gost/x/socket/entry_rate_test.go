@@ -13,6 +13,8 @@ import (
 // throw-away IFB); plan 168.
 func TestMain(m *testing.M) {
 	entryRateProbe = func() string { return "" }
+	// Plan 334: no test reaches the real ip.sb / ipify.
+	publicIPFallback = func(ipFamily) string { return "" }
 	os.Exit(m.Run())
 }
 

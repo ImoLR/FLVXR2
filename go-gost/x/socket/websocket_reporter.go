@@ -292,6 +292,8 @@ type WebSocketReporter struct {
 	entryRateSentSeq   uint64                    // last entry rate status sent on this connection (plan 168)
 	blocksSent         *ProtocolBlockReport      // last protocol-filter counters sent on this connection (plan 182)
 	warmReportAt       time.Time                 // last warm_pool counters sent (plan 244)
+	publicIPOnce       sync.Once
+	publicIP           *publicIPChecker // plan 334: periodic public-IP check (public_ip_check.go)
 }
 
 var wsDial = func(ctx context.Context, dialer *websocket.Dialer, rawURL string) (*websocket.Conn, *http.Response, error) {
@@ -351,6 +353,7 @@ func (w *WebSocketReporter) Start() {
 	if w.protector != nil {
 		go w.protector.Run(w.ctx)
 	}
+	go w.publicIPCheck().run(w.ctx) // plan 334
 	go w.run()
 }
 
@@ -607,9 +610,10 @@ func (w *WebSocketReporter) connect() error {
 	w.ipv6RA.detect()
 
 	// Do not hold up the WS reader/keepalive on public IP discovery. A node
-	// that reconnects every few minutes does not need two curl runs and a
-	// report each time (plan 138): repeat only after publicIPReportEvery or
-	// when the connection leaves from another local address.
+	// that reconnects every few minutes does not need a lookup and a report
+	// each time (plan 138): repeat only after publicIPReportEvery or when the
+	// connection leaves from another local address. Between sessions the
+	// plan 334 checker follows changes (public_ip_check.go).
 	if publicIPReportDue(conn.LocalAddr(), time.Now()) {
 		go reportPublicIPsOnConnect(w)
 	}
@@ -645,12 +649,12 @@ func publicIPReportDue(local net.Addr, now time.Time) bool {
 	return true
 }
 
-// reportPublicIPsOnConnect runs once per session; tests replace it (it calls
-// external IP services).
+// reportPublicIPsOnConnect runs once per due session: the plan 334 checker
+// runs a connect round (panel whoami per family, the third-party lookup only
+// for a family the panel could not answer) and reports what it saw. Tests
+// replace it.
 var reportPublicIPsOnConnect = func(w *WebSocketReporter) {
-	ipv4 := getPublicIPv4()
-	ipv6 := getPublicIPv6()
-	w.sendPublicIPs(ipv4, ipv6)
+	w.publicIPCheck().kickConnect()
 }
 
 // publicIPMessage is the WS report (plan 147). It carries only the v4/v6
@@ -664,22 +668,25 @@ func publicIPMessage(ipv4, ipv6 string) []byte {
 
 // sendPublicIPs reports the public addresses over the session — AES with the
 // node secret inside wss — instead of the old plain-HTTP POST that carried the
-// node secret in a header. One message per report (≤ every 10 min, see
-// publicIPReportDue); nothing is retried: the next session reports again.
-func (w *WebSocketReporter) sendPublicIPs(ipv4, ipv6 string) {
+// node secret in a header. One message per report (a due session, or a change
+// the plan 334 checker confirmed, ≥ 65 s apart). false = not sent (no session
+// or the write failed): the checker tries again next round.
+func (w *WebSocketReporter) sendPublicIPs(ipv4, ipv6 string) bool {
 	if ipv4 == "" && ipv6 == "" {
-		return
+		return false
 	}
 	data := w.encryptPayload(publicIPMessage(ipv4, ipv6))
 	w.connMutex.Lock()
 	defer w.connMutex.Unlock()
 	if w.conn == nil || !w.connected {
-		return
+		return false
 	}
 	w.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if err := w.conn.WriteMessage(websocket.TextMessage, data); err != nil {
 		w.sessionErrorLocked(w.conn, causeWrite, err)
+		return false
 	}
+	return true
 }
 
 // getConfigDir 根据 serviceName 获取配置目录

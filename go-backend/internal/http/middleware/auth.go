@@ -149,6 +149,10 @@ func shouldSkip(path string) bool {
 		// Plan 147: authenticated by the node secret in the handler (agents
 		// have no JWT); was rejected here as bad_token since it was added.
 		return true
+	case path == "/api/v1/node/whoami":
+		// Plan 334: anonymous, returns only the caller's own address (agents
+		// check their public IPv4 / IPv6 with it; no secret is sent).
+		return true
 	case path == "/api/v1/federation/connect":
 		return true
 	case path == "/api/v1/federation/tunnel/create":

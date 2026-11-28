@@ -1,0 +1,80 @@
+# 334 — Agent notices its own public-IP change within ~1–2 min (panel whoami)
+
+User 2026-11-29 ~01:15 TW approved the coordinator's design 「在面板那里修」/「按你推荐来做」.
+Run dir: /root/flvx-workers/runs/public-ip-whoami/ · branch `feature/3.0.27-334-public-ip-whoami`
+(from `maintenance/3.0.27-fork.181-endin-plain` @ 3aeb74ac, contains 63dd0d4e + 9deb6c7d).
+
+## Problem
+`reportPublicIPsOnConnect` (go-gost/x/socket/websocket_reporter.go) runs only when the panel WS
+connects, and `publicIPReportDue` skips repeats within 10 min from the same local address. Behind
+NAT the NIC never shows the new IPv4 (PQS TW eth0 10.82.7.44, Tcscloud 198.18.2.103), and a WS on
+IPv6 never drops at an IPv4 change → no report → DDNS source 「节点上报的出口 IPv4」
+(node.reported_ip_v4) stays on the old IP. PQS TW lost @jiuwei 「TW」 04:04–06:40 TW on 11-27 + 11-28.
+Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4」.
+
+## Findings (before coding)
+- Panel address on every node = vite_config `ip` = `flvxxht.imgamer.top` (Cloudflare proxied,
+  A + AAAA) → cloudflared → backend :63665. Checked Fachost config.json: addr flvxxht.imgamer.top.
+- Panel client-IP logic already exists: `internal/clientip.FromRequest` (Cf-Connecting-Ip only when
+  the peer / X-Real-IP is a local or private proxy, else RemoteAddr). Same as the WS session's
+  `ns.clientIP` (DDNS 「面板看到的出口」).
+- Panel side of a report: WS `ReportPublicIP` → `applyPublicIPReport` → gate (MinEvery 1 min, same
+  values 30 min) → `FillNodePublicIPs` writes reported_ip_v4/v6 + history → hook
+  `onNodePublicIPReport` → `ddnsSyncAsync` at once for nodes with a `reported` record. So the DDNS
+  sync is already immediate (no loop wait) — no panel DDNS change needed (test
+  TestNodeDDNSReportedSourceKeepAddress already covers report → CF PUT).
+- Gate MinEvery 1 min drops ANY report within 60 s of the previous one → the agent must space its
+  reports ≥ 65 s apart or a changed value can be lost.
+- `getPublicIPv4` falls back to the local default-route address (private on NAT boxes) and prints a
+  line per call → the checker validates "global public" itself and uses a quiet variant.
+
+## Design (as agreed)
+1. Panel `GET /api/v1/node/whoami` → `{code:0,data:{ip}}` = clientip.FromRequest; no secret, no DB,
+   `Cache-Control: no-store`, no access-log line, per-address token bucket (ratelimit.Bucket, burst
+   20, 1 per 3 s) with the one-line-per-minute refusal summary. JWT skip like node/info.
+2. Agent `publicIPChecker` (new file go-gost/x/socket/public_ip_check.go): one goroutine, every
+   60 s ±10 s while the WS is up, plus one round right after a (due) connect:
+   - per family: HTTPS (scheme from the session's primary: wss → https, ws → http) GET
+     `<panel>/api/v1/node/whoami` over a forced `tcp4` / `tcp6` dial, no proxy, keep-alive off,
+     5 s timeouts, 1 KiB body cap; IPv6 only when the box has a global IPv6 on a NIC; IPv4 when it
+     has any non-loopback IPv4.
+   - answer must be a global public address of the dialed family (same exclusions as the panel's
+     PublicIPReportAddr: private, CGNAT, 198.18/15, documentation, …).
+   - whoami unavailable for a family (IP-literal panel of the other family, unreachable, 404 on an
+     old panel) → quiet ip.sb / ipify helper for that family at most every 5 min.
+   - debounce: a value ≠ last sent is reported only after it is seen twice in a row (any source),
+     or once from the panel + once from the fallback (the first panel sighting is cross-checked
+     with the fallback right away when the 5-min fallback budget allows) → one flaky answer never
+     flips DDNS. Connect round = report what was seen (today's behaviour).
+   - send over the WS (`ReportPublicIP`, AES) both current values; ≥ 65 s between sends (panel
+     gate); a failed send keeps the change pending for the next round.
+   - logs: one line per reported change; errors only after 3 failed rounds in a row, then at most
+     hourly; one recovery line. Nothing per round.
+   - the WS 面板连接 setting is untouched (checker dials its own short connections).
+3. On-connect report: whoami first (consistent with the periodic check — also stops the
+   ip.sb-vs-panel flip on multi-egress NAT nodes), fallback helpers only for a family whose whoami
+   failed.
+4. No boil change.
+
+## Tasks
+- [ ] Panel endpoint `/api/v1/node/whoami` + JWT skip + rate limit + quiet log + handler tests
+- [ ] Agent checker (whoami tcp4/tcp6, fallback ≤ every 5 min, debounce, spacing, quiet logs)
+- [ ] On-connect report via the checker; `sendPublicIPs` returns success
+- [ ] Agent unit tests: fake panel over tcp4/tcp6, debounce (flaky answer ignored), fallback rate,
+      no change = no report, spacing, failed send retried, invalid / wrong-family answers ignored
+- [ ] Netns E2E (scripts/public-ip-e2e): real panel + real agent, NAT router netns, WS on IPv6,
+      SNAT IPv4 change → reported_ip_v4 + fake-CF PUT within ~2 min, WS not reconnected;
+      base agent comparison + RSS/CPU/fd numbers
+- [ ] go vet + go test (go-backend SQLite ./..., PG handler/repo/contract; go-gost/x socket etc.)
+      vs baseline failures
+- [ ] Ledger row (build finished)
+- [ ] Release (next free fork) + panel upgrade + checks
+- [ ] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
+      Tcscloud Seednet (idle → now; busy → 02–06 TW / quiet moment; never 03:45–04:25 TW);
+      post-upgrade node checks
+- [ ] Live proof on Tcscloud Seednet (IPv4 only → WS reconnect path; measure seconds to
+      reported_ip_v4 + CF record via CF API read)
+- [ ] Ledger → 已发布, memory notes, summary
+
+## Nodes that hit the fallback
+(filled after OTA)

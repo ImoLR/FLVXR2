@@ -180,6 +180,8 @@ type Handler struct {
 	// probe: plan 187 公开探针 (latest reports, latency rings, snapshot hub;
 	// memory only).
 	probe probeState
+	// whoami: plan 334 GET /api/v1/node/whoami (rate limit only).
+	whoami whoamiState
 }
 
 // GetForwardConnections 获取指定转发的当前连接数
@@ -409,6 +411,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/node/batch-reset-traffic", h.nodeBatchResetTraffic)
 	mux.HandleFunc("/api/v1/node/info", h.nodeInfo)
 	mux.HandleFunc("/api/v1/node/report-ip", h.nodeReportIP)
+	mux.HandleFunc("/api/v1/node/whoami", h.nodeWhoami) // plan 334
 	mux.HandleFunc("/api/v1/node/tls-template/list", h.nodeTLSList)
 	mux.HandleFunc("/api/v1/node/tls-template/save", h.nodeTLSSave)
 	mux.HandleFunc("/api/v1/node/tls-template/delete", h.nodeTLSDelete)
