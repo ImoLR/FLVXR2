@@ -908,7 +908,7 @@ export const ChartCard = memo(function ChartCard({
             const lv = data?.live?.[String(l.id)] ?? l.live;
             const fresh = lv && Date.now() / 1000 - lv.ts < 150;
             // Plan 323: 端内 lines show the range 平均 (= the table's 平均), not the live value.
-            // Plan 328: just the number, styled like the live pill (no 「平均」 wording).
+            // Plan 329: just the number, styled like the live pill (no 「平均」 wording).
             const endInAvg = isEndInLine(l) ? statsById.get(l.id)?.avg : null;
 
             return (
