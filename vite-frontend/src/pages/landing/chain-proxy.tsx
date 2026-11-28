@@ -60,40 +60,65 @@ import { useH5Mode } from "@/hooks/useH5Mode";
 
 const SHARED_UNSUPPORTED = "此服务器不支持该协议";
 
-/** Card chip: 链式 → 名称 · 协议 (teal), 同步中 (amber) or ⚠ 未生效 (red). */
+/**
+ * Card chip, shown INSTEAD of 「出站：…」 (round 2 of plan 327): 链式代理 is a
+ * catch-all on the node's inbound, so the node's direct link and every forward
+ * to it leave through the external node — one bold orange-red chip
+ * 「链式代理 → 名称」; 同步中 amber; ⚠ 未生效 red (blocked, never direct).
+ */
 export function ChainPill({ node }: { node: LandingNode }) {
   const chain = node.chain;
 
   if (!chain) return null;
-  const label = `链式 → ${chain.name || "外部节点"}${chain.protocolLabel ? ` · ${chain.protocolLabel}` : ""}`;
+  const name = chain.name || "外部节点";
+  const via = `${name}${chain.protocolLabel ? `（${chain.protocolLabel}）` : ""}`;
+  const icon = <Link2 aria-hidden className="h-3 w-3 shrink-0" />;
 
   if (chain.state === "error") {
     return (
-      <Pill title={chain.reason} tone="red">
+      <Pill
+        className="flvx-chain-pill font-bold"
+        title={`链式代理 → ${via} 未生效：${chain.reason || "外部节点暂时不能用"}。本节点的连接会失败，不会改走直连`}
+        tone="red"
+      >
         ⚠ 链式代理未生效
+      </Pill>
+    );
+  }
+  if (chain.state === "syncing") {
+    return (
+      <Pill
+        className="flvx-chain-pill font-bold"
+        icon={icon}
+        title={`链式代理 → ${via}，正在同步`}
+        tone="amber"
+      >
+        链式代理 → {name} · 同步中
       </Pill>
     );
   }
 
   return (
-    <Pill
-      icon={<Link2 aria-hidden className="h-3 w-3 shrink-0" />}
-      title={label}
-      tone={chain.state === "syncing" ? "amber" : "teal"}
+    <span
+      className="flvx-chain-pill inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-orange-500/20 px-2 text-xs font-bold leading-[18px] text-orange-700 ring-1 ring-inset ring-orange-500/45 dark:bg-orange-500/20 dark:text-orange-300 dark:ring-orange-400/45"
+      data-landing-pill="chain"
+      title={`链式代理 → ${via}：本节点的全部流量（直连和经转发进来的）都从这个外部节点出去`}
     >
-      {label}
-      {chain.state === "syncing" ? " · 同步中" : ""}
-    </Pill>
+      {icon}
+      <span className="min-w-0 truncate">链式代理 → {name}</span>
+    </span>
   );
 }
 
 /** The ⚠ reason line under the card chips. */
 export function ChainNote({ node }: { node: LandingNode }) {
   if (node.chain?.state !== "error" || !node.chain.reason) return null;
+  const reason = node.chain.reason;
 
+  // backend reasons like 「…，链式代理未生效，本节点的流量暂时封锁」 already say it
   return (
     <span className="w-full text-xs text-danger">
-      链式代理未生效：{node.chain.reason}
+      {reason.includes("链式代理未生效") ? reason : `链式代理未生效：${reason}`}
     </span>
   );
 }
@@ -123,11 +148,14 @@ function probeLine(res: ChainProbeResult) {
 export function ChainProxyDialog({
   node,
   admin,
+  forwardCount = 0,
   onClose,
   onSaved,
 }: {
   node: LandingNode;
   admin: boolean;
+  /** forwards whose target is this node (they exit the same way). */
+  forwardCount?: number;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -358,8 +386,29 @@ export function ChainProxyDialog({
               </p>
             )}
             <p className="text-xs text-default-500">
-              开启后此节点的流量全部从外部节点出去；防滥用等拦截规则仍然生效。外部节点不通时连接会失败，不会改走直连。计费不变。
+              开启后此节点的流量（直连和经转发进来的）全部从外部节点出去；防滥用等拦截规则仍然生效。外部节点不通时连接会失败，不会改走直连。计费不变。
             </p>
+            {!unchanged && mode === "chain" && current && forwardCount > 0 && (
+              <p
+                className="rounded-lg bg-orange-500/10 px-2.5 py-1.5 text-sm font-semibold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300"
+                data-chain-save-note="chain"
+              >
+                这个节点下的 {forwardCount} 条转发也会一起改从「{current.name}
+                」出去
+              </p>
+            )}
+            {!unchanged &&
+              mode === "direct" &&
+              Boolean(node.chainExternalId) && (
+                <p
+                  className="rounded-lg bg-green-500/10 px-2.5 py-1.5 text-sm font-semibold text-green-700 dark:bg-green-500/15 dark:text-green-300"
+                  data-chain-save-note="direct"
+                >
+                  {forwardCount > 0
+                    ? `本节点和 ${forwardCount} 条转发恢复从本机出去`
+                    : "本节点恢复从本机出去"}
+                </p>
+              )}
           </ModalBody>
           <ModalFooter>
             <Button color="danger" variant="flat" onPress={onClose}>

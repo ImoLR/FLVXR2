@@ -192,6 +192,20 @@ func requiresAdmin(path string) bool {
 		return true
 	}
 
+	// Plan 327: same gap as plan 325. Node tags (/api/v1/node-tag/) and the
+	// tunnel page folders (/api/v1/tunnel-group-new/ and its older alias
+	// /api/v1/tunnel-group/, same tunnel_group_new table) are admin data; no
+	// user page, H5 view or App path calls them. /api/v1/tunnel-list/ is the
+	// display-only tunnel grouping whose list (every tunnel name) had no check;
+	// its mutations already call ensureAdminAccess. None of these prefixes
+	// matches "/api/v1/tunnel/" or "/api/v1/node/" above.
+	if strings.HasPrefix(path, "/api/v1/node-tag/") ||
+		strings.HasPrefix(path, "/api/v1/tunnel-group-new/") ||
+		strings.HasPrefix(path, "/api/v1/tunnel-group/") ||
+		strings.HasPrefix(path, "/api/v1/tunnel-list/") {
+		return true
+	}
+
 	if strings.HasPrefix(path, "/api/v1/speed-limit/") {
 		return true
 	}
