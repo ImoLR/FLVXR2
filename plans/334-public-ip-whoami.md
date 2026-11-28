@@ -131,3 +131,25 @@ Fleet sweep 11-29 ~02:45 TW (read-only, `curl -4/-6 …/whoami` from each host, 
   45.88.0.20（面板 + 备用查询）」. Idle 300 s: 0 reports, 0 CF calls, panel SYNs 1.0/min IPv4 +
   1.0/min IPv6 (base agent 0 / 0.5 — other agent HTTP). Agent idle 120 s: new CPU 0.275 % RSS 53.5 MB
   8 threads 10 fds vs base 0.292 % 54.5 MB 8 / 10. Panel log: 0 whoami lines.
+
+## Incident 11-29 04:03 TW and round 2 (fork.183)
+- boil changed PQS TW's IPv4 ~04:02–04:03 (36.232.11.181 → 36.232.29.146). The fork.182 check saw it at
+  04:03:20 (panel + ip.sb agreed) and wrote the report into the old IPv4 WS — the NAT had already
+  dropped that connection, the pong timeout only noticed at 04:03:49. The new session (04:03:50) saw the
+  same value as "sent" and the 65 s spacing held it back; the 10-minute on-connect rule made no further
+  attempt. pqstw / pqs-tw stayed on the old IP; @jiuwei 「TW」 down ~04:03–04:09 (the old reconnect
+  path would have fixed it at 04:03:50, so ~4–5 min worse than fork.177).
+- 04:08 rolled back the agent on PQS TW (fork.177) and Fachost seednet 黑五 (fork.176) (same exposure:
+  优先 IPv4 WS + 「上报出口 IPv4」 record); DDNS updated 04:07:59, 「TW」 diagnose OK 04:09:24 (entry DNS
+  cache 120 s). TG alert sent. restore-agent.sh fixed on all 5 hosts (cp onto a running binary =
+  "Text file busy" → copy + rename).
+- Fachost the same night: WS got an RST at 04:00:23 first → reconnect → report 04:00:25 → DDNS 04:00:26
+  (2–3 s). Tcscloud: WS pong timeout 04:04:12 → report + DDNS 04:04:13 (DDNS source 面板看到).
+- Fix (7697bd0b): a report sent after the panel's last frame on its session is not trusted — the next
+  session resends at once (no spacing, log 「重新上报公网 IP」); every new session runs a check (a changed
+  address is reported at once; unchanged values only when the 10-minute report is due). Unit tests
+  TestPublicIPCheckerResendsReportLostWithItsSession / EverySessionReportsAChange; E2E `--silent N`
+  (IPv4 WS silently dropped by the router + SNAT change, fixed vs fork.182 agent).
+- [ ] fork.183 release + panel swap
+- [ ] OTA fork.183: PQS TW, Fachost seednet 黑五 (back from rollback), Boil HKT 99u, Boil Hinet 马年,
+      Tcscloud Seednet
