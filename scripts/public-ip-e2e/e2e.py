@@ -307,12 +307,14 @@ table inet e2ecount {{
             self.stop(base)
             self.wait("node offline", lambda: self.node_row()[2] == 0, timeout=40)
             self.snat(SNAT_OLD)
-            # The new agent must re-learn from scratch: forget the base agent's report.
-            self.db("UPDATE node SET reported_ip_v4 = '', reported_ip_v6 = '', reported_ip_history = '' WHERE id = ?", (self.node_id,), write=True)
+            # The panel keeps the base agent's (still correct again) report; its
+            # gate drops the new agent's identical connect report, so that one
+            # is checked in the agent's own log below.
 
         calls0 = len(self.cf_calls())
         agent = self.run_agent(a.agent, "new")
-        self.wait("connect report", lambda: self.node_row()[0] == SNAT_OLD, timeout=60)
+        self.wait("connect report", lambda: f"公网 IPv4：{SNAT_OLD}（面板看到），已上报面板" in self.agent_log("new"), timeout=60)
+        self.wait("reported_ip_v4 at connect", lambda: self.node_row()[0] == SNAT_OLD, timeout=30)
         self.wait("record at connect", lambda: self.cf_record() == SNAT_OLD, timeout=30)
         row = self.node_row()
         fam = self.ws_family("new")
