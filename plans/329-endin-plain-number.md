@@ -9,4 +9,4 @@ User 2026-11-28 (after fork.179): the 线路监测 「利群专线端内」 lege
 ## Tasks
 - [x] Edit legend pill (frontend only)
 - [x] tsc --noEmit + eslint on the file
-- [ ] Release (panel only, no DB, no OTA) — after fork.180 (plan 328), as fork.181
+- [x] Release (panel only, no DB, no OTA) — released as fork.181 2026-11-28 23:06 TW (release doc plan 332)
