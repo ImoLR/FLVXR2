@@ -40,6 +40,7 @@ const floodStateTone: Record<FloodState, LandingTone> = {
   agent: "amber",
   core: "amber",
   error: "red",
+  idle: "slate",
   pending: "slate",
 };
 
@@ -51,6 +52,7 @@ const floodStateShort: Record<FloodState, string> = {
   agent: "需要升级节点",
   core: "需重启落地 Core",
   error: "检测异常",
+  idle: "暂无节点",
   pending: "等待同步",
 };
 

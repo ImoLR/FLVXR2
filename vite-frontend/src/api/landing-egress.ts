@@ -263,6 +263,7 @@ export type FloodState =
   | "agent"
   | "core"
   | "error"
+  | "idle"
   | "pending";
 
 // Plan 330: one node's highest single-target count of the last 7 days.

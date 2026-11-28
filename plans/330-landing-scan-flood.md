@@ -1,7 +1,7 @@
 # 330 — 「禁止端口扫描」 第 4 项「单目标洪水」（先仅告警一周）— BUILT (build only, waiting for the user's OK on the screens)
 
-Base: tag `3.0.27-fork.181` (branch started at fork.180, rebased) · branch `feature/3.0.27-landing-scan-flood` · build only
-(release ≈ fork.182 after the user approves the screens). Brief: `/root/flvx-workers/runs/landing-scan-flood/brief.md`
+Base: tag `3.0.27-fork.182` (branch started at fork.180, rebased onto fork.181, then onto fork.182 = plans 334/335 released meanwhile) · branch `feature/3.0.27-landing-scan-flood` · build only
+(release ≈ fork.183 after the user approves the screens). Brief: `/root/flvx-workers/runs/landing-scan-flood/brief.md`
 (user 2026-11-28 ~22:15 TW 「可以，你把第一点做进去吧」). Core: mmwx `core-scan-flood` → Custom **v1.4.96** (not Latest),
 Core f1311cd, contract `/root/flvx-workers/contracts/landing-scan-guard-v1.md` §10 (`scan_guard.flood.v1`).
 
@@ -61,3 +61,13 @@ Core f1311cd, contract `/root/flvx-workers/contracts/landing-scan-guard-v1.md` �
   lab = branch paneld on a copy of the prod DB in a loopback-only netns, test user test-flood (lab only); 72/72 checks,
   0 page errors. DB copy deleted afterwards.
 - Release notes: `/root/flvx-workers/runs/landing-scan-flood/release-notes.md`.
+
+### Rebase onto fork.182 (plans 334 / 335, released while this was built)
+- One conflict: `landingScanAdminView` (plan 335c renamed the share node counts to `liveNodes` for every server and shows
+  「暂无节点」 for a native server without nodes). Resolved; `landingScanFloodState` takes the same node count and shows
+  「暂无节点」 too (after the 需要升级节点 / Core 需重启 checks, like 335c), UI state `idle` (slate).
+- Gates on the rebased head: go-backend build + vet ok; full `internal/http/handler` package ok; scan contract tests
+  SQLite + PostgreSQL ok; go-gost/x `landing` + `socket` ok, build + vet ok; go-gost build ok; frontend tsc ok, eslint on
+  the changed files ok, build ok. The full-suite runs above were on the pre-rebase head.
+- Screens were taken on the fork.181 base: the only visible difference after the rebase is outside the flood block
+  (plan 335: Tcscloud Seednet's v1 chip says 「暂无节点」 instead of 「等待同步」) — noted on the gallery page.
