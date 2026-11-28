@@ -111,3 +111,28 @@ Waits for the user's OK on the screenshots. Data notes seen in the real-data sho
 显示地区 → its own 「未设置地区」 group (admin 只看我的); native Dmit T1 has no override (GeoIP says HK, so it
 sits under 香港); the 4 old 妙妙屋共享 copies (Boil HKT 99u / Boil Hinet 马年 / PQS TW / Dmit T1) are 离线
 and show as cards under 「以下服务器还没有节点」 / 「以下服务器没有用户节点」.
+
+## Round 2 (user 11-29 ~04:30 / ~04:45 TW) — fork.179 server card unchanged, no rename
+
+User: the round-1 server rows / cards are not the old layout — reuse the fork.179 「落地服务器」 / 「可用落地」 card
+as it was (ownership chip line, 双向 · 1× / 出站：X / SS2022 等 N 种 chip line, stat grid, small solid green
+「＋创建节点」 + amber 设置 + 共享详情), 强制 IPv4 in the old colour. Then (04:45): no 改名 at all — the node card
+shows the name typed in the create dialog; drop the button, dialog and `/landing/node/rename`.
+
+- [ ] R1. One server card component = the fork.179 `renderServerCard` body (same classes, chips, stat grid,
+      buttons) for every server in 我的节点 (users, admin 只看我的, admin 全部用户; with and without nodes).
+      Remove round 1's one-line server row, the tinted header 「＋ 创建节点」, the full-width create bar and the
+      reduced fact grid.
+- [ ] R2. 出站 chip colour: git history check (fork.58–84 default chip = solid blue, fork.85–90 solid green,
+      fork.91 plan 149 → tinted teal until fork.179) → keep fork.179 teal; crop fork.179 vs round 1 vs round 2.
+- [ ] R3. Layout: fork.179 region groups + `flvx-card-grid` (342–370 px tracks, 1 column on phones).
+      Server with nodes: same card + 「N 个节点 ▾」 toggle line; open = the card starts its own row (same width)
+      and its node tree hangs below it with connector lines; empty servers after 「以下服务器还没有节点」.
+- [ ] R4. Remove rename: ✎改名 (desktop + phone), rename dialog, `POST /landing/node/rename` route + handler,
+      `RenameLandingNode`, `renameLandingNode` API; the contract test keeps only the create-time duplicate check.
+      Every place a node shows uses `node.name` as typed.
+- [ ] R5. Gates: tsc, eslint (changed files), npm run build; go vet + go test (handler/repo/contract) since the
+      backend changes (route removed).
+- [ ] R6. Real-data lab (copy of the prod DB, netns, test-v2) → gallery sections a–e replaced, 「对照」 section
+      (fork.179 vs new, same server, desktop + phone), round-1 shots under 「上一版（已作废）」; DB copy deleted.
+- [ ] R7. Push, CI green, notes here + summary.
