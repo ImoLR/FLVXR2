@@ -367,7 +367,11 @@ func TestScanFloodNetnsE2E(t *testing.T) {
 		for _, p := range st.ScanGuard.FloodPeaks {
 			oldPeak = oldPeak || p.Host == "13.23.0.1"
 		}
-		if of.Reached != 300 || len(st.ScanGuard.Notices) != 0 || len(st.ScanGuard.Hits) != 0 || oldPeak {
+		oldNotice := false
+		for _, n := range st.ScanGuard.Notices {
+			oldNotice = oldNotice || n.Host == "13.23.0.1"
+		}
+		if of.Reached != 300 || oldNotice || len(st.ScanGuard.Hits) != 0 || oldPeak {
 			t.Fatalf("old Core flood: run %+v status %+v", of, st.ScanGuard)
 		}
 		// The v1 guard still runs: a vertical scan through node 4.
@@ -411,10 +415,13 @@ func floodLoad(t *testing.T, m *Manager, mu *sync.Mutex, cur *Desired, ctx conte
 		mu.Lock()
 		corePid := m.proc.Pid
 		mu.Unlock()
+		mu.Lock()
+		before0 := len(m.scan.notices)
+		mu.Unlock()
 		c0, _ := procSample(corePid)
 		a0, _ := procSample(os.Getpid())
 		ticks := 0
-		var tickDur time.Duration
+		var tickDur, readDur time.Duration
 		stop, done := make(chan struct{}), make(chan struct{})
 		go func() {
 			defer close(done)
@@ -424,7 +431,12 @@ func floodLoad(t *testing.T, m *Manager, mu *sync.Mutex, cur *Desired, ctx conte
 					return
 				case <-time.After(10 * time.Second):
 					mu.Lock()
+					// The scan part alone (features cached + one /v1/scan GET),
+					// then the whole reconcile tick.
 					t0 := time.Now()
+					m.readScan(ctx)
+					readDur += time.Since(t0)
+					t0 = time.Now()
 					_, _ = m.Apply(ctx, *cur)
 					tickDur += time.Since(t0)
 					ticks++
@@ -444,12 +456,16 @@ func floodLoad(t *testing.T, m *Manager, mu *sync.Mutex, cur *Desired, ctx conte
 		res["agent_rss_mib"] = arss
 		if ticks > 0 {
 			res["agent_tick_ms"] = float64(tickDur.Microseconds()) / float64(ticks) / 1000
+			res["agent_scan_read_ms"] = float64(readDur.Microseconds()) / float64(ticks) / 1000
 		}
 		mu.Lock()
+		_, _ = m.Apply(ctx, *cur)
 		if st := m.scanStatus(); st != nil {
-			res["notices"] = len(st.Notices)
-			if len(st.FloodPeaks) > 0 {
-				res["peak"] = st.FloodPeaks[len(st.FloodPeaks)-1].Count
+			res["new_notices"] = len(st.Notices) - before0
+			for _, p := range st.FloodPeaks {
+				if p.InboundTag == "flvxl-1" && p.Count > 0 {
+					res["peak_today_node1"] = p.Count
+				}
 			}
 		}
 		mu.Unlock()
@@ -468,8 +484,12 @@ func floodLoad(t *testing.T, m *Manager, mu *sync.Mutex, cur *Desired, ctx conte
 		}
 		time.Sleep(2 * time.Second)
 	}
+	order := []int{0, 200}
+	if os.Getenv("FLVX_SCAN_E2E_LOAD_ON_FIRST") == "1" {
+		order = []int{200, 0} // the Core's RSS grows run by run
+	}
 	for _, rate := range []int{200, 2000} {
-		for _, f := range []int{0, 200} {
+		for _, f := range order {
 			use(f)
 			label := fmt.Sprintf("rate%d_flood%d_pool250", rate, f)
 			out[label] = measure(label, fmt.Sprintf(`{"socks":%q,"rate":%d,"seconds":20,"pool":250}`, socks(1), rate))
