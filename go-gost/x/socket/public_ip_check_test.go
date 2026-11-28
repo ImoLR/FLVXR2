@@ -378,21 +378,28 @@ func TestPanelWhoamiForcedFamily(t *testing.T) {
 	defer srv.Close()
 
 	w := NewWebSocketReporter("unused", "plan334-secret")
-	w.addr = "localhost:" + strconv.Itoa(port)
 	ctx := context.Background()
-	if got, err := w.panelWhoami(ctx, famV4); err != nil || got != "127.0.0.1" {
-		t.Fatalf("v4: %q %v", got, err)
+	p := strconv.Itoa(port)
+	// (A name with both A and AAAA is covered by scripts/public-ip-e2e; this
+	// host's /etc/hosts has no IPv6 "localhost".)
+	for _, c := range []struct {
+		addr string
+		f    ipFamily
+		want string // "" = must fail (the checker then uses the fallback)
+	}{
+		{"localhost:" + p, famV4, "127.0.0.1"},
+		{"127.0.0.1:" + p, famV4, "127.0.0.1"},
+		{"[::1]:" + p, famV6, "::1"},
+		{"127.0.0.1:" + p, famV6, ""}, // IPv4-literal panel: no IPv6 path
+		{"[::1]:" + p, famV4, ""},
+	} {
+		w.addr = c.addr
+		got, err := w.panelWhoami(ctx, c.f)
+		if (c.want == "") != (err != nil) || got != c.want {
+			t.Fatalf("%s %s: %q %v", c.addr, c.f, got, err)
+		}
 	}
-	if got, err := w.panelWhoami(ctx, famV6); err != nil || got != "::1" {
-		t.Fatalf("v6: %q %v", got, err)
-	}
-	// An IPv4-literal panel address has no IPv6 path: an error, so the
-	// checker uses the fallback for that family.
-	w.addr = "127.0.0.1:" + strconv.Itoa(port)
-	if _, err := w.panelWhoami(ctx, famV6); err == nil {
-		t.Fatal("v6 via an IPv4 literal answered")
-	}
-	w.addr = "localhost:" + strconv.Itoa(port)
+	w.addr = "127.0.0.1:" + p
 	for _, m := range []string{"old", "gone"} {
 		mu.Lock()
 		mode = m
