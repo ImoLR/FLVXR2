@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -7,13 +7,13 @@ import toast from "react-hot-toast";
 
 import {
   ChipLine,
-  ChipLineItem,
   SharedDetailsButton,
   SharedDetailsDialog,
 } from "./landing/server-card";
 import { LandingLinkCard } from "./landing/link-card";
-import { LandingTone, Pill, ProtocolPill } from "./landing/pill";
+import { LandingTone, Pill } from "./landing/pill";
 import {
+  NODE_PROBLEMS,
   NodeProblemKey,
   NodeProblemPills,
   NodeServerGroup,
@@ -21,6 +21,21 @@ import {
   LandingCardTree,
   useGroupOpenState,
 } from "./landing/admin-groups";
+import {
+  ServerInfoButton,
+  ServerStatusMark,
+  TreeRegion,
+  TreeUser,
+  createBlockReason,
+  groupServersIntoRegions,
+  groupTreeByUser,
+  regionKeyOf,
+  regionLayerOn,
+  serverRowChips,
+  userExternalKey,
+  userKeyOf,
+  userServerKey,
+} from "./landing/my-tree-server";
 import {
   ExternalNodeCard,
   KID_LIMIT,
@@ -33,12 +48,10 @@ import {
 import {
   LandingLink,
   LandingNode,
-  LANDING_EXTRA_PROTOCOLS,
   LandingServer,
   MIERU_UDP_HINT,
   deleteLandingNode,
   isMieruUdp,
-  landingCreatableProtocols,
   landingDate,
   landingGB,
   landingLinks,
@@ -47,7 +60,6 @@ import {
   landingProtocolShortLabel,
   landingProtocolSummary,
   VLESS_ENC_HINT,
-  landingServerModeLabel,
   landingServers,
   landingStatus,
 } from "@/api/landing";
@@ -68,7 +80,7 @@ import {
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Button } from "@/shadcn-bridge/heroui/button";
-import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
+import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import {
   Modal,
   ModalBody,
@@ -79,7 +91,12 @@ import {
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import { isAdmin } from "@/utils/auth";
 import { JwtUtil } from "@/utils/jwt";
-import { compareRegions, regionFlag, regionName } from "@/utils/region";
+import {
+  compareRegions,
+  regionFlag,
+  regionName,
+  regionTone,
+} from "@/utils/region";
 import { CreateLandingNodeDialog } from "@/pages/landing/create-node";
 import { NodeDetails } from "@/pages/landing/node-details";
 import {
@@ -100,6 +117,7 @@ import { SubExternalsDialog } from "@/pages/sub-link/externals";
 import {
   AdminAttention,
   AttentionCorner,
+  AttentionIcon,
   AttentionNameMarker,
   attentionTitle,
   serverAdminAttention,
@@ -147,19 +165,6 @@ function ServerSettingsButton({
       {bubble}
     </>
   );
-}
-
-// Plan 211: the server card's live connection line — Σ 入站 and Σ 总 of the
-// nodes, both labelled (the hidden server total no longer appears).
-function serverConnRow(server: LandingServer): [string, string] {
-  const total = server.totalConnections ?? server.connections ?? 0;
-
-  if (!server.inboundKnown) return ["实时连接 · 总", String(total)];
-
-  return [
-    "实时连接 · 入站 / 总",
-    `${server.inboundConnections ?? 0} / ${total}`,
-  ];
 }
 
 // Plan 211: the node's live 入站 / 总 and (admins) its 节点总连接数, e.g.
@@ -320,7 +325,13 @@ function ConnPill({
 
 // Plan 149: 已用 / 上限 text plus a thin bar when there is a limit (amber
 // ≥ 80 %, red at 100 %).
-function UsageBar({ node }: { node: LandingNode }) {
+function UsageBar({
+  node,
+  slim = false,
+}: {
+  node: LandingNode;
+  slim?: boolean;
+}) {
   const limit = node.trafficLimitBytes;
 
   if (!limit) return null;
@@ -332,7 +343,7 @@ function UsageBar({ node }: { node: LandingNode }) {
   return (
     <div
       aria-label={`已用 ${Math.round(ratio * 100)}%`}
-      className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-500/15 dark:bg-slate-400/20"
+      className={`${slim ? "h-1" : "mt-1.5 h-1.5"} w-full overflow-hidden rounded-full bg-slate-500/15 dark:bg-slate-400/20`}
       role="img"
     >
       <div
@@ -408,188 +419,28 @@ function NodeStatusDot({ node }: { node: LandingNode }) {
   );
 }
 
-// Plan 327: the server group header's server facts (what the 落地服务器 card
-// showed) — chips like the card, one compact facts line.
-function serverChipItems(server: LandingServer, admin: boolean) {
-  const sourceItems: ChipLineItem[] = [];
-  const chipItems: ChipLineItem[] = [];
-
-  if (admin) {
-    const shared = server.source === "shared";
-    const source = shared ? "妙妙屋共享" : "FLVX 自有落地";
-
-    sourceItems.push({
-      key: "source",
-      label: source,
-      node: <Pill tone={shared ? "purple" : "cyan"}>{source}</Pill>,
-      short: (
-        <Pill title={source} tone={shared ? "purple" : "cyan"}>
-          {shared ? "共享" : "自有"}
-        </Pill>
-      ),
-    });
-    const mode = shared
-      ? landingServerModeLabel(server.sharedCaps?.server_mode)
-      : "";
-    const modeTitle =
-      "妙妙屋官方给这台服务器设置的运行模式，仅供参考；FLVX 节点运行在 FLVX 独立的 Core 中，连接数、在线 IP、流量限制照常生效";
-
-    if (mode)
-      sourceItems.push({
-        key: "mode",
-        label: `妙妙屋 · ${mode}`,
-        node: (
-          <Pill title={modeTitle} tone="slate">
-            妙妙屋 · {mode}
-          </Pill>
-        ),
-        short: (
-          <Pill title={`妙妙屋 · ${mode}：${modeTitle}`} tone="slate">
-            {mode}
-          </Pill>
-        ),
-      });
-    const chainNodes = server.chainNodeCount ?? 0;
-
-    if (server.chainOnly)
-      sourceItems.push({
-        key: "chain",
-        label: chainNodes ? `链式 · ${chainNodes}` : "链式",
-        node: (
-          <Pill
-            title={`自动安装，只承载「我的外部节点」线路机加速，不对用户开放；在服务器页「启用为落地」可转为公开落地${chainNodes ? `；链式出口 ${chainNodes} 个` : ""}`}
-            tone="purple"
-          >
-            {chainNodes ? `链式 · ${chainNodes}` : "链式"}
-          </Pill>
-        ),
-      });
-    else if (chainNodes > 0)
-      sourceItems.push({
-        key: "chain-nodes",
-        label: `链式节点 ${chainNodes}`,
-        node: <Pill tone="slate">链式节点 {chainNodes}</Pill>,
-        short: (
-          <Pill title={`链式节点 ${chainNodes}`} tone="slate">
-            链式 {chainNodes}
-          </Pill>
-        ),
-      });
-    if (server.egress?.coreUpgradeRequired)
-      sourceItems.push({
-        key: "core-upgrade",
-        pin: true,
-        label: "落地 Core 待升级",
-        node: (
-          <Pill
-            title="新版落地 Core 已下载，在「设置」里确认重启一次后生效"
-            tone="amber"
-          >
-            落地 Core 待升级
-          </Pill>
-        ),
-        short: (
-          <Pill
-            title="落地 Core 待升级：新版落地 Core 已下载，在「设置」里确认重启一次后生效"
-            tone="amber"
-          >
-            Core 待升级
-          </Pill>
-        ),
-      });
-  }
-  const flow = `${server.flowType === 2 ? "双向" : "单向"} · ${server.trafficRatio}×`;
-
-  chipItems.push({
-    key: "flow",
-    label: flow,
-    node: <Pill tone="purple">{flow}</Pill>,
-  });
-  if (server.egressLabel)
-    chipItems.push({
-      key: "egress",
-      label: `出站：${server.egressLabel}`,
-      node: <Pill tone="teal">出站：{server.egressLabel}</Pill>,
-      short: (
-        <Pill title={`出站：${server.egressLabel}`} tone="teal">
-          {server.egressLabel}
-        </Pill>
-      ),
-    });
-  const protocols = server.protocols || [];
-
-  if (protocols.length)
-    chipItems.push({
-      key: "protocols",
-      label: `协议：${protocols.map(landingProtocolLabel).join("、")}`,
-      node: <ProtocolPill protocols={protocols} />,
-      short: <ProtocolPill compact protocols={protocols} />,
-    });
-  if (admin && server.egress?.state === "error")
-    chipItems.push({
-      key: "egress-error",
-      pin: true,
-      label: "出站与路由应用失败",
-      node: <Pill tone="red">出站与路由应用失败</Pill>,
-      short: (
-        <Pill title="出站与路由应用失败" tone="red">
-          路由应用失败
-        </Pill>
-      ),
-    });
-  if (admin && server.egress?.state === "restart_required")
-    chipItems.push({
-      key: "egress-restart",
-      pin: true,
-      label: "出站与路由待重启生效",
-      node: <Pill tone="amber">出站与路由待重启生效</Pill>,
-      short: (
-        <Pill title="出站与路由待重启生效" tone="amber">
-          路由待重启
-        </Pill>
-      ),
-    });
-
-  return [...sourceItems, ...chipItems];
-}
-
-function serverStatusPill(server: LandingServer) {
-  const online = server.online && server.status === "active";
+// Plan 333: the node card's status at the right — dot + text (no chip).
+function NodeStatusText({ node }: { node: LandingNode }) {
+  const tone = node.scanBlock ? "red" : nodeStatusTone(node.status);
+  const text = node.scanBlock
+    ? "因端口扫描已禁用"
+    : landingStatus[node.status] || node.status;
+  const ink: Record<string, string> = {
+    green: "text-green-700 dark:text-green-300",
+    slate: "text-slate-500 dark:text-slate-400",
+    amber: "text-amber-700 dark:text-amber-300",
+    red: "text-red-600 dark:text-red-400",
+  };
 
   return (
-    <Pill
-      tone={online ? "green" : server.status !== "active" ? "slate" : "red"}
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold ${ink[tone] || ink.slate}`}
+      data-node-status={node.status}
     >
-      {server.status !== "active" ? "已停用" : server.online ? "在线" : "离线"}
-    </Pill>
+      <NodeStatusDot node={node} />
+      {text}
+    </span>
   );
-}
-
-/** Admin: 计费流量 · 实时连接 · 节点数 · 可用至; users: their own count, room and end date. */
-function serverFacts(server: LandingServer, admin: boolean, mineOnly: boolean) {
-  if (admin) {
-    const [connLabel, connValue] = serverConnRow(server);
-
-    return [
-      `计费流量 ${landingGB(server.usedBytes)} GB`,
-      `${connLabel} ${connValue}`,
-      // 只看我的: the header counts my nodes; this is everyone's.
-      `${mineOnly ? `全部用户共 ${server.nodeCount ?? 0} 个节点 · ` : ""}每人最多 ${server.maxNodesPerUser}`,
-      `可用至 ${landingDate(server.availableUntil)}`,
-    ];
-  }
-  const room = server.scanCreateBlocked
-    ? "暂不能新建"
-    : server.myRemaining === undefined
-      ? ""
-      : server.myRemaining === 0
-        ? "已达上限"
-        : `还可创建 ${server.myRemaining}`;
-
-  return [
-    ...(room ? [room] : []),
-    `可用至 ${landingDate(server.availableUntil)}`,
-  ];
 }
 
 type FocusTarget =
@@ -653,9 +504,13 @@ export default function LandingPage() {
       ),
     [admin, servers],
   );
-  // Plan 287/289: one open group, never remembered, no position correction.
-  const groupOpen = useGroupOpenState();
-  const openGroup = groupOpen.open;
+  // Plan 287/289: one open group per level, never remembered, no position
+  // correction. Plan 333 levels: top = 地区 / 用户 (or the flat server list)
+  // + 我的外部节点; mid = the servers (+ a user's 外部节点) inside one.
+  const topOpen = useGroupOpenState();
+  const midOpen = useGroupOpenState();
+  const openTop = topOpen.open;
+  const openMid = midOpen.open;
   const rulesStale = useRef(false);
 
   const load = useCallback(async () => {
@@ -748,6 +603,12 @@ export default function LandingPage() {
   const mineOnly = !admin || scope === "mine";
   const ownerOf = (userId?: number) => !mineOnly || userId === currentUserId;
   const query = search.trim().toLowerCase();
+  const serverById = useMemo(
+    () => new Map(servers.map((server) => [server.id, server])),
+    [servers],
+  );
+  const regionOfServer = (serverId: number) =>
+    (serverById.get(serverId)?.region || "").toUpperCase();
   const scopedNodes = useMemo(
     () => nodes.filter((node) => !admin || ownerOf(node.userId)),
     [nodes, admin, scope, currentUserId],
@@ -854,16 +715,17 @@ export default function LandingPage() {
     return { cards: [...cards.values()], kids };
   }, [tree, forwards, chainExternal, scope, currentUserId, admin]);
   const chainUsersOf = (extId: number) =>
-    scopedNodes
+    nodes
       .filter((node) => node.chain && node.chain.externalId === extId)
       .map((node) => ({ id: node.id, name: node.name }));
-  // Search (admin): node / owner / server / child names.
+  // Search (admin): user / server / node / child names.
   const nodeMatches = (node: LandingNode) =>
     !query ||
     [
       node.name,
       node.userName,
       node.serverName,
+      serverById.get(node.landingServerId)?.name,
       ...(kidsByNode.get(node.id) || []).map(
         (kid) => kid.forward?.name || kid.exit?.name,
       ),
@@ -880,40 +742,99 @@ export default function LandingPage() {
     ].some((text) => (text || "").toLowerCase().includes(query));
   const visibleNodes = scopedNodes.filter(nodeMatches);
   const visibleExternals = externalCards.cards.filter(externalMatches);
-  // Server groups: servers with (visible) nodes first, then the empty ones
-  // (users: granted servers → 「＋ 创建节点」; admin: every server; chain-only
-  // exits only in 全部用户).
-  const serverGroups = (() => {
-    const withNodes = groupNodesByServer(visibleNodes, servers, (node) =>
-      nodeProblems(node, Date.now(), admin),
-    );
+  const now = Date.now();
+  const problemsOf = (node: LandingNode) => nodeProblems(node, now, admin);
+  const emptyGroup = (server: LandingServer): NodeServerGroup => ({
+    key: `server:${server.id}`,
+    serverId: server.id,
+    name: server.name,
+    region: (server.region || "").toUpperCase(),
+    nodes: [],
+    used: 0,
+    problems: new Map(),
+  });
+  const byRegionName = (a: NodeServerGroup, b: NodeServerGroup) =>
+    compareRegions(a.region, b.region) ||
+    a.name.localeCompare(b.name, "zh-CN") ||
+    a.serverId - b.serverId;
+  // 只看我的 / users: the servers listed (users: granted ones; admin: every
+  // server but chain-only 线路机 exits) and whether the list is big enough
+  // for the 地区 layer — decided on the whole list, never the search result.
+  const mineServers = useMemo(
+    () => servers.filter((server) => !admin || !server.chainOnly),
+    [servers, admin],
+  );
+  const mineRegionMode = useMemo(() => {
+    const ids = new Set(mineServers.map((server) => server.id));
+
+    for (const node of nodes)
+      if (!admin || node.userId === currentUserId)
+        ids.add(node.landingServerId);
+
+    return regionLayerOn([...ids].map(regionOfServer));
+  }, [mineServers, nodes, admin, currentUserId, serverById]);
+  const mineTree = (() => {
+    const withNodes = mineOnly
+      ? groupNodesByServer(visibleNodes, servers, problemsOf)
+      : [];
     const used = new Set(withNodes.map((group) => group.serverId));
-    const empty = query
+    const empty =
+      !mineOnly || query
+        ? []
+        : mineServers
+            .filter((server) => !used.has(server.id))
+            .map(emptyGroup)
+            .sort(byRegionName);
+    const regions: TreeRegion[] = mineRegionMode
+      ? groupServersIntoRegions(withNodes, empty)
+      : [];
+
+    return { withNodes, empty, regions };
+  })();
+  // Admin 全部用户: 用户 → 服务器 → 节点 (+ the user's 外部节点); servers
+  // nobody has a node on (incl. chain-only exits) as one-line rows below.
+  const allTree = (() => {
+    if (mineOnly) return { users: [] as TreeUser[], bare: [] };
+    const users = groupTreeByUser(
+      visibleNodes,
+      servers,
+      visibleExternals,
+      currentUserId,
+      problemsOf,
+    );
+    const used = new Set(nodes.map((node) => node.landingServerId));
+    const bare = query
       ? []
       : servers
-          .filter(
-            (server) =>
-              !used.has(server.id) && (!server.chainOnly || !mineOnly),
-          )
-          .map(
-            (server): NodeServerGroup => ({
-              key: `server:${server.id}`,
-              serverId: server.id,
-              name: server.name,
-              region: (server.region || "").toUpperCase(),
-              nodes: [],
-              used: 0,
-              problems: new Map(),
-            }),
-          )
-          .sort(
-            (a, b) =>
-              compareRegions(a.region, b.region) ||
-              a.name.localeCompare(b.name, "zh-CN"),
-          );
+          .filter((server) => !used.has(server.id))
+          .map(emptyGroup)
+          .sort(byRegionName);
 
-    return { withNodes, empty };
+    return { users, bare };
   })();
+  // A search opens every matching group (taps still close one).
+  const [searchClosed, setSearchClosed] = useState<Set<string>>(new Set());
+
+  useEffect(() => setSearchClosed(new Set()), [query]);
+  const isOpen = (level: "top" | "mid", key: string) =>
+    query
+      ? !searchClosed.has(key)
+      : (level === "top" ? topOpen : midOpen).isOpen(key);
+  const toggleOpen = (level: "top" | "mid", key: string) => {
+    if (query) {
+      setSearchClosed((prev) => {
+        const next = new Set(prev);
+
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+
+        return next;
+      });
+
+      return;
+    }
+    (level === "top" ? topOpen : midOpen).toggle(key);
+  };
 
   // --------------------------------------------------------------- focus
   const [glowKey, setGlowKey] = useState("");
@@ -943,10 +864,32 @@ export default function LandingPage() {
       document.removeEventListener("pointerdown", end);
     };
   }, [glowKey, endGlow]);
-  // Opens the target's group, then (after render) scrolls it to the middle.
+  // The open path to a target: [top key, mid key?] in the given scope.
+  const pathOfServer = (serverId: number, mine: boolean): string[] => {
+    if (!mine) return [];
+    const key = `server:${serverId}`;
+
+    return mineRegionMode
+      ? [regionKeyOf(regionOfServer(serverId)), key]
+      : [key];
+  };
+  const pathOfNode = (
+    node: Pick<LandingNode, "userId" | "landingServerId">,
+    mine: boolean,
+  ) =>
+    mine
+      ? pathOfServer(node.landingServerId, true)
+      : [
+          userKeyOf(node.userId),
+          userServerKey(node.userId, node.landingServerId),
+        ];
+  const pathOfExternal = (userId: number, mine: boolean) =>
+    mine ? [EXTERNAL_GROUP_KEY] : [userKeyOf(userId), userExternalKey(userId)];
+  // Opens the target's groups, then (after render) scrolls it to the middle.
   const reveal = useCallback(
-    (groupKey: string, selector: string, key: string, ms = GLOW_MS) => {
-      openGroup([groupKey]);
+    (path: string[], selector: string, key: string, ms = GLOW_MS) => {
+      if (path[0]) openTop([path[0]]);
+      if (path[1]) openMid([path[1]]);
       glow(key, ms);
       let tries = 0;
       const tick = () => {
@@ -962,18 +905,20 @@ export default function LandingPage() {
 
       window.setTimeout(tick, 60);
     },
-    [openGroup, glow],
+    [openTop, openMid, glow],
   );
-  const groupKeyOfNode = (node: LandingNode) =>
-    `server:${node.landingServerId}`;
   const locateNode = (nodeId: number, ms = 2400) => {
     const node = nodes.find((item) => item.id === nodeId);
 
     if (!node) return;
-    if (admin && node.userId !== currentUserId) setScope("all");
+    const mine = admin
+      ? scope === "mine" && node.userId === currentUserId
+      : true;
+
+    if (admin && !mine) setScope("all");
     setSearch("");
     reveal(
-      groupKeyOfNode(node),
+      pathOfNode(node, mine),
       `[data-landing-node-row="${node.id}"]`,
       `node:${node.id}`,
       ms,
@@ -981,11 +926,14 @@ export default function LandingPage() {
   };
   const locateExternal = (extId: number, ms = 2400) => {
     const ext = externalsById.get(extId);
+    const mine = admin
+      ? scope === "mine" && (!ext || ext.userId === currentUserId)
+      : true;
 
-    if (admin && ext && ext.userId !== currentUserId) setScope("all");
+    if (admin && !mine) setScope("all");
     setSearch("");
     reveal(
-      EXTERNAL_GROUP_KEY,
+      pathOfExternal(ext?.userId ?? currentUserId, mine),
       `[data-mytree-external="ext:${extId}"]`,
       `ext:${extId}`,
       ms,
@@ -1019,13 +967,16 @@ export default function LandingPage() {
       return;
     }
     if (target.kind === "server") {
-      const server = servers.find((item) => item.id === target.id);
+      const server = serverById.get(target.id);
 
       if (!server) return;
-      if (admin && server.chainOnly) setScope("all");
+      // Chain-only exits are listed in 全部用户 only.
+      const mine = !admin || !server.chainOnly;
+
+      if (admin) setScope(mine ? "mine" : "all");
       setSearch("");
       reveal(
-        `server:${server.id}`,
+        pathOfServer(server.id, mine),
         `[data-landing-server-group="server:${server.id}"]`,
         `server:${server.id}`,
       );
@@ -1040,7 +991,9 @@ export default function LandingPage() {
 
       return;
     }
-    if (admin && forward.userId !== currentUserId) setScope("all");
+    const mine = !admin || forward.userId === currentUserId;
+
+    if (admin) setScope(mine ? "mine" : "all");
     setSearch("");
     if (forward.landingNodeId && !forward.chain) {
       const node = nodes.find((item) => item.id === forward.landingNodeId);
@@ -1050,12 +1003,21 @@ export default function LandingPage() {
 
         return;
       }
-      reveal(groupKeyOfNode(node), `[data-mytree-kid="${key}"]`, key);
+      // The node's owner decides the branch (an admin's forward to another
+      // user's node shows under that user in 全部用户).
+      const nodeMine = mine && (!admin || node.userId === currentUserId);
+
+      if (admin && !nodeMine) setScope("all");
+      reveal(pathOfNode(node, nodeMine), `[data-mytree-kid="${key}"]`, key);
 
       return;
     }
     if (forward.chain || forward.externalNode) {
-      reveal(EXTERNAL_GROUP_KEY, `[data-mytree-kid="${key}"]`, key);
+      reveal(
+        pathOfExternal(forward.userId ?? currentUserId, mine),
+        `[data-mytree-kid="${key}"]`,
+        key,
+      );
 
       return;
     }
@@ -1072,11 +1034,14 @@ export default function LandingPage() {
 
     if (server) {
       setSettings(server);
-      if (server.chainOnly) setScope("all");
-      openGroup([`server:${server.id}`]);
+      setScope(server.chainOnly ? "all" : "mine");
+      const path = pathOfServer(server.id, !server.chainOnly);
+
+      if (path[0]) openTop([path[0]]);
+      if (path[1]) openMid([path[1]]);
       setParams({}, { replace: true });
     }
-  }, [admin, servers, params, setParams, openGroup]);
+  }, [admin, servers, params, setParams, openTop, openMid, mineRegionMode]);
   // A server whose group must open once the reloaded list arrives (设置 saved).
   const revealServer = useRef(0);
 
@@ -1085,17 +1050,12 @@ export default function LandingPage() {
 
     if (!id || !servers.some((item) => item.id === id)) return;
     revealServer.current = 0;
-    openGroup([`server:${id}`]);
-  }, [servers, openGroup]);
-  // Search: the first matching group opens.
-  useEffect(() => {
-    if (!query) return;
-    const first =
-      serverGroups.withNodes[0]?.key ??
-      (visibleExternals.length ? EXTERNAL_GROUP_KEY : "");
+    if (!mineOnly) return;
+    const path = pathOfServer(id, true);
 
-    if (first) openGroup([first]);
-  }, [query]);
+    if (path[0]) openTop([path[0]]);
+    if (path[1]) openMid([path[1]]);
+  }, [servers, openTop, openMid]);
 
   // Plan 146/169: hint on 「添加转发」 of the user's newest own active node until clicked once.
   const hintNode = nodes.reduce<LandingNode | null>(
@@ -1113,9 +1073,12 @@ export default function LandingPage() {
   const [openRow, setOpenRow] = useState(0);
   const nodeServer = (node: LandingNode) =>
     servers.find((server) => server.id === node.landingServerId);
+  // Plan 333: the node's actions a little tighter (same functions).
+  const BTN = h5 ? "" : "h-7 px-2.5 text-xs";
   const actions = (node: LandingNode) => (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-1.5" data-node-actions="">
       <Button
+        className={BTN}
         color="success"
         size="sm"
         title="这个节点自己的链接（不经转发）；经转发的链接在下面各条转发里"
@@ -1126,6 +1089,7 @@ export default function LandingPage() {
       </Button>
       {admin && !node.deletePending && (
         <Button
+          className={BTN}
           color="primary"
           size="sm"
           variant="flat"
@@ -1136,6 +1100,7 @@ export default function LandingPage() {
       )}
       {!node.deletePending && (
         <Button
+          className={BTN}
           color="warning"
           size="sm"
           variant="flat"
@@ -1151,6 +1116,7 @@ export default function LandingPage() {
       {!node.deletePending && node.chainSupport && (
         <Button
           data-chain-button
+          className={BTN}
           color={
             node.chainSupport.supported || node.chain ? "primary" : "default"
           }
@@ -1163,7 +1129,7 @@ export default function LandingPage() {
       )}
       <Button
         ref={node.id === hintNode?.id ? useNodeHint.ref : undefined}
-        className="relative"
+        className={`relative ${BTN}`}
         color="secondary"
         isDisabled={node.status !== "active"}
         size="sm"
@@ -1181,6 +1147,7 @@ export default function LandingPage() {
         )}
       </Button>
       <Button
+        className={BTN}
         color="danger"
         size="sm"
         variant="flat"
@@ -1227,23 +1194,8 @@ export default function LandingPage() {
       />
     </div>
   );
-  const now = Date.now();
   const usage = (node: LandingNode) =>
     `${landingGB(node.billedIn + node.billedOut)} / ${node.trafficLimitBytes ? landingGB(node.trafficLimitBytes) : "不限"} GB`;
-  // Admin 全部用户: whose node / 外部节点 (the signed-in admin = 我).
-  const ownerChip = (userId?: number, name?: string, userAdmin?: boolean) => {
-    if (mineOnly) return null;
-    const me = userId === currentUserId;
-
-    return (
-      <Pill
-        title={me ? "我的" : `用户：${name || userId}`}
-        tone={me ? "green" : userAdmin ? "cyan" : "violet"}
-      >
-        {me ? "我" : name || `用户 ${userId}`}
-      </Pill>
-    );
-  };
   const nodeConn = (node: LandingNode) => (
     <>
       <span
@@ -1265,104 +1217,125 @@ export default function LandingPage() {
     </>
   );
 
-  // Plan 327: node card (plan 149 content) laid out for a full-width tree
-  // row — chips / usage on the left, actions on the right.
-  const renderNodeCard = (node: LandingNode) => (
-    <Card
-      data-landing-node-card
-      className={glowKey === `node:${node.id}` ? "flvx-mytree-glow" : undefined}
-      data-landing-node-row={node.id}
-    >
-      <CardHeader className="flex flex-row items-start justify-between gap-2 pb-1 md:pb-1">
-        <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <h2 className="break-all text-sm font-bold">{node.name}</h2>
-            <Pill title={landingProtocolLabel(node.protocol)} tone="pink">
+  // Plan 333: node card = one header line (name · protocol · 端口 · status),
+  // one chip line (剩余 / 连接 / 转发 / 出站 only when it differs from the
+  // server's / 链式代理), a slim usage bar with its numbers; actions right.
+  const egressDiffers = (node: LandingNode) =>
+    (node.egressLabel || "直连") !== (nodeServer(node)?.egressLabel || "直连");
+  const renderNodeCard = (node: LandingNode) => {
+    const limit = node.trafficLimitBytes;
+    const protocolTitle = node.protocolOpts
+      ? `${landingProtocolLabel(node.protocol)} · ${landingProtocolSummary(node.protocol, node.protocolOpts)}`
+      : landingProtocolLabel(node.protocol);
+
+    return (
+      <Card
+        data-landing-node-card
+        className={`flvx-mytree-node${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
+        data-landing-node-row={node.id}
+      >
+        <CardBody className="gap-1.5 px-3.5 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <h3
+              className="min-w-0 truncate text-[15px] font-bold leading-6"
+              title={node.name}
+            >
+              {node.name}
+            </h3>
+            <Pill title={protocolTitle} tone="pink">
               {landingProtocolLabel(node.protocol)}
             </Pill>
             {admin && (
-              <span className="text-xs tabular-nums text-default-500">
+              <span className="shrink-0 text-xs tabular-nums text-default-500">
                 端口 {node.port}
               </span>
             )}
-            {ownerChip(node.userId, node.userName, node.userAdmin)}
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
+              {node.deletePending && <Pill tone="amber">删除中</Pill>}
+              <NodeStatusText node={node} />
+            </span>
           </div>
-          {node.protocolOpts && (
-            <p className="mt-1 text-xs text-default-500">
-              {landingProtocolSummary(node.protocol, node.protocolOpts)}
-            </p>
-          )}
           {isMieruUdp(node.protocol, node.protocolOpts?.transport) && (
-            <p className="mt-1 text-xs text-warning-600 dark:text-warning-400">
+            <p className="text-xs text-warning-600 dark:text-warning-400">
               {MIERU_UDP_HINT}
             </p>
           )}
-        </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-1">
-          <NodeStatusPill node={node} />
-          {node.deletePending && <Pill tone="amber">删除中</Pill>}
-        </div>
-      </CardHeader>
-      <CardBody className="pt-1 md:pt-1">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div className="min-w-0 space-y-2 md:max-w-[44%] md:flex-1">
-            <div
-              data-landing-node-chips
-              className="flex flex-wrap items-center gap-1"
-            >
-              <ExpiryPill node={node} now={now} />
-              <ConnPill
-                admin={admin}
-                node={node}
-                shared={nodeServer(node)?.source === "shared"}
-              />
-              {(node.forwardCount || 0) > 0 && (
-                <Pill tone="purple">转发 {node.forwardCount}</Pill>
-              )}
-              {node.chain ? (
-                <ChainPill node={node} />
-              ) : (
-                <Pill title={`出站：${node.egressLabel || "直连"}`} tone="teal">
-                  出站：{node.egressLabel || "直连"}
-                </Pill>
-              )}
+          <ScanBlockNote
+            admin={admin}
+            node={node}
+            onUnblocked={() => void load()}
+          />
+          {(node.syncError ||
+            node.sharedSyncError ||
+            node.chain?.state === "error" ||
+            (node.status === "pending" && node.pendingReason)) && (
+            <div className="flex flex-wrap gap-1">
+              {nodeNotes(node)}
+              <ChainNote node={node} />
             </div>
-            <ScanBlockNote
-              admin={admin}
-              node={node}
-              onUnblocked={() => void load()}
-            />
-            {(node.syncError ||
-              node.sharedSyncError ||
-              node.chain?.state === "error" ||
-              (node.status === "pending" && node.pendingReason)) && (
-              <div className="flex flex-wrap gap-1">
-                {nodeNotes(node)}
-                <ChainNote node={node} />
+          )}
+          <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between md:gap-4">
+            <div className="min-w-0 space-y-1.5 md:flex-1">
+              <div
+                data-landing-node-chips
+                className="flex flex-wrap items-center gap-1"
+              >
+                <ExpiryPill node={node} now={now} />
+                <ConnPill
+                  admin={admin}
+                  node={node}
+                  shared={nodeServer(node)?.source === "shared"}
+                />
+                {(node.forwardCount || 0) > 0 && (
+                  <Pill tone="purple">转发 {node.forwardCount}</Pill>
+                )}
+                {node.chain ? (
+                  <ChainPill node={node} />
+                ) : (
+                  egressDiffers(node) && (
+                    <Pill
+                      title={`出站：${node.egressLabel || "直连"}（服务器默认：${nodeServer(node)?.egressLabel || "直连"}）`}
+                      tone="teal"
+                    >
+                      出站：{node.egressLabel || "直连"}
+                    </Pill>
+                  )
+                )}
               </div>
-            )}
-            <div className="text-sm">
-              <p className="flex flex-wrap items-baseline justify-between gap-x-2">
-                <span className="text-xs text-default-500">已用 / 上限</span>
-                <span className="tabular-nums">{usage(node)}</span>
-              </p>
-              <UsageBar node={node} />
+              <div
+                className="flex max-w-[26rem] items-center gap-2"
+                data-node-usage=""
+              >
+                {limit ? (
+                  <div className="min-w-0 flex-1">
+                    <UsageBar slim node={node} />
+                  </div>
+                ) : null}
+                <span
+                  className="shrink-0 whitespace-nowrap text-xs tabular-nums text-default-600"
+                  title="已用 / 上限"
+                >
+                  {limit
+                    ? usage(node)
+                    : `已用 ${landingGB(node.billedIn + node.billedOut)} GB · 不限流量`}
+                </span>
+              </div>
               {node.expiredAt && (
-                <p className="mt-2 text-warning">
+                <p className="text-xs text-warning">
                   宽限期结束：
                   {landingDate(node.expiredAt + GRACE_MS)}
                   ；期内续期可恢复原链接。
                 </p>
               )}
             </div>
+            <div className="md:flex md:max-w-[60%] md:shrink-0 md:justify-end [&>div]:md:justify-end">
+              {actions(node)}
+            </div>
           </div>
-          <div className="md:flex md:max-w-[56%] md:shrink-0 md:justify-end [&>div]:md:justify-end">
-            {actions(node)}
-          </div>
-        </div>
-      </CardBody>
-    </Card>
-  );
+        </CardBody>
+      </Card>
+    );
+  };
   const nodeDetail = (label: string, value: ReactNode) => (
     <>
       <dt className="pt-0.5 text-xs text-default-500">{label}</dt>
@@ -1401,7 +1374,6 @@ export default function LandingPage() {
           >
             {node.name}
           </span>
-          {ownerChip(node.userId, node.userName, node.userAdmin)}
           <Pill title={landingProtocolLabel(node.protocol)} tone="pink">
             {landingProtocolShortLabel(node.protocol)}
           </Pill>
@@ -1517,20 +1489,20 @@ export default function LandingPage() {
   );
 
   // ---------------------------------------------------------- group header
-  const groupMeta = (text: string) => (
-    <span className="whitespace-nowrap text-xs text-default-500">{text}</span>
-  );
   const stop = (event: { stopPropagation: () => void }) =>
     event.stopPropagation();
+  // Taps on the chip line's 「+N」 menu (also inside the menu portal, which
+  // bubbles through React) must not toggle the group.
+  const stopButtons = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+
+    if (!event.currentTarget.contains(target) || target.closest("button"))
+      event.stopPropagation();
+  };
   const serverButtons = (server: LandingServer | undefined) => {
     if (!server) return null;
     const attention = attentionById.get(server.id) ?? null;
-    const createDisabled =
-      server.status !== "active" ||
-      server.sharedAvailable === false ||
-      Boolean(server.chainOnly) ||
-      (!admin && server.myRemaining === 0) ||
-      (!admin && Boolean(server.scanCreateBlocked));
+    const blocked = createBlockReason(server, admin);
 
     return (
       <div
@@ -1542,14 +1514,19 @@ export default function LandingPage() {
       >
         {!server.chainOnly && (
           <Button
+            aria-disabled={blocked ? true : undefined}
             aria-label="创建节点"
-            className={h5 ? "h-7 min-w-7 px-1.5" : "h-7"}
+            className={`${h5 ? "h-7 min-w-7 px-1.5" : "h-7 px-2.5 text-xs"}${blocked ? " cursor-not-allowed opacity-50" : ""}`}
             color="success"
-            isDisabled={createDisabled}
+            data-create-blocked={blocked ? "" : undefined}
             size="sm"
             startContent={<Plus size={15} />}
+            title={blocked || "在这台服务器上创建节点"}
             variant="flat"
-            onPress={() => setCreating(server)}
+            onPress={() => {
+              if (blocked) toast(blocked, { icon: "ℹ️" });
+              else setCreating(server);
+            }}
           >
             {h5 ? null : "创建节点"}
           </Button>
@@ -1567,21 +1544,28 @@ export default function LandingPage() {
             onPress={() => setSharedDetails(server)}
           />
         )}
+        <ServerInfoButton admin={admin} server={server} />
       </div>
     );
   };
-  const renderServerHeader = (
+  // Plan 333: the server row — flag · name · status dot · only informative
+  // chips · 「N 个节点 · X GB」 · ＋创建节点 / 设置 / ⓘ. Empty servers: the same
+  // line without chevron and count (they cannot open).
+  const renderServerLine = (
     group: NodeServerGroup,
     server: LandingServer | undefined,
-    collapsed: boolean,
+    collapsed: boolean | null,
   ) => {
+    const empty = collapsed === null;
     const flag = regionFlag(group.region);
     const attention = server ? (attentionById.get(server.id) ?? null) : null;
-    const facts = server ? serverFacts(server, admin, mineOnly) : [];
+    const chips = server
+      ? serverRowChips(server, admin, group.problems, now)
+      : [];
     const meta =
       group.nodes.length > 0
-        ? `${group.nodes.length} 个节点 · 已用 ${landingGB(group.used)} GB`
-        : "还没有节点";
+        ? `${group.nodes.length} 个节点 · ${landingGB(group.used)} GB`
+        : "";
     const name = (
       <div className="flex min-w-0 items-center gap-1.5">
         {flag && (
@@ -1594,7 +1578,7 @@ export default function LandingPage() {
           </span>
         )}
         <span
-          className={`min-w-0 truncate text-sm ${collapsed ? "font-semibold" : "font-bold"} text-foreground`}
+          className={`min-w-0 truncate text-[15px] ${empty ? "font-medium text-default-700" : "font-bold text-foreground"}`}
           title={group.name}
         >
           {group.name}
@@ -1612,184 +1596,452 @@ export default function LandingPage() {
             />
           </span>
         )}
-        {server && serverStatusPill(server)}
+        {server && <ServerStatusMark server={server} />}
       </div>
     );
-    // The 协议 / 「+N」 chips open menus: their taps (also inside the menu
-    // portal, which bubbles through React) must not toggle the group.
-    const chips = server ? (
-      <div
-        className="min-w-0"
-        role="presentation"
-        onClick={(event) => {
-          const target = event.target as HTMLElement;
-
-          if (!event.currentTarget.contains(target) || target.closest("button"))
-            event.stopPropagation();
-        }}
-      >
-        <ChipLine items={serverChipItems(server, admin)} />
-      </div>
+    const chipLine =
+      chips.length > 0 ? (
+        <div
+          className="min-w-0 flex-1"
+          role="presentation"
+          onClick={stopButtons}
+        >
+          <ChipLine items={chips} />
+        </div>
+      ) : null;
+    const metaText = meta ? (
+      <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-default-500">
+        {meta}
+      </span>
     ) : null;
-    const factLine = (
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-default-500">
-        {facts.map((fact) => (
-          <span
-            key={fact}
-            className={`whitespace-nowrap${fact === "已达上限" || fact === "暂不能新建" ? " text-warning" : ""}`}
-          >
-            {fact}
-          </span>
-        ))}
-        {group.problems.size > 0 && <NodeProblemPills group={group} />}
-      </div>
-    );
 
     if (h5)
       return (
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          <TreeGroupChevron collapsed={collapsed} />
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 items-start gap-1.5">
+          {!empty && <TreeGroupChevron collapsed={Boolean(collapsed)} />}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-h-7 min-w-0 items-center gap-1.5">
               <div className="min-w-0 flex-1">{name}</div>
               {serverButtons(server)}
             </div>
-            {chips}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-default-500">
-              <span className="whitespace-nowrap">{meta}</span>
-              {facts.map((fact) => (
-                <span
-                  key={fact}
-                  className={`whitespace-nowrap${fact === "已达上限" || fact === "暂不能新建" ? " text-warning" : ""}`}
-                >
-                  {fact}
-                </span>
-              ))}
-              {group.problems.size > 0 && <NodeProblemPills group={group} />}
-            </div>
+            {(chipLine || metaText) && (
+              <div className="mt-1 flex min-w-0 items-center gap-2">
+                {chipLine || <span className="flex-1" />}
+                {metaText}
+              </div>
+            )}
           </div>
         </div>
       );
 
     return (
-      <div className="flex min-w-0 flex-1 items-start gap-2">
-        <TreeGroupChevron collapsed={collapsed} />
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="min-w-0 shrink">{name}</div>
-            <div className="min-w-0 flex-1">{chips}</div>
-            {groupMeta(meta)}
-            {serverButtons(server)}
-          </div>
-          {factLine}
-        </div>
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        {!empty && <TreeGroupChevron collapsed={Boolean(collapsed)} />}
+        <div className="min-w-0 shrink">{name}</div>
+        {chipLine || <span className="flex-1" />}
+        {metaText}
+        {serverButtons(server)}
       </div>
     );
   };
-  const renderServerGroup = (group: NodeServerGroup) => {
-    const server = servers.find((item) => item.id === group.serverId);
-    const collapsed = !groupOpen.isOpen(group.key);
-    const toggle = () => groupOpen.toggle(group.key);
+  const renderServerGroup = (group: NodeServerGroup, level: "top" | "mid") => {
+    const server = serverById.get(group.serverId);
+    const collapsed = !isOpen(level, group.key);
+    const toggle = () => toggleOpen(level, group.key);
 
     return (
       <div
         key={group.key}
-        className={`${treeGroupWrapperClass(collapsed)} flvx-landing-user-group${glowKey === group.key ? " flvx-mytree-glow" : ""}`}
+        className={`${treeGroupWrapperClass(collapsed)} flvx-landing-user-group flvx-mytree-server${glowKey === group.key || glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
         data-group-key={group.key}
         data-landing-server-group={group.key}
+        data-mytree-server={group.serverId}
         {...(server && attentionById.get(server.id)
           ? { "data-attention-card": String(server.id) }
           : {})}
       >
         <TreeGroupHeader
-          className={`${treeGroupHeaderClass(collapsed)} !items-start`}
+          className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
         >
-          {renderServerHeader(group, server, collapsed)}
+          {renderServerLine(group, server, collapsed)}
         </TreeGroupHeader>
-        {!collapsed &&
-          (group.nodes.length ? (
-            <LandingCardTree
-              cols="one"
-              gridClassName="grid gap-4"
-              items={group.nodes.map((node) => ({
-                key: node.id,
-                node: renderNodeItem(node),
-              }))}
-            />
-          ) : (
-            <div className="px-4 py-3 text-sm text-default-500">
-              {server?.chainOnly
-                ? "这台服务器只承载「我的外部节点」的线路机加速（链式出口），不对用户开放；这些链式出口显示在下面「外部节点」里各个节点的「线路机加速」。"
-                : server?.scanCreateBlocked && !admin
-                  ? server.scanCreateBlocked
-                  : `${admin && !mineOnly ? "这台服务器上还没有节点" : "你在这台服务器上还没有节点"}，点「创建节点」开始。`}
-            </div>
-          ))}
+        {!collapsed && (
+          <LandingCardTree
+            cols="one"
+            gridClassName="grid gap-3"
+            items={group.nodes.map((node) => ({
+              key: node.id,
+              node: renderNodeItem(node),
+            }))}
+          />
+        )}
         {!collapsed && <TreeGroupFooter name={group.name} onToggle={toggle} />}
       </div>
     );
   };
-  // 我的外部节点 (last group, indigo tone).
-  const renderExternalGroup = () => {
-    if (!visibleExternals.length) return null;
-    const collapsed = !groupOpen.isOpen(EXTERNAL_GROUP_KEY);
-    const toggle = () => groupOpen.toggle(EXTERNAL_GROUP_KEY);
-    const title = mineOnly ? "我的外部节点" : "外部节点 · 全部用户";
-    const kidCount = visibleExternals.reduce(
+  const renderEmptyServer = (group: NodeServerGroup) => {
+    const server = serverById.get(group.serverId);
+
+    return (
+      <div
+        key={group.key}
+        className={`flvx-mytree-server-empty flex min-h-[44px] items-center rounded-lg border border-divider px-3 py-1.5 max-md:px-2${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        data-landing-server-group={group.key}
+        data-mytree-empty-server={group.serverId}
+        {...(server && attentionById.get(server.id)
+          ? { "data-attention-card": String(server.id) }
+          : {})}
+      >
+        {renderServerLine(group, server, null)}
+      </div>
+    );
+  };
+  const divider = (text: string) => (
+    <div
+      className="flvx-mytree-divider flex items-center gap-2 py-0.5 text-xs text-default-500"
+      data-mytree-divider=""
+    >
+      <span className="h-px flex-1 bg-divider" />
+      <span className="shrink-0">{text}</span>
+      <span className="h-px flex-1 bg-divider" />
+    </div>
+  );
+  // Servers of one list: with nodes, then the quiet divider and empty rows.
+  const serverItems = (
+    withNodes: NodeServerGroup[],
+    empty: NodeServerGroup[],
+    level: "top" | "mid",
+    emptyText = "以下服务器还没有节点",
+  ) => [
+    ...withNodes.map((group) => ({
+      key: group.key,
+      node: renderServerGroup(group, level),
+    })),
+    ...(empty.length
+      ? [
+          {
+            key: `divider:${emptyText}`,
+            node: divider(emptyText),
+            className: "flvx-landing-tree-divider",
+          },
+        ]
+      : []),
+    ...empty.map((group) => ({
+      key: group.key,
+      node: renderEmptyServer(group),
+      className: "flvx-landing-tree-leaf-empty",
+    })),
+  ];
+  // Plan 333: 地区 / 用户 = a section header (no card surface): big flag or
+  // avatar, bold name, counts at the right, a thin rule; its servers hang off
+  // a line from the chevron.
+  const renderSection = ({
+    sectionKey,
+    tone,
+    collapsed,
+    onToggle,
+    icon,
+    title,
+    marks,
+    meta,
+    metaPhone,
+    footerName,
+    items,
+    data,
+  }: {
+    sectionKey: string;
+    tone: string;
+    collapsed: boolean;
+    onToggle: () => void;
+    icon: ReactNode;
+    title: ReactNode;
+    marks?: ReactNode;
+    meta: ReactNode;
+    metaPhone?: ReactNode;
+    footerName: string;
+    items: { key: string | number; node: ReactNode; className?: string }[];
+    data: Record<string, string>;
+  }) => (
+    <section
+      key={sectionKey}
+      className={`flvx-landing-region flvx-mytree-section${collapsed ? "" : " flvx-mytree-section-open"}${glowKey === sectionKey ? " flvx-mytree-glow" : ""}`}
+      data-group-key={sectionKey}
+      data-region-tone={tone}
+      {...data}
+    >
+      <TreeGroupHeader
+        className={`flvx-mytree-section-head${collapsed ? "" : " flvx-mytree-section-head-open"} flex items-center gap-2 px-2 py-2 md:px-3`}
+        collapsed={collapsed}
+        onToggle={onToggle}
+      >
+        <TreeGroupChevron collapsed={collapsed} />
+        {icon}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate text-base font-bold text-foreground md:text-lg">
+              {title}
+            </span>
+            {marks}
+          </div>
+          {h5 && metaPhone && (
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-xs text-default-500">
+              {metaPhone}
+            </div>
+          )}
+        </div>
+        <span className="flvx-mytree-section-meta flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium md:text-sm">
+          {meta}
+        </span>
+      </TreeGroupHeader>
+      {!collapsed && (
+        <LandingCardTree
+          cols="rows"
+          gridClassName="grid gap-2.5"
+          items={items}
+        />
+      )}
+      {!collapsed && (
+        <TreeGroupFooter
+          name={footerName}
+          variant="region"
+          onToggle={onToggle}
+        />
+      )}
+    </section>
+  );
+  const renderRegion = (region: TreeRegion) => {
+    const collapsed = !isOpen("top", region.key);
+    const list = [...region.withNodes, ...region.empty]
+      .map((group) => serverById.get(group.serverId))
+      .filter((server): server is LandingServer => Boolean(server));
+    const attention = list.filter((server) => attentionById.get(server.id));
+    const level = attention.some(
+      (server) => attentionById.get(server.id)?.level === "error",
+    )
+      ? "error"
+      : "warn";
+    const offline = list.filter(
+      (server) => server.status === "active" && !server.online,
+    );
+    const flag = regionFlag(region.region);
+    const count = `${list.length} 台${region.nodeCount ? ` · ${region.nodeCount} 个节点` : ""}`;
+
+    return renderSection({
+      sectionKey: region.key,
+      tone: regionTone(region.region),
+      collapsed,
+      onToggle: () => toggleOpen("top", region.key),
+      icon: (
+        <span
+          aria-hidden
+          className="flex w-8 shrink-0 justify-center text-2xl leading-none"
+        >
+          {flag || "🌐"}
+        </span>
+      ),
+      title: regionName(region.region),
+      marks: (
+        <>
+          {attention.length > 0 && (
+            <span
+              className="inline-flex shrink-0 items-center"
+              data-region-attention={level}
+              title={`${attention.length} 台需要处理：${attention.map((server) => server.name).join("、")}`}
+            >
+              <AttentionIcon level={level} />
+            </span>
+          )}
+          {offline.length > 0 && (
+            <Pill
+              title={`离线：${offline.map((server) => server.name).join("、")}`}
+              tone="red"
+            >
+              离线 {offline.length}
+            </Pill>
+          )}
+        </>
+      ),
+      meta: count,
+      footerName: regionName(region.region),
+      items: serverItems(region.withNodes, region.empty, "mid"),
+      data: { "data-mytree-region": region.key },
+    });
+  };
+  const userInitial = (name: string) => Array.from(name.trim() || "?")[0];
+  const renderUser = (user: TreeUser) => {
+    const collapsed = !isOpen("top", user.key);
+    const me = user.userId === currentUserId;
+    const red = NODE_PROBLEMS.filter(
+      (problem) => problem.tone === "red" && user.problems.has(problem.key),
+    );
+    const parts = [
+      ...(user.nodeCount ? [`${user.nodeCount} 个节点`] : []),
+      ...(user.servers.length ? [`${user.servers.length} 台服务器`] : []),
+      ...(user.externals.length ? [`${user.externals.length} 个外部节点`] : []),
+    ];
+    const used = user.nodeCount ? `已用 ${landingGB(user.used)} GB` : "";
+    const problems =
+      user.problems.size > 0 ? <NodeProblemPills group={user} /> : null;
+    const items = [
+      ...user.servers.map((group) => ({
+        key: group.key,
+        node: renderServerGroup(group, "mid"),
+      })),
+      ...(user.externals.length
+        ? [
+            {
+              key: userExternalKey(user.userId),
+              node: renderExternalGroup(
+                user.externals,
+                userExternalKey(user.userId),
+                "mid",
+                me,
+              ),
+            },
+          ]
+        : []),
+    ];
+
+    return renderSection({
+      sectionKey: user.key,
+      tone: me ? "lime" : user.admin ? "blue" : "violet",
+      collapsed,
+      onToggle: () => toggleOpen("top", user.key),
+      icon: (
+        <span
+          aria-hidden
+          className="flvx-mytree-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+        >
+          {userInitial(user.name)}
+        </span>
+      ),
+      title: user.name,
+      marks: (
+        <>
+          {user.admin && (
+            <Pill title="管理员账号" tone="cyan">
+              管理员
+            </Pill>
+          )}
+          {red.length > 0 && (
+            <span
+              className="inline-flex shrink-0 items-center"
+              data-user-attention=""
+              title={red
+                .map(
+                  (problem) =>
+                    `${problem.label}：${(user.problems.get(problem.key) || []).map((node) => node.name).join("、")}`,
+                )
+                .join("\n")}
+            >
+              <AttentionIcon level="error" />
+            </span>
+          )}
+        </>
+      ),
+      meta: h5 ? (
+        <span className="text-default-500">
+          {user.nodeCount ? `${user.nodeCount} 个节点` : ""}
+        </span>
+      ) : (
+        <>
+          {problems}
+          <span className="text-default-500">
+            {[...parts, ...(used ? [used] : [])].join(" · ")}
+          </span>
+        </>
+      ),
+      // Phones: 「N 个节点」 at the right, 「M 台服务器 · 已用 X GB」 + problems
+      // under the name (the 外部节点 count shows on its own sub-group).
+      metaPhone: (
+        <>
+          <span>
+            {[
+              ...(user.servers.length
+                ? [`${user.servers.length} 台服务器`]
+                : []),
+              ...(used ? [used] : []),
+            ].join(" · ") ||
+              (user.externals.length
+                ? `${user.externals.length} 个外部节点`
+                : "")}
+          </span>
+          {problems}
+        </>
+      ),
+      footerName: user.name,
+      items,
+      data: { "data-mytree-user": user.key },
+    });
+  };
+  // 外部节点 (indigo): 只看我的 = the last top-level group; 全部用户 = the
+  // last group under each user (「管理」 only on the signed-in account's own).
+  const renderExternalGroup = (
+    cards: TreeExternalCard[],
+    key: string,
+    level: "top" | "mid",
+    manage: boolean,
+  ) => {
+    if (!cards.length) return null;
+    const collapsed = !isOpen(level, key);
+    const toggle = () => toggleOpen(level, key);
+    const title = level === "top" ? "我的外部节点" : "外部节点";
+    const kidCount = cards.reduce(
       (sum, card) => sum + (externalCards.kids.get(card.key)?.length || 0),
       0,
     );
 
     return (
       <div
+        key={key}
         className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-ext`}
-        data-group-key={EXTERNAL_GROUP_KEY}
-        data-mytree-external-group=""
+        data-group-key={key}
+        data-mytree-external-group={key}
       >
         <TreeGroupHeader
-          className={treeGroupHeaderClass(collapsed)}
+          className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <TreeGroupChevron collapsed={collapsed} />
             <Link2
               aria-hidden
               className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300"
             />
-            <span
-              className={`min-w-0 truncate text-sm ${collapsed ? "font-semibold" : "font-bold"} text-foreground`}
-            >
+            <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-foreground">
               {title}
             </span>
-            {groupMeta(
-              `${visibleExternals.length} 个${kidCount ? ` · ${kidCount} 条转发` : ""}`,
+            <span className="shrink-0 whitespace-nowrap text-xs text-default-500">
+              {`${cards.length} 个${kidCount ? ` · ${kidCount} 条转发` : ""}`}
+            </span>
+            {manage && (
+              <div
+                className="flex shrink-0 items-center"
+                role="presentation"
+                onClick={stop}
+                onKeyDown={stop}
+              >
+                <Button
+                  className="h-7 px-2.5 text-xs"
+                  color="secondary"
+                  size="sm"
+                  variant="flat"
+                  onPress={() => setExternalsOpen(true)}
+                >
+                  管理
+                </Button>
+              </div>
             )}
-          </div>
-          <div
-            className="flex shrink-0 items-center"
-            role="presentation"
-            onClick={stop}
-            onKeyDown={stop}
-          >
-            <Button
-              className="h-7"
-              color="secondary"
-              size="sm"
-              variant="flat"
-              onPress={() => setExternalsOpen(true)}
-            >
-              管理
-            </Button>
           </div>
         </TreeGroupHeader>
         {!collapsed && (
           <LandingCardTree
             cols="one"
-            gridClassName="grid gap-4"
-            items={visibleExternals.map((card) => ({
+            gridClassName="grid gap-3"
+            items={cards.map((card) => ({
               key: card.key,
               node: (
                 <div className="min-w-0">
@@ -1798,7 +2050,6 @@ export default function LandingPage() {
                     chainUsers={card.id ? chainUsersOf(card.id) : []}
                     compact={h5}
                     glow={glowKey === card.key}
-                    owner={ownerChip(card.userId, card.userName)}
                     onLocateNode={(id) => locateNode(id)}
                   />
                   {kidsOf(
@@ -1816,31 +2067,31 @@ export default function LandingPage() {
     );
   };
 
-  const extraProtocolsHint = (() => {
-    if (admin) return "";
-    // Plan 253: VLESS Encryption joins the same hint; plan 274: only the
-    // extras some server really offers.
-    const extras = LANDING_EXTRA_PROTOCOLS.filter((protocol) =>
-      servers.some((server) =>
-        landingCreatableProtocols(server).includes(protocol),
-      ),
-    ).map(landingProtocolLabel);
-    const more = [
-      ...(extras.length ? [extras.join(" / ")] : []),
-      ...(servers.some((server) =>
-        landingCreatableProtocols(server).includes("vless_enc"),
-      )
-        ? ["VLESS Encryption"]
-        : []),
-    ];
-
-    return more.length ? `（部分服务器还支持 ${more.join(" / ")}）` : "";
-  })();
+  const myNodeCount = admin
+    ? nodes.filter((node) => node.userId === currentUserId).length
+    : nodes.length;
+  const myExternalCount = (tree?.externals || []).filter(
+    (ext) => !admin || ext.userId === currentUserId,
+  ).length;
+  // Plan 333: the page header keeps one count line (no long sub-text).
+  const countLine = mineOnly
+    ? [
+        `${mineServers.length} 台服务器`,
+        `${myNodeCount} 个节点`,
+        ...(myExternalCount ? [`${myExternalCount} 个外部节点`] : []),
+      ].join(" · ")
+    : [
+        `${new Set(nodes.map((node) => node.userId)).size} 个用户的节点`,
+        `${nodes.length} 个节点`,
+        `${servers.length} 台服务器`,
+      ].join(" · ");
+  const mineEmpty =
+    !mineTree.withNodes.length &&
+    !mineTree.empty.length &&
+    !visibleExternals.length;
   const noTree =
     !loading &&
-    !serverGroups.withNodes.length &&
-    !serverGroups.empty.length &&
-    !visibleExternals.length;
+    (mineOnly ? mineEmpty : !allTree.users.length && !allTree.bare.length);
   // Plan 272: 利群汇聚 rule links (kind leikwan) after the direct link.
   const directLinks = links.filter((link) => link.kind === "direct");
   const leikwanLinks = links.filter((link) => link.kind === "leikwan");
@@ -1854,14 +2105,16 @@ export default function LandingPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold">我的节点</h1>
-            <p className="mt-1 text-sm text-default-500">
-              {admin
-                ? "落地节点、挂在节点下的转发和外部节点；服务器的设置在每台服务器右侧「设置」"
-                : "在获授权的服务器上创建自己的 SS2022 或 VLESS 节点，转发和链式出口挂在节点下面"}
-              {extraProtocolsHint}
-            </p>
+            {loaded && (
+              <p className="mt-1 text-sm text-default-500" data-mytree-count="">
+                {countLine}
+              </p>
+            )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div
+            className={`flex items-center gap-2 ${h5 && admin ? "w-full" : "shrink-0"}`}
+            data-mytree-toolbar=""
+          >
             {admin && (
               <div
                 aria-label="显示范围"
@@ -1891,9 +2144,13 @@ export default function LandingPage() {
             {admin && (
               <input
                 aria-label="搜索节点"
-                className="h-8 w-44 rounded-lg border border-divider bg-content1 px-2.5 text-sm outline-none placeholder:text-default-400 focus:border-primary"
+                className={`h-8 rounded-lg border border-divider bg-content1 px-2.5 text-sm outline-none placeholder:text-default-400 focus:border-primary ${h5 ? "w-0 min-w-0 flex-1" : "w-56"}`}
                 data-mytree-search=""
-                placeholder="搜索节点 / 用户 / 转发"
+                placeholder={
+                  h5
+                    ? "搜索用户 / 节点 / 转发"
+                    : "搜索用户 / 服务器 / 节点 / 转发"
+                }
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -1932,24 +2189,45 @@ export default function LandingPage() {
             </Button>
           </p>
         )}
-        <div className="space-y-3" data-mytree="">
-          {serverGroups.withNodes.length > 0 && (
-            <p className="px-1 text-xs text-default-500">
-              {serverGroups.withNodes.length} 台服务器 · {visibleNodes.length}{" "}
-              个节点
-              {!mineOnly && " · 全部用户"}
-            </p>
+        <div
+          className="space-y-3"
+          data-mytree=""
+          data-mytree-layout={
+            !mineOnly ? "users" : mineRegionMode ? "regions" : "flat"
+          }
+        >
+          {mineOnly &&
+            mineRegionMode &&
+            mineTree.regions.map((region) => renderRegion(region))}
+          {mineOnly && !mineRegionMode && (
+            <>
+              {mineTree.withNodes.map((group) =>
+                renderServerGroup(group, "top"),
+              )}
+              {mineTree.empty.length > 0 && (
+                <div className="px-1 pt-1">
+                  {divider("以下服务器还没有节点")}
+                </div>
+              )}
+              {mineTree.empty.map((group) => renderEmptyServer(group))}
+            </>
           )}
-          {serverGroups.withNodes.map(renderServerGroup)}
-          {serverGroups.empty.length > 0 && (
-            <p className="px-1 pt-2 text-xs text-default-500">
-              {admin
-                ? `还没有${mineOnly ? "我的" : ""}节点的服务器 · ${serverGroups.empty.length} 台`
-                : `可以创建节点的服务器 · ${serverGroups.empty.length} 台`}
-            </p>
+          {mineOnly &&
+            renderExternalGroup(
+              visibleExternals,
+              EXTERNAL_GROUP_KEY,
+              "top",
+              true,
+            )}
+          {!mineOnly && allTree.users.map((user) => renderUser(user))}
+          {!mineOnly && allTree.bare.length > 0 && (
+            <>
+              <div className="px-1 pt-1">
+                {divider(`以下服务器没有用户节点 · ${allTree.bare.length} 台`)}
+              </div>
+              {allTree.bare.map((group) => renderEmptyServer(group))}
+            </>
           )}
-          {serverGroups.empty.map(renderServerGroup)}
-          {renderExternalGroup()}
         </div>
         {noTree && (
           <Card>
@@ -2052,7 +2330,13 @@ export default function LandingPage() {
               // Open its server group and flash the new card.
               if (node?.id)
                 reveal(
-                  `server:${node.landingServerId}`,
+                  pathOfNode(
+                    {
+                      userId: node.userId ?? currentUserId,
+                      landingServerId: node.landingServerId,
+                    },
+                    mineOnly,
+                  ),
                   `[data-landing-node-row="${node.id}"]`,
                   `node:${node.id}`,
                   1600,

@@ -284,7 +284,10 @@ export interface LandingServer {
   scanGuard?: ScanGuardNodeState;
   /** plan 290 (admin): Reality dests on Cloudflare / Reality without 防盗 (⚠). */
   realityRisk?: RealityRisk;
+  /** the default outbound (plan 333: never 「按规则分流」). */
   egressLabel?: string;
+  /** plan 333 (admin): some rule sends part of the traffic elsewhere. */
+  egressRouted?: boolean;
   egressWarnings?: string[];
   // plan 121 defaults for new AnyTLS / Snell / Mieru nodes (shared servers)
   anytlsServerName?: string;

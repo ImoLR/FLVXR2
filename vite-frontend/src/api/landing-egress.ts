@@ -398,6 +398,8 @@ export interface ServerEgressView {
   profileId: number;
   profileName: string;
   label: string;
+  /** plan 333: some rule sends part of the traffic to another outbound than `label`. */
+  routed?: boolean;
   supported: boolean;
   unsupportedReason: string;
   restartRequired: boolean;

@@ -538,15 +538,20 @@ export function LandingCardTree({
   gridClassName,
   items,
 }: {
-  cols: "auto" | "md2" | "one";
+  /** plan 333: "rows" = one column of one-line server rows (地区 / 用户 level). */
+  cols: "auto" | "md2" | "one" | "rows";
   gridClassName: string;
-  items: { key: string | number; node: ReactNode }[];
+  /** className e.g. `flvx-landing-tree-divider` = the line passes, no elbow. */
+  items: { key: string | number; node: ReactNode; className?: string }[];
 }) {
   return (
     <div className={`flvx-landing-tree-wrap flvx-landing-tree-${cols}`}>
       <div className={`flvx-landing-tree-grid ${gridClassName}`}>
         {items.map((item) => (
-          <div key={item.key} className="flvx-landing-tree-leaf">
+          <div
+            key={item.key}
+            className={`flvx-landing-tree-leaf${item.className ? ` ${item.className}` : ""}`}
+          >
             {item.node}
           </div>
         ))}

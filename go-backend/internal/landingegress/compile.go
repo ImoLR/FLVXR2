@@ -322,8 +322,10 @@ const (
 // EffectiveDefault resolves the default outbound of a node (node == nil: of
 // the server, i.e. a node without own rules) exactly like CompileLayers, and
 // whether any rule layer (global rules, node rules, profile rules) routes
-// traffic to another outbound. Block-only rules and the built-in anti-abuse
-// rules (SMTP/BT) do not count.
+// traffic to another outbound than that default. Block-only rules, the
+// built-in anti-abuse rules (SMTP/BT) and rules whose action is the default
+// itself (plan 333: e.g. 「放行谷歌/苹果」 → 直连-强制ipv4 under a 强制 IPv4
+// default, which only exempts them from a block rule) do not count.
 func (in CompileInput) EffectiveDefault(node *NodeRef) (action, from string, rules bool) {
 	rep := Report{NodeNotes: map[int64][]string{}}
 	forced, deflt, gdef := in.globalLayer(&rep)
@@ -333,11 +335,11 @@ func (in CompileInput) EffectiveDefault(node *NodeRef) (action, from string, rul
 		in.nodeLayer(&n, &rep)
 	}
 	pid := EffectiveProfile(in.ServerProfileID, n.Override)
-	rules = routesTraffic(forProtocol(forced, n.Protocol)) || routesTraffic(forProtocol(deflt, n.Protocol)) || routesTraffic(n.Rules)
-	if p, ok := in.Profiles[pid]; pid != 0 && ok {
-		rules = rules || routesTraffic(forProtocol(enabled(p.Rules), n.Protocol))
-	}
 	def, layer := nodeDefault(n, pid, in.Profiles, gdef)
+	rules = routesElsewhere(forProtocol(forced, n.Protocol), def) || routesElsewhere(forProtocol(deflt, n.Protocol), def) || routesElsewhere(n.Rules, def)
+	if p, ok := in.Profiles[pid]; pid != 0 && ok {
+		rules = rules || routesElsewhere(forProtocol(enabled(p.Rules), n.Protocol), def)
+	}
 	switch layer {
 	case layerNode:
 		from = DefaultFromNode
@@ -364,36 +366,61 @@ func forProtocol(rules []Rule, protocol string) []Rule {
 	return out
 }
 
-// routesTraffic: some rule sends matching traffic to another outbound. Pure
-// block rules (e.g. 屏蔽大陆 IP, 屏蔽发信端口) only filter; allowed traffic still
-// leaves through the default outbound, so they do not make a label 「按规则分流」.
-func routesTraffic(rules []Rule) bool {
+// routesElsewhere: some rule sends matching traffic to another outbound than
+// the default def. Pure block rules (e.g. 屏蔽大陆 IP, 屏蔽发信端口) only filter,
+// and a rule to def itself (an exemption placed before a block rule) changes
+// nothing about where allowed traffic leaves.
+func routesElsewhere(rules []Rule, def string) bool {
 	for _, r := range rules {
-		if r.Enabled && r.Action != ActionBlock {
+		if r.Enabled && r.Action != ActionBlock && !sameAction(r.Action, def) {
 			return true
 		}
 	}
 	return false
 }
 
+// sameAction compares two rule actions ("" = direct).
+func sameAction(a, b string) bool {
+	if a == "" {
+		a = ActionDirect
+	}
+	if b == "" {
+		b = ActionDirect
+	}
+	return a == b
+}
+
 // EffectiveLabel is the read-only outbound summary users see for a server
-// (node == nil) or one node, e.g. 「强制 IPv4」 or 「按规则分流」.
+// (node == nil) or one node: the default outbound, e.g. 「强制 IPv4」 / 「WARP」,
+// or 「链式代理」 for a chained node. Plan 333: rules never turn it into
+// 「按规则分流」 any more (users found it meaningless; the rules themselves are
+// listed in 设置路由 / 出站与路由); EffectiveRouted keeps that fact for admins.
 func (in CompileInput) EffectiveLabel(node *NodeRef) string {
+	label, _ := in.EffectiveOutbound(node)
+	return label
+}
+
+// EffectiveRouted: some rule sends part of the traffic to another outbound
+// than the one EffectiveLabel names (admin-only hint).
+func (in CompileInput) EffectiveRouted(node *NodeRef) bool {
+	_, routed := in.EffectiveOutbound(node)
+	return routed
+}
+
+// EffectiveOutbound = EffectiveLabel + EffectiveRouted in one resolve.
+func (in CompileInput) EffectiveOutbound(node *NodeRef) (label string, routed bool) {
 	if node != nil && node.Chained() {
-		return ChainRuleName
+		return ChainRuleName, false
 	}
 	pid := in.ServerProfileID
 	if node != nil {
 		pid = EffectiveProfile(pid, node.Override)
 	}
 	if _, ok := in.Profiles[pid]; pid != 0 && !ok {
-		return "直连" // unknown profile: as Label always showed
+		return "直连", false // unknown profile: as Label always showed
 	}
 	action, _, rules := in.EffectiveDefault(node)
-	if rules {
-		return "按规则分流"
-	}
-	return ActionLabel(action, in.Outbounds)
+	return ActionLabel(action, in.Outbounds), rules
 }
 
 // filterGlobal drops global rules this server cannot carry (geo data, IP
@@ -942,16 +969,12 @@ func (in CompileInput) appendChainRules(plan *Plan, nodes []NodeRef) map[int64]s
 	return notes
 }
 
-// Label is the read-only summary shown to users, e.g. 「出站：WARP」.
+// Label is the read-only summary shown to users, e.g. 「出站：WARP」: the
+// profile's default outbound (plan 333: rules no longer make it 「按规则分流」).
 func Label(profileID int64, profiles map[int64]Profile, outbounds map[int64]Outbound) string {
 	p, ok := profiles[profileID]
 	if profileID == 0 || !ok {
 		return "直连"
-	}
-	for _, r := range p.Rules {
-		if r.Enabled {
-			return "按规则分流"
-		}
 	}
 	return ActionLabel(p.DefaultAction, outbounds)
 }

@@ -673,6 +673,7 @@ export function ServerSettings({
             {egress?.state === "applied" && !profileChanged && (
               <p className="text-xs text-default-500">
                 当前方案已在落地 Core 生效：{egress.label}
+                {egress.routed && "（部分流量按规则走其他出站）"}
               </p>
             )}
             {egress?.abuseDefaults === "active" && !profileChanged && (

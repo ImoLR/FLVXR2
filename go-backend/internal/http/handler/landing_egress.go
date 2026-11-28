@@ -566,6 +566,12 @@ func (c landingEgressCatalog) serverLabel(s model.LandingServer) string {
 	return c.labelInput(s).EffectiveLabel(nil)
 }
 
+// serverEgress = serverLabel + whether some rule sends part of the traffic
+// elsewhere (plan 333: admins only; the label never says 「按规则分流」).
+func (c landingEgressCatalog) serverEgress(s model.LandingServer) (string, bool) {
+	return c.labelInput(s).EffectiveOutbound(nil)
+}
+
 // nodeLabel: the node's own effective outbound (its profile override and
 // node rules included).
 func (c landingEgressCatalog) nodeLabel(s model.LandingServer, n model.LandingNode) string {
@@ -681,8 +687,9 @@ func (h *Handler) landingServerEgressView(s model.LandingServer, nodeEgress int,
 	case s.Source == "native" && !s.EgressReady && !s.EgressRestartOK:
 		abuse = "restart"
 	}
+	label, routed := c.serverEgress(s)
 	return map[string]any{
-		"profileId": s.RouteProfileID, "profileName": c.profileName(s.RouteProfileID, &s), "label": c.serverLabel(s),
+		"profileId": s.RouteProfileID, "profileName": c.profileName(s.RouteProfileID, &s), "label": label, "routed": routed,
 		"supported": supported, "unsupportedReason": reason, "abuseDefaults": abuse, "abuseRules": abuseRuleLabels(c.abuse()), "realityGuard": landingGuardView(s, nodeGuard...),
 		"restartRequired":  supported && s.Source == "native" && !s.EgressReady,
 		"restartConfirmed": s.EgressRestartOK, "state": s.EgressState, "error": s.EgressError, "warnings": warnings, "checkedAt": s.EgressCheckedAt,
