@@ -224,7 +224,7 @@ func TestLandingScanGuardFlow(t *testing.T) {
 // TestLandingScanSharedAndNotice: a shared server shows 共享服务器暂不支持;
 // the Telegram text lists at most 10 nodes.
 func TestLandingScanSharedAndNotice(t *testing.T) {
-	state, label := landingScanServerState(&model.LandingServer{Source: "shared"}, nil, true)
+	state, label := landingScanServerState(&model.LandingServer{Source: "shared"}, nil, true, -1)
 	if state != "shared" || label != "共享服务器暂不支持" {
 		t.Fatal(state, label)
 	}
@@ -238,5 +238,65 @@ func TestLandingScanSharedAndNotice(t *testing.T) {
 	}
 	if one := landingScanNoticeText(lines[:1]); !strings.HasPrefix(one, "⚠️ 落地节点因端口扫描已被禁用") {
 		t.Fatal(one)
+	}
+}
+
+// Plan 335: a native server without live nodes shows the neutral 暂无节点
+// (Tcscloud Seednet, 0 nodes, said 「未生效：等待同步到落地服务器」) on the card,
+// the admin 内置 list and its own 路由规则 view; real faults keep their state.
+func TestLandingScanNativeWithoutNodesIsIdle(t *testing.T) {
+	agent := &model.Node{LandingScanGuard: repo.LandingScanGuardVersion}
+	native := &model.LandingServer{Source: "native"}
+	for _, c := range []struct {
+		s     *model.LandingServer
+		agent *model.Node
+		on    bool
+		nodes int
+		want  string
+	}{
+		{native, agent, true, 0, "idle"},
+		{native, agent, true, 1, "pending"},
+		{native, agent, true, -1, "pending"},
+		{&model.LandingServer{Source: "native", ScanState: "on"}, agent, true, 0, "on"},
+		{native, &model.Node{}, true, 0, "agent"},
+		{native, agent, false, 0, "off"},
+		{&model.LandingServer{Source: "native", ScanState: "error"}, agent, true, 0, "error"},
+	} {
+		state, label := landingScanServerState(c.s, c.agent, c.on, c.nodes)
+		if state != c.want {
+			t.Errorf("%+v nodes=%d: state %q (%s), want %q", c.s, c.nodes, state, label, c.want)
+		}
+		if state == "idle" && label != "暂无节点：新建节点后自动生效" {
+			t.Errorf("idle label %q", label)
+		}
+	}
+	if v := landingScanCardView(native, agent, true, 0); v["state"] != "idle" {
+		t.Fatalf("card %v", v)
+	}
+
+	e := newFlowTestEnv(t)
+	guardSeed(t, e)
+	e.exec("UPDATE node SET landing_scan_guard=1 WHERE id=2")
+	server, err := e.r.GetLandingServer(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := e.h.landingScanNodeView(server); v["state"] != "pending" {
+		t.Fatalf("with nodes: %v", v["state"])
+	}
+	e.exec("UPDATE landing_node SET delete_pending=1 WHERE landing_server_id=1")
+	if n, err := e.r.LiveLandingNodeCount(1); err != nil || n != 0 {
+		t.Fatalf("live count %d %v", n, err)
+	}
+	if v := e.h.landingScanNodeView(server); v["state"] != "idle" || v["label"] != "暂无节点：新建节点后自动生效" {
+		t.Fatalf("rules view without nodes: %v %v", v["state"], v["label"])
+	}
+	view, err := e.h.landingScanAdminView()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := view["servers"].([]map[string]any)
+	if len(rows) != 1 || rows[0]["state"] != "idle" {
+		t.Fatalf("admin rows %v", rows)
 	}
 }

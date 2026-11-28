@@ -220,8 +220,10 @@ func landingScanNoticeText(lines []string) string {
 }
 
 // landingScanServerState: whether the rule works on a server, as a key and
-// the label shown next to the row.
-func landingScanServerState(s *model.LandingServer, agent *model.Node, on bool) (string, string) {
+// the label shown next to the row. nodes = the server's live landing nodes
+// (-1 unknown): a native server without any has nothing to guard yet, so it
+// shows the neutral 暂无节点 instead of 未生效 (plan 335, Tcscloud Seednet).
+func landingScanServerState(s *model.LandingServer, agent *model.Node, on bool, nodes int) (string, string) {
 	switch {
 	case s == nil:
 		return "pending", "未生效：落地服务器状态未知"
@@ -237,6 +239,9 @@ func landingScanServerState(s *model.LandingServer, agent *model.Node, on bool) 
 		return "error", "检测异常：读取落地 Core 的扫描记录失败"
 	case s.ScanState == "on":
 		return "on", "生效中"
+	case nodes == 0:
+		// The panel sends the identities only once a node exists.
+		return "idle", "暂无节点：新建节点后自动生效"
 	}
 	return "pending", "未生效：等待同步到落地服务器"
 }
@@ -266,7 +271,7 @@ func landingScanSharedState(s *model.LandingServer, on bool, nodes int) (string,
 // server list, computed exactly like the 内置 per-server row (agent = the
 // native server's node, liveNodes = a share's nodes not being deleted).
 func landingScanCardView(s *model.LandingServer, agent *model.Node, on bool, liveNodes int) map[string]any {
-	state, label := landingScanServerState(s, agent, on)
+	state, label := landingScanServerState(s, agent, on, liveNodes)
 	if s != nil && s.Source == "shared" {
 		state, label = landingScanSharedState(s, on, liveNodes)
 	}
@@ -290,19 +295,17 @@ func (h *Handler) landingScanAdminView() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	sharedNodes := map[int64]int{}
-	for i := range servers {
-		if servers[i].Source == "shared" {
-			nodes, err := h.repo.ListLandingNodes(0, true)
-			if err != nil {
-				return nil, err
+	// Live nodes per server (plan 205 shares; plan 335 native: 0 = 暂无节点).
+	liveNodes := map[int64]int{}
+	if len(servers) > 0 {
+		nodes, err := h.repo.ListLandingNodes(0, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range nodes {
+			if !n.DeletePending {
+				liveNodes[n.LandingServerID]++
 			}
-			for _, n := range nodes {
-				if !n.DeletePending {
-					sharedNodes[n.LandingServerID]++
-				}
-			}
-			break
 		}
 	}
 	list := []map[string]any{}
@@ -312,7 +315,7 @@ func (h *Handler) landingScanAdminView() (map[string]any, error) {
 		if s.Source == "native" {
 			agent, _ = h.repo.GetNodeByID(s.NodeID)
 		}
-		st := landingScanCardView(s, agent, g.On, sharedNodes[s.ID])
+		st := landingScanCardView(s, agent, g.On, liveNodes[s.ID])
 		list = append(list, map[string]any{"id": s.ID, "name": s.Name, "source": s.Source, "state": st["state"], "label": st["label"]})
 	}
 	view["servers"] = list
@@ -337,10 +340,14 @@ func (h *Handler) landingScanNodeView(s *model.LandingServer) map[string]any {
 		g = landingegress.ScanGuardDefaults()
 	}
 	var agent *model.Node
+	nodes := -1
 	if s != nil && s.Source == "native" {
 		agent, _ = h.repo.GetNodeByID(s.NodeID)
+		if n, err := h.repo.LiveLandingNodeCount(s.ID); err == nil {
+			nodes = int(n)
+		}
 	}
-	state, label := landingScanServerState(s, agent, g.On)
+	state, label := landingScanServerState(s, agent, g.On, nodes)
 	view := landingScanSettingsView(g)
 	view["state"], view["label"] = state, label
 	return view

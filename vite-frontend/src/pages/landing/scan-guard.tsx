@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { CircleCheck, CircleX, Lock, Radar } from "lucide-react";
+import { CircleCheck, CircleMinus, CircleX, Lock, Radar } from "lucide-react";
 
 import { Pill, type LandingTone } from "./pill";
 
@@ -61,13 +61,22 @@ const stateShort: Record<ScanGuardState, string> = {
   pending: "等待同步",
 };
 
-function ScanStateIcon({ on, label }: { on: boolean; label: string }) {
-  const Icon = on ? CircleCheck : CircleX;
+function ScanStateIcon({
+  on,
+  idle,
+  label,
+}: {
+  on: boolean;
+  idle?: boolean;
+  label: string;
+}) {
+  // Plan 335: 暂无节点 is not a fault — neutral, not red.
+  const Icon = on ? CircleCheck : idle ? CircleMinus : CircleX;
 
   return (
     <span
       aria-label={label}
-      className={`inline-flex shrink-0 ${on ? "text-success" : "text-danger"}`}
+      className={`inline-flex shrink-0 ${on ? "text-success" : idle ? "text-default-400" : "text-danger"}`}
       role="img"
       title={label}
     >
@@ -99,9 +108,14 @@ export function scanGuardChips(g: Guard, admin: boolean): string[] {
 function guardState(
   g: Guard,
   nodeView: boolean,
-): { on: boolean; label: string } {
+): { on: boolean; idle?: boolean; label: string } {
+  // Plan 335: a server without nodes (idle) has nothing to guard yet.
   if (nodeView && g.state)
-    return { on: g.state === "on", label: g.label || "" };
+    return {
+      on: g.state === "on",
+      idle: g.state === "idle",
+      label: g.label || "",
+    };
 
   return g.on
     ? { on: true, label: "生效中" }
@@ -220,7 +234,11 @@ export function ScanGuardSection({
           </div>
           <p className="text-xs text-default-500">{hint}</p>
           {!state.on && !editable && (
-            <p className="text-xs text-danger">{state.label}</p>
+            <p
+              className={`text-xs ${state.idle ? "text-default-500" : "text-danger"}`}
+            >
+              {state.label}
+            </p>
           )}
           {editable && editing && (
             <div data-scan-guard-editor className="space-y-2 pt-1">
@@ -351,7 +369,7 @@ export function ScanGuardSection({
               onValueChange={(v) => void save(v)}
             />
           )}
-          <ScanStateIcon label={state.label} on={state.on} />
+          <ScanStateIcon idle={state.idle} label={state.label} on={state.on} />
         </div>
       </div>
       {admin && (
@@ -378,7 +396,7 @@ export function ScanGuardCompactRow({ guard }: { guard: Guard }) {
         禁止端口扫描
       </span>
       <Pill tone="red">→ 禁用节点</Pill>
-      <ScanStateIcon label={state.label} on={state.on} />
+      <ScanStateIcon idle={state.idle} label={state.label} on={state.on} />
     </div>
   );
 }

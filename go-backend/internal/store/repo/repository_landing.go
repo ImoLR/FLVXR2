@@ -70,6 +70,14 @@ func (r *Repository) ListLandingNodes(userID int64, admin bool) ([]model.Landing
 	err := q.Order("id ASC").Find(&out).Error
 	return out, err
 }
+// LiveLandingNodeCount (plan 335): the server's landing nodes that are not
+// being deleted (a native server without any shows 禁止端口扫描 「暂无节点」).
+func (r *Repository) LiveLandingNodeCount(serverID int64) (int64, error) {
+	var n int64
+	err := r.db.Model(&model.LandingNode{}).Where("landing_server_id = ? AND delete_pending = ?", serverID, false).Count(&n).Error
+	return n, err
+}
+
 func (r *Repository) LandingServerGroupIDs(id int64) ([]int64, error) {
 	out := []int64{}
 	err := r.db.Model(&model.LandingServerUserGroup{}).Where("landing_server_id = ?", id).Order("user_group_id").Pluck("user_group_id", &out).Error

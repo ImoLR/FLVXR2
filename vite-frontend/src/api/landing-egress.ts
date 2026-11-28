@@ -224,7 +224,8 @@ export interface VendorBlockNode {
 }
 
 // Plan 202 「禁止端口扫描」 (FLVX-native landing nodes; plan 205: also mmwx
-// shares that advertise it — shared_core / idle are share-only): the Core counts
+// shares that advertise it — shared_core is share-only; idle = no nodes yet,
+// shares and since plan 335 native servers too): the Core counts
 // every outbound TCP dial per node and disables the node at once when a
 // pattern crosses its threshold; only an admin lifts it.
 export type ScanGuardState =
