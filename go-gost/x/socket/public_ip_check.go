@@ -21,7 +21,7 @@ package socket
 // Cost: one goroutine; per round one short HTTPS request per family (no
 // keep-alive, 5 s timeouts, 1 KiB body cap); nothing is logged per round —
 // only a reported change, a family failing 3 rounds in a row (then at most
-// hourly) and its recovery.
+// every 6 h) and its recovery.
 
 import (
 	"context"
@@ -53,7 +53,7 @@ var (
 	publicIPWhoamiWait   = 5 * time.Second
 	publicIPMissingRetry = 10 * time.Minute // panel without whoami: ask again after
 	publicIPErrLogAfter  = 3                // failed rounds in a row before the first line
-	publicIPErrLogEvery  = time.Hour
+	publicIPErrLogEvery  = 6 * time.Hour    // then one summary line at most this often
 )
 
 type ipFamily int
@@ -106,6 +106,9 @@ type ipCandidate struct {
 // errWhoamiMissing: the panel has no whoami endpoint (older panel).
 var errWhoamiMissing = errors.New("面板不支持 whoami（旧版面板）")
 
+// errNoPanelPath: the panel address is an IP literal of the other family.
+var errNoPanelPath = errors.New("面板地址是另一协议族的 IP")
+
 type publicIPChecker struct {
 	mu           sync.Mutex
 	sent         [2]string // last value sent per family (this process)
@@ -125,7 +128,11 @@ type publicIPChecker struct {
 	families func() (v4, v6 bool)
 	send     func(v4, v6 string) bool
 	online   func() bool
-	logf     func(format string, args ...any)
+	// noPanelPath: the panel address is an IP literal of the other family,
+	// so this family can never reach it — straight to the fallback, quietly
+	// (7 nodes dial 104.145.236.29:63665 directly).
+	noPanelPath func(f ipFamily) bool
+	logf        func(format string, args ...any)
 }
 
 func newPublicIPChecker() *publicIPChecker {
@@ -144,6 +151,10 @@ func (w *WebSocketReporter) publicIPCheck() *publicIPChecker {
 		c := newPublicIPChecker()
 		c.whoami = w.panelWhoami
 		c.send = w.sendPublicIPs
+		c.noPanelPath = func(f ipFamily) bool {
+			ip, err := netip.ParseAddr(parsePanelTarget(w.addr).host)
+			return err == nil && ip.Unmap().Is4() != (f == famV4)
+		}
 		c.online = func() bool {
 			w.connMutex.Lock()
 			defer w.connMutex.Unlock()
@@ -232,6 +243,9 @@ func (c *publicIPChecker) round(ctx context.Context, connect bool) {
 // askPanel runs whoami unless the panel is known to lack it for a while, and
 // books the failure / recovery logs.
 func (c *publicIPChecker) askPanel(ctx context.Context, f ipFamily) (string, error) {
+	if c.noPanelPath != nil && c.noPanelPath(f) {
+		return "", errNoPanelPath // a fixed fact, not a failure: no count, no log
+	}
 	now := c.now()
 	c.mu.Lock()
 	skip := now.Before(c.missingUntil[f])

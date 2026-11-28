@@ -91,7 +91,10 @@ func newFakeIPLab(t *testing.T) *fakeIPLab {
 }
 
 // tick advances the clock by one check interval and runs a round.
-func (l *fakeIPLab) tick() { l.now = l.now.Add(60 * time.Second); l.c.round(context.Background(), false) }
+func (l *fakeIPLab) tick() {
+	l.now = l.now.Add(60 * time.Second)
+	l.c.round(context.Background(), false)
+}
 
 func (l *fakeIPLab) connect() { l.now = l.now.Add(time.Second); l.c.round(context.Background(), true) }
 
@@ -250,8 +253,8 @@ func TestPublicIPCheckerErrorLogsRateLimited(t *testing.T) {
 	if errLines != 1 {
 		t.Fatalf("error lines in 52 min = %d: %q", errLines, l.logs[base:])
 	}
-	for i := 0; i < 12; i++ {
-		l.tick() // past the hour: the summary line repeats once
+	for i := 0; i < 6*60; i++ {
+		l.tick() // past 6 h: the summary line repeats once
 	}
 	l.panelErr[famV6] = nil
 	l.tick()
@@ -421,4 +424,31 @@ func whoamiTestTLS(t *testing.T) (server, client *tls.Config) {
 	client = roots.Clone()
 	client.ServerName = "panel.test" // the cert's name; the test dials localhost
 	return &tls.Config{Certificates: []tls.Certificate{cert}}, client
+}
+
+// An IPv4-literal panel address (7 nodes dial 104.145.236.29:63665): IPv6 is
+// never asked from the panel and never logged as a failure; the fallback
+// covers it at most every 5 minutes and a change still needs two sightings.
+func TestPublicIPCheckerLiteralPanelOtherFamily(t *testing.T) {
+	l := newFakeIPLab(t)
+	const a, x, y = "185.36.192.124", "2407:cdc0:d003:2c06:badb:71b:f533:104d", "2407:cdc0:d003:2c06::99"
+	l.c.noPanelPath = func(f ipFamily) bool { return f == famV6 }
+	l.panel[famV4], l.fb[famV6] = a, x
+	l.connect()
+	l.wantSends("connect", [2]string{a, x})
+	base := len(l.logs)
+	for i := 0; i < 60; i++ {
+		l.tick()
+	}
+	if l.asks[famV6] != 0 || l.fbCalls[famV6] != 13 || len(l.logs) != base {
+		t.Fatalf("60 min: v6 asks %d, v6 fallback %d (want 13 = connect + every 5 min), logs %q", l.asks[famV6], l.fbCalls[famV6], l.logs[base:])
+	}
+	l.fb[famV6] = y
+	for i := 0; i < 10; i++ {
+		l.tick()
+	}
+	l.wantSends("v6 change via fallback", [2]string{a, x}, [2]string{a, y})
+	if l.asks[famV4] < 70 {
+		t.Fatalf("IPv4 still asked every round: %d", l.asks[famV4])
+	}
 }
