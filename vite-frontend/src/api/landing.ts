@@ -717,6 +717,10 @@ export const setLandingNodeStatus = (id: number, disabled: boolean) =>
     id,
     status: disabled ? "disabled" : "active",
   });
+// Plan 333: the owner (or an admin) renames a node — name only, unique per
+// user; port, keys and links stay the same.
+export const renameLandingNode = (id: number, name: string) =>
+  Network.post<LandingNode>("/landing/node/rename", { id, name });
 // Plan 227: Reality 伪装域名 candidates (admin) and per-server 测速.
 export type RealityMode = "auto" | "manual";
 export type RealityDomainSource = "builtin" | "custom" | "pool";

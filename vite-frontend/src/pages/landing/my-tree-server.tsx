@@ -194,24 +194,19 @@ export function groupTreeByUser(
 
 // ------------------------------------------------------------- server row
 
-/** 在线 = a dot only; 离线 / 已停用 = dot + text. */
-export function ServerStatusMark({ server }: { server: LandingServer }) {
+/** The fork.179 card status pill: 在线 green, 离线 red, 已停用 slate. */
+export function ServerStatusPill({ server }: { server: LandingServer }) {
   const disabled = server.status !== "active";
-  const online = !disabled && server.online;
-  const text = disabled ? "已停用" : online ? "在线" : "离线";
+  const online = !disabled && Boolean(server.online);
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${disabled ? "text-slate-500 dark:text-slate-400" : online ? "" : "text-red-600 dark:text-red-400"}`}
+      className="flex shrink-0"
       data-server-status={disabled ? "disabled" : online ? "online" : "offline"}
-      title={text}
     >
-      <span
-        aria-label={online ? text : undefined}
-        className={`inline-block h-2 w-2 rounded-full ${disabled ? "bg-slate-400" : online ? "bg-green-500" : "bg-red-500"}`}
-        role={online ? "img" : undefined}
-      />
-      {!online && text}
+      <Pill tone={disabled ? "slate" : online ? "green" : "red"}>
+        {disabled ? "已停用" : online ? "在线" : "离线"}
+      </Pill>
     </span>
   );
 }
@@ -246,6 +241,8 @@ export function serverRowChips(
   admin: boolean,
   problems: Map<NodeProblemKey, LandingNode[]>,
   now: number,
+  /** card: 计费 and 可用至 go to the card's fact grid instead. */
+  { facts = false }: { facts?: boolean } = {},
 ): ChipLineItem[] {
   const items: ChipLineItem[] = [];
   const pill = (
@@ -301,7 +298,7 @@ export function serverRowChips(
       { pin: true },
     );
   }
-  const soon = availableSoon(server, now);
+  const soon = facts ? "" : availableSoon(server, now);
 
   if (soon)
     pill(
@@ -320,7 +317,7 @@ export function serverRowChips(
       egress,
       `出站：${egress}${admin && server.egressRouted ? "（部分流量按规则走其他出站）" : ""}`,
     );
-  const billing = billingText(server);
+  const billing = facts ? "" : billingText(server);
 
   if (billing)
     pill(
@@ -345,6 +342,45 @@ export function serverRowChips(
   }
 
   return items;
+}
+
+/**
+ * The empty-server card's small fact grid (addendum 3: ≤ 4, light): 还可创建
+ * (users) / 节点 (admin), 计费 only when not 双向 · 1×, 可用至 only when it is
+ * a real date.
+ */
+export function serverCardFacts(
+  server: LandingServer,
+  admin: boolean,
+): { label: string; value: string; tone?: "warn" | "danger" }[] {
+  const facts: { label: string; value: string; tone?: "warn" | "danger" }[] =
+    [];
+
+  if (admin) {
+    if (!server.chainOnly)
+      facts.push({
+        label: "节点",
+        value: `全部用户 ${server.nodeCount ?? 0} 个 · 每人最多 ${server.maxNodesPerUser}`,
+      });
+  } else if (server.scanCreateBlocked)
+    facts.push({ label: "还可创建", value: "暂不能新建", tone: "danger" });
+  else if (server.myRemaining !== undefined)
+    facts.push(
+      server.myRemaining === 0
+        ? { label: "还可创建", value: "已达上限", tone: "warn" }
+        : { label: "还可创建", value: `${server.myRemaining} 个` },
+    );
+  const billing = billingText(server);
+
+  if (billing)
+    facts.push({
+      label: "计费",
+      value: `${server.flowType === 2 ? "双向" : "单向"} · ${server.trafficRatio}×`,
+    });
+  if (server.availableUntil)
+    facts.push({ label: "可用至", value: landingDate(server.availableUntil) });
+
+  return facts;
 }
 
 /** The facts the row no longer prints (admin: everything the old card had). */

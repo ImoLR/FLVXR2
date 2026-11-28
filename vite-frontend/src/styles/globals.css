@@ -3177,67 +3177,26 @@ td.flvx-rule-tree-dim > * {
   color: #a5b4fc;
 }
 
-/* Plan 333: 我的节点 round 3. 地区 (and, admin 全部用户, 用户) = a section
-   header without a card surface: big flag / avatar, bold name, counts at the
-   right and a thin rule in the section tone (region tones; users: lime = me,
-   blue = admins, violet = users). Its one-line server rows hang off a line
-   from the chevron (`flvx-landing-tree-rows`); empty servers are quieter rows
-   after the 「以下服务器还没有节点」 divider (the line passes it, no elbow). */
-.flvx-mytree-section {
-  --flvx-tree-line: rgb(var(--flvx-region-rgb) / 0.42);
-}
-
-.flvx-mytree-section-head {
-  position: relative;
-  min-height: 50px;
-  border-radius: 10px 10px 0 0;
-  border-bottom: 1px solid rgb(var(--flvx-region-rgb) / 0.26);
-}
-
-.flvx-mytree-section-head:hover {
-  background: rgb(var(--flvx-region-rgb) / 0.06);
-}
-
-.dark .flvx-mytree-section-head:hover {
-  background: rgb(var(--flvx-region-rgb) / 0.1);
-}
-
-.flvx-mytree-section-head-open {
-  border-bottom: 2px solid rgb(var(--flvx-region-rgb) / 0.55);
-}
-
-.flvx-mytree-section-head-open::after {
-  content: "";
-  position: absolute;
-  left: calc(var(--flvx-tree-x) - 1px);
-  top: calc(50% + 14px);
-  bottom: -2px;
-  width: 2px;
-  background: var(--flvx-tree-line);
-  pointer-events: none;
-}
-
-.flvx-mytree-section-meta {
-  color: var(--flvx-region-ink);
-}
-
+/* Plan 333: 我的节点 round 3. 地区 (and, admin 全部用户, 用户) use the fork.179
+   region group look (.flvx-landing-region-head, region tones; users: lime =
+   me, blue = admins, violet = users). Inside, the servers that have nodes hang
+   off the region line (`flvx-landing-tree-rows`), then the 「以下服务器还没有
+   节点」 divider (the line passes it, no elbow) and the fork.179 card grid of
+   the empty servers (one elbow into the first row). An open server header
+   inside an open (sticky) region sticks just below the region header. */
 .flvx-mytree-avatar {
   background: rgb(var(--flvx-region-rgb) / 0.16);
   color: var(--flvx-region-ink);
   box-shadow: inset 0 0 0 1px rgb(var(--flvx-region-rgb) / 0.3);
 }
 
-.flvx-mytree-section-open > .flvx-landing-region-footer {
-  margin-top: 10px;
-}
-
 .flvx-landing-tree-rows {
-  --flvx-tree-pad: 10px;
+  --flvx-tree-pad: 12px;
   --flvx-tree-leaf-y: 25px;
 }
 
-.flvx-landing-tree-rows .flvx-landing-tree-leaf-empty {
-  --flvx-tree-leaf-y: 22px;
+.flvx-landing-tree-rows .flvx-landing-tree-leaf-cards {
+  --flvx-tree-leaf-y: 30px;
 }
 
 .flvx-landing-tree-divider::after {
@@ -3248,12 +3207,14 @@ td.flvx-rule-tree-dim > * {
   display: none;
 }
 
-.flvx-mytree-server-empty {
-  background: color-mix(in srgb, var(--content1) 72%, transparent);
+.flvx-mytree-section .flvx-rule-group-head-open {
+  top: calc(env(safe-area-inset-top, 0px) + 42px);
 }
 
-.dark .flvx-mytree-server-empty {
-  background: color-mix(in srgb, var(--content1) 55%, transparent);
+@media (min-width: 769px) {
+  .flvx-luminous-main .flvx-mytree-section .flvx-rule-group-head-open {
+    top: 18px;
+  }
 }
 
 .flvx-mytree-divider {

@@ -2,7 +2,15 @@ import type { MouseEvent, ReactNode } from "react";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Link2, Minus, Plug, Plus, RefreshCw, Settings2 } from "lucide-react";
+import {
+  Link2,
+  Minus,
+  Pencil,
+  Plug,
+  Plus,
+  RefreshCw,
+  Settings2,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
 import {
@@ -23,7 +31,8 @@ import {
 } from "./landing/admin-groups";
 import {
   ServerInfoButton,
-  ServerStatusMark,
+  ServerStatusPill,
+  serverCardFacts,
   TreeRegion,
   TreeUser,
   createBlockReason,
@@ -52,6 +61,7 @@ import {
   MIERU_UDP_HINT,
   deleteLandingNode,
   isMieruUdp,
+  renameLandingNode,
   landingDate,
   landingGB,
   landingLinks,
@@ -80,7 +90,7 @@ import {
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Button } from "@/shadcn-bridge/heroui/button";
-import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
+import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
 import {
   Modal,
   ModalBody,
@@ -479,6 +489,15 @@ export default function LandingPage() {
   const [details, setDetails] = useState<LandingNode | null>(null);
   const [creating, setCreating] = useState<LandingServer | null>(null);
   const [deleting, setDeleting] = useState<LandingNode | null>(null);
+  // Plan 333: 改名 (owner or admin; name only).
+  const [renaming, setRenaming] = useState<LandingNode | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const startRename = (node: LandingNode) => {
+    setRenameValue(node.name);
+    setRenameError("");
+    setRenaming(node);
+  };
   const [deleteError, setDeleteError] = useState("");
   const [linksFor, setLinksFor] = useState<LandingNode | null>(null);
   const [links, setLinks] = useState<LandingLink[]>([]);
@@ -726,6 +745,8 @@ export default function LandingPage() {
       node.userName,
       node.serverName,
       serverById.get(node.landingServerId)?.name,
+      regionOfServer(node.landingServerId) &&
+        regionName(regionOfServer(node.landingServerId)),
       ...(kidsByNode.get(node.id) || []).map(
         (kid) => kid.forward?.name || kid.exit?.name,
       ),
@@ -1087,6 +1108,19 @@ export default function LandingPage() {
       >
         直连链接 / 二维码
       </Button>
+      {h5 && !node.deletePending && (
+        <Button
+          className={BTN}
+          color="primary"
+          data-node-rename=""
+          size="sm"
+          startContent={<Pencil size={14} />}
+          variant="flat"
+          onPress={() => startRename(node)}
+        >
+          改名
+        </Button>
+      )}
       {admin && !node.deletePending && (
         <Button
           className={BTN}
@@ -1242,6 +1276,19 @@ export default function LandingPage() {
             >
               {node.name}
             </h3>
+            {!node.deletePending && (
+              <button
+                aria-label={`改名：${node.name}`}
+                className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-primary-100/70 px-1.5 text-xs font-medium text-primary-700 hover:bg-primary-200/70 dark:bg-primary-900/30 dark:text-primary-300"
+                data-node-rename=""
+                title="改名"
+                type="button"
+                onClick={() => startRename(node)}
+              >
+                <Pencil aria-hidden className="h-3 w-3" />
+                改名
+              </button>
+            )}
             <Pill title={protocolTitle} tone="pink">
               {landingProtocolLabel(node.protocol)}
             </Pill>
@@ -1400,14 +1447,17 @@ export default function LandingPage() {
               {nodeDetail(
                 "协议",
                 <>
-                  <div>{landingProtocolLabel(node.protocol)}</div>
+                  {/* Plan 333: a pill like every other row's value. */}
+                  <Pill title={landingProtocolLabel(node.protocol)} tone="pink">
+                    {landingProtocolLabel(node.protocol)}
+                  </Pill>
                   {node.protocolOpts && (
-                    <div className="text-xs text-default-500">
+                    <div className="mt-1 text-xs text-default-500">
                       {landingProtocolSummary(node.protocol, node.protocolOpts)}
                     </div>
                   )}
                   {isMieruUdp(node.protocol, node.protocolOpts?.transport) && (
-                    <div className="text-xs text-warning-600 dark:text-warning-400">
+                    <div className="mt-1 text-xs text-warning-600 dark:text-warning-400">
                       {MIERU_UDP_HINT}
                     </div>
                   )}
@@ -1499,10 +1549,40 @@ export default function LandingPage() {
     if (!event.currentTarget.contains(target) || target.closest("button"))
       event.stopPropagation();
   };
-  const serverButtons = (server: LandingServer | undefined) => {
+  // 「＋ 创建节点」: always a labelled tinted button (also on phones —
+  // addendum 3: the icon-only ＋ was easy to miss). Blocked (已达上限 / 停用 …)
+  // = muted, and a tap / hover says why instead of opening the dialog.
+  const createButton = (server: LandingServer, card = false) => {
+    if (server.chainOnly) return null;
+    const blocked = createBlockReason(server, admin);
+
+    return (
+      <Button
+        aria-disabled={blocked ? true : undefined}
+        aria-label="创建节点"
+        className={`${card ? "min-w-0 flex-1" : "h-7 shrink-0 px-2.5 text-xs"}${blocked ? " cursor-not-allowed opacity-50" : ""}`}
+        color="success"
+        data-create-blocked={blocked ? "" : undefined}
+        data-create-node=""
+        size="sm"
+        startContent={<Plus size={card ? 16 : 15} />}
+        title={blocked || "在这台服务器上创建节点"}
+        variant={card ? "solid" : "flat"}
+        onPress={() => {
+          if (blocked) toast(blocked, { icon: "ℹ️" });
+          else setCreating(server);
+        }}
+      >
+        创建节点
+      </Button>
+    );
+  };
+  const serverButtons = (
+    server: LandingServer | undefined,
+    { create = true }: { create?: boolean } = {},
+  ) => {
     if (!server) return null;
     const attention = attentionById.get(server.id) ?? null;
-    const blocked = createBlockReason(server, admin);
 
     return (
       <div
@@ -1512,25 +1592,7 @@ export default function LandingPage() {
         onClick={stop}
         onKeyDown={stop}
       >
-        {!server.chainOnly && (
-          <Button
-            aria-disabled={blocked ? true : undefined}
-            aria-label="创建节点"
-            className={`${h5 ? "h-7 min-w-7 px-1.5" : "h-7 px-2.5 text-xs"}${blocked ? " cursor-not-allowed opacity-50" : ""}`}
-            color="success"
-            data-create-blocked={blocked ? "" : undefined}
-            size="sm"
-            startContent={<Plus size={15} />}
-            title={blocked || "在这台服务器上创建节点"}
-            variant="flat"
-            onPress={() => {
-              if (blocked) toast(blocked, { icon: "ℹ️" });
-              else setCreating(server);
-            }}
-          >
-            {h5 ? null : "创建节点"}
-          </Button>
-        )}
+        {create && createButton(server)}
         {admin && (
           <ServerSettingsButton
             attention={attention}
@@ -1548,25 +1610,15 @@ export default function LandingPage() {
       </div>
     );
   };
-  // Plan 333: the server row — flag · name · status dot · only informative
-  // chips · 「N 个节点 · X GB」 · ＋创建节点 / 设置 / ⓘ. Empty servers: the same
-  // line without chevron and count (they cannot open).
-  const renderServerLine = (
+  // Server name + ⚠ (+ flag) in the fork.179 card typography.
+  const serverName = (
     group: NodeServerGroup,
     server: LandingServer | undefined,
-    collapsed: boolean | null,
   ) => {
-    const empty = collapsed === null;
     const flag = regionFlag(group.region);
     const attention = server ? (attentionById.get(server.id) ?? null) : null;
-    const chips = server
-      ? serverRowChips(server, admin, group.problems, now)
-      : [];
-    const meta =
-      group.nodes.length > 0
-        ? `${group.nodes.length} 个节点 · ${landingGB(group.used)} GB`
-        : "";
-    const name = (
+
+    return (
       <div className="flex min-w-0 items-center gap-1.5">
         {flag && (
           <span
@@ -1577,12 +1629,12 @@ export default function LandingPage() {
             {flag}
           </span>
         )}
-        <span
-          className={`min-w-0 truncate text-[15px] ${empty ? "font-medium text-default-700" : "font-bold text-foreground"}`}
+        <h2
+          className="min-w-0 truncate text-sm font-bold text-foreground"
           title={group.name}
         >
           {group.name}
-        </span>
+        </h2>
         {attention && server && (
           <span
             className="flex shrink-0"
@@ -1596,49 +1648,64 @@ export default function LandingPage() {
             />
           </span>
         )}
-        {server && <ServerStatusMark server={server} />}
       </div>
     );
-    const chipLine =
-      chips.length > 0 ? (
-        <div
-          className="min-w-0 flex-1"
-          role="presentation"
-          onClick={stopButtons}
-        >
-          <ChipLine items={chips} />
-        </div>
-      ) : null;
-    const metaText = meta ? (
+  };
+  const chipLineOf = (items: ReturnType<typeof serverRowChips>) =>
+    items.length > 0 ? (
+      <div className="min-w-0 flex-1" role="presentation" onClick={stopButtons}>
+        <ChipLine items={items} />
+      </div>
+    ) : null;
+  // Plan 333: the header of a server that has nodes — the fork.179 card
+  // header look (bold name, status pill) + only informative chips +
+  // 「N 个节点 · X GB」 + 「＋ 创建节点」 / 设置 / ⓘ.
+  const renderServerLine = (
+    group: NodeServerGroup,
+    server: LandingServer | undefined,
+    collapsed: boolean,
+  ) => {
+    const chips = server
+      ? serverRowChips(server, admin, group.problems, now)
+      : [];
+    const meta = `${group.nodes.length} 个节点 · ${landingGB(group.used)} GB`;
+    const metaText = (
       <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-default-500">
         {meta}
       </span>
-    ) : null;
+    );
+    const status = server ? <ServerStatusPill server={server} /> : null;
 
     if (h5)
       return (
         <div className="flex min-w-0 flex-1 items-start gap-1.5">
-          {!empty && <TreeGroupChevron collapsed={Boolean(collapsed)} />}
-          <div className="min-w-0 flex-1">
+          <TreeGroupChevron collapsed={collapsed} />
+          <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex min-h-7 min-w-0 items-center gap-1.5">
-              <div className="min-w-0 flex-1">{name}</div>
-              {serverButtons(server)}
+              <div className="min-w-0 flex-1">{serverName(group, server)}</div>
+              {status}
+              {serverButtons(server, { create: false })}
             </div>
-            {(chipLine || metaText) && (
-              <div className="mt-1 flex min-w-0 items-center gap-2">
-                {chipLine || <span className="flex-1" />}
-                {metaText}
-              </div>
-            )}
+            {chips.length > 0 && chipLineOf(chips)}
+            <div
+              className="flex min-w-0 items-center justify-between gap-2"
+              role="presentation"
+              onClick={stop}
+              onKeyDown={stop}
+            >
+              {metaText}
+              {server && createButton(server)}
+            </div>
           </div>
         </div>
       );
 
     return (
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        {!empty && <TreeGroupChevron collapsed={Boolean(collapsed)} />}
-        <div className="min-w-0 shrink">{name}</div>
-        {chipLine || <span className="flex-1" />}
+        <TreeGroupChevron collapsed={collapsed} />
+        <div className="min-w-0 shrink">{serverName(group, server)}</div>
+        {status}
+        {chipLineOf(chips) || <span className="flex-1" />}
         {metaText}
         {serverButtons(server)}
       </div>
@@ -1681,23 +1748,83 @@ export default function LandingPage() {
       </div>
     );
   };
-  const renderEmptyServer = (group: NodeServerGroup) => {
+  // Plan 333 addendum 3: a server you can create on but have no node on yet
+  // = the fork.179 card again — header (flag + bold name, status pill), one
+  // chip line, a small fact grid (≤ 4) and the obvious 「创建节点」 button.
+  const renderServerCard = (group: NodeServerGroup) => {
     const server = serverById.get(group.serverId);
 
+    if (!server) return null;
+    const chips = serverRowChips(server, admin, group.problems, now, {
+      facts: true,
+    });
+    const facts = serverCardFacts(server, admin);
+
     return (
-      <div
+      <Card
         key={group.key}
-        className={`flvx-mytree-server-empty flex min-h-[44px] items-center rounded-lg border border-divider px-3 py-1.5 max-md:px-2${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        className={`flex h-full min-w-0 flex-col${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        data-landing-server-card={server.source}
         data-landing-server-group={group.key}
         data-mytree-empty-server={group.serverId}
-        {...(server && attentionById.get(server.id)
+        {...(attentionById.get(server.id)
           ? { "data-attention-card": String(server.id) }
           : {})}
       >
-        {renderServerLine(group, server, null)}
-      </div>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5 md:pb-1.5 md:pt-[18px]">
+          {serverName(group, server)}
+          <span className="flex shrink-0 items-center gap-1.5">
+            <ServerStatusPill server={server} />
+            <span role="presentation" onClick={stop} onKeyDown={stop}>
+              <ServerInfoButton admin={admin} server={server} />
+            </span>
+          </span>
+        </CardHeader>
+        <CardBody className="flex flex-1 flex-col gap-3 pb-3.5 md:pb-3.5">
+          {chips.length > 0 && <ChipLine items={chips} />}
+          {facts.length > 0 && (
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+              {facts.map((fact) => (
+                <div key={fact.label} className="min-w-0">
+                  <dt className="text-xs text-default-500">{fact.label}</dt>
+                  <dd
+                    className={`mt-0.5 truncate text-sm${fact.tone === "warn" ? " text-warning" : fact.tone === "danger" ? " text-danger" : ""}`}
+                    title={fact.value}
+                  >
+                    {fact.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <div className="mt-auto flex flex-nowrap gap-2 pt-1">
+            {createButton(server, true)}
+            {admin && (
+              <ServerSettingsButton
+                attention={attentionById.get(server.id) ?? null}
+                onPress={() => setSettings(server)}
+              />
+            )}
+            {admin && server.source === "shared" && (
+              <SharedDetailsButton
+                server={server}
+                onPress={() => setSharedDetails(server)}
+              />
+            )}
+          </div>
+        </CardBody>
+      </Card>
     );
   };
+  // The empty servers' card grid (two columns from md, like fork.179).
+  const serverCardGrid = (empty: NodeServerGroup[]) => (
+    <div
+      className="grid auto-rows-fr gap-4 md:grid-cols-2"
+      data-mytree-cards=""
+    >
+      {empty.map((group) => renderServerCard(group))}
+    </div>
+  );
   const divider = (text: string) => (
     <div
       className="flvx-mytree-divider flex items-center gap-2 py-0.5 text-xs text-default-500"
@@ -1708,7 +1835,7 @@ export default function LandingPage() {
       <span className="h-px flex-1 bg-divider" />
     </div>
   );
-  // Servers of one list: with nodes, then the quiet divider and empty rows.
+  // Servers of one list: with nodes, then the quiet divider and the cards.
   const serverItems = (
     withNodes: NodeServerGroup[],
     empty: NodeServerGroup[],
@@ -1719,7 +1846,8 @@ export default function LandingPage() {
       key: group.key,
       node: renderServerGroup(group, level),
     })),
-    ...(empty.length
+    // The divider only separates: no servers with nodes above → no divider.
+    ...(empty.length && withNodes.length
       ? [
           {
             key: `divider:${emptyText}`,
@@ -1728,15 +1856,19 @@ export default function LandingPage() {
           },
         ]
       : []),
-    ...empty.map((group) => ({
-      key: group.key,
-      node: renderEmptyServer(group),
-      className: "flvx-landing-tree-leaf-empty",
-    })),
+    ...(empty.length
+      ? [
+          {
+            key: `cards:${emptyText}`,
+            node: serverCardGrid(empty),
+            className: "flvx-landing-tree-leaf-cards",
+          },
+        ]
+      : []),
   ];
-  // Plan 333: 地区 / 用户 = a section header (no card surface): big flag or
-  // avatar, bold name, counts at the right, a thin rule; its servers hang off
-  // a line from the chevron.
+  // Plan 333 addendum 3: 地区 (and 全部用户 用户) = the fork.179 region group
+  // look — slim header tinted in the section colour with the accent edge,
+  // sticky when open, the line from the chevron, 「收起 · 名称」 footer.
   const renderSection = ({
     sectionKey,
     tone,
@@ -1772,7 +1904,7 @@ export default function LandingPage() {
       {...data}
     >
       <TreeGroupHeader
-        className={`flvx-mytree-section-head${collapsed ? "" : " flvx-mytree-section-head-open"} flex items-center gap-2 px-2 py-2 md:px-3`}
+        className={`flvx-landing-region-head${collapsed ? "" : " flvx-landing-region-head-open"} flex items-center gap-2 px-2 py-1.5 md:px-3`}
         collapsed={collapsed}
         onToggle={onToggle}
       >
@@ -1780,10 +1912,12 @@ export default function LandingPage() {
         {icon}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 truncate text-base font-bold text-foreground md:text-lg">
+            <span className="min-w-0 truncate text-sm font-semibold text-foreground">
               {title}
             </span>
-            {marks}
+            <span className="flvx-landing-region-count shrink-0 whitespace-nowrap text-xs font-medium">
+              {meta}
+            </span>
           </div>
           {h5 && metaPhone && (
             <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-xs text-default-500">
@@ -1791,16 +1925,17 @@ export default function LandingPage() {
             </div>
           )}
         </div>
-        <span className="flvx-mytree-section-meta flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium md:text-sm">
-          {meta}
-        </span>
+        {marks && (
+          <span
+            className="flex shrink-0 items-center gap-1.5"
+            data-region-summary=""
+          >
+            {marks}
+          </span>
+        )}
       </TreeGroupHeader>
       {!collapsed && (
-        <LandingCardTree
-          cols="rows"
-          gridClassName="grid gap-2.5"
-          items={items}
-        />
+        <LandingCardTree cols="rows" gridClassName="grid gap-3" items={items} />
       )}
       {!collapsed && (
         <TreeGroupFooter
@@ -1827,20 +1962,18 @@ export default function LandingPage() {
     );
     const flag = regionFlag(region.region);
     const count = `${list.length} 台${region.nodeCount ? ` · ${region.nodeCount} 个节点` : ""}`;
+    // Problems only on the right (fork.179): ⚠ and 离线 N.
 
     return renderSection({
       sectionKey: region.key,
       tone: regionTone(region.region),
       collapsed,
       onToggle: () => toggleOpen("top", region.key),
-      icon: (
-        <span
-          aria-hidden
-          className="flex w-8 shrink-0 justify-center text-2xl leading-none"
-        >
-          {flag || "🌐"}
+      icon: flag ? (
+        <span aria-hidden className="shrink-0 text-base leading-none">
+          {flag}
         </span>
-      ),
+      ) : null,
       title: regionName(region.region),
       marks: (
         <>
@@ -1912,19 +2045,15 @@ export default function LandingPage() {
       icon: (
         <span
           aria-hidden
-          className="flvx-mytree-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+          className="flvx-mytree-avatar flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
         >
           {userInitial(user.name)}
         </span>
       ),
       title: user.name,
+      // Right side = problems only (like the region header) + 管理员.
       marks: (
         <>
-          {user.admin && (
-            <Pill title="管理员账号" tone="cyan">
-              管理员
-            </Pill>
-          )}
           {red.length > 0 && (
             <span
               className="inline-flex shrink-0 items-center"
@@ -1939,22 +2068,20 @@ export default function LandingPage() {
               <AttentionIcon level="error" />
             </span>
           )}
+          {!h5 && problems}
+          {user.admin && (
+            <Pill title="管理员账号" tone="cyan">
+              管理员
+            </Pill>
+          )}
         </>
       ),
-      meta: h5 ? (
-        <span className="text-default-500">
-          {user.nodeCount ? `${user.nodeCount} 个节点` : ""}
-        </span>
-      ) : (
-        <>
-          {problems}
-          <span className="text-default-500">
-            {[...parts, ...(used ? [used] : [])].join(" · ")}
-          </span>
-        </>
-      ),
-      // Phones: 「N 个节点」 at the right, 「M 台服务器 · 已用 X GB」 + problems
-      // under the name (the 外部节点 count shows on its own sub-group).
+      meta: h5
+        ? user.nodeCount
+          ? `${user.nodeCount} 个节点`
+          : ""
+        : [...parts, ...(used ? [used] : [])].join(" · "),
+      // Phones: 「M 台服务器 · 已用 X GB」 + problems under the name.
       metaPhone: (
         <>
           <span>
@@ -2148,8 +2275,8 @@ export default function LandingPage() {
                 data-mytree-search=""
                 placeholder={
                   h5
-                    ? "搜索用户 / 节点 / 转发"
-                    : "搜索用户 / 服务器 / 节点 / 转发"
+                    ? "搜索用户 / 节点"
+                    : "搜索用户 / 服务器 / 地区 / 节点 / 转发"
                 }
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -2204,12 +2331,12 @@ export default function LandingPage() {
               {mineTree.withNodes.map((group) =>
                 renderServerGroup(group, "top"),
               )}
-              {mineTree.empty.length > 0 && (
+              {mineTree.empty.length > 0 && mineTree.withNodes.length > 0 && (
                 <div className="px-1 pt-1">
                   {divider("以下服务器还没有节点")}
                 </div>
               )}
-              {mineTree.empty.map((group) => renderEmptyServer(group))}
+              {mineTree.empty.length > 0 && serverCardGrid(mineTree.empty)}
             </>
           )}
           {mineOnly &&
@@ -2225,7 +2352,7 @@ export default function LandingPage() {
               <div className="px-1 pt-1">
                 {divider(`以下服务器没有用户节点 · ${allTree.bare.length} 台`)}
               </div>
-              {allTree.bare.map((group) => renderEmptyServer(group))}
+              {serverCardGrid(allTree.bare)}
             </>
           )}
         </div>
@@ -2407,6 +2534,85 @@ export default function LandingPage() {
                 onPress={() => setLinksFor(null)}
               >
                 关闭
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+        <Modal isOpen={Boolean(renaming)} onClose={() => setRenaming(null)}>
+          <ModalContent className="flvx-landing">
+            <ModalHeader>节点改名</ModalHeader>
+            <ModalBody className="space-y-2">
+              <input
+                aria-label="节点名称"
+                className="h-10 w-full rounded-lg border border-divider bg-content1 px-3 text-sm outline-none placeholder:text-default-400 focus:border-primary"
+                data-node-rename-input=""
+                maxLength={100}
+                placeholder="起个你认得出的名字，如 台湾家宽-游戏"
+                value={renameValue}
+                onChange={(event) => {
+                  setRenameValue(event.target.value);
+                  setRenameError("");
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter")
+                    document
+                      .querySelector<HTMLButtonElement>(
+                        "[data-node-rename-save]",
+                      )
+                      ?.click();
+                }}
+              />
+              <p className="text-xs text-default-500">
+                只改名字：端口、密钥和链接不变；直连链接、订阅里这个节点的名字跟着变。
+              </p>
+              {renameError && (
+                <p className="text-sm text-danger" data-node-rename-error="">
+                  {renameError}
+                </p>
+              )}
+            </ModalBody>
+            <ModalFooter>
+              <Button
+                color="danger"
+                variant="flat"
+                onPress={() => setRenaming(null)}
+              >
+                取消
+              </Button>
+              <Button
+                color="primary"
+                data-node-rename-save=""
+                isLoading={saving}
+                variant="flat"
+                onPress={async () => {
+                  if (!renaming) return;
+                  const name = renameValue.trim();
+
+                  if (!name) {
+                    setRenameError("请填写节点名称");
+
+                    return;
+                  }
+                  if (name === renaming.name) {
+                    setRenaming(null);
+
+                    return;
+                  }
+                  setSaving(true);
+                  const res = await renameLandingNode(renaming.id, name);
+
+                  setSaving(false);
+                  if (res.code !== 0) {
+                    setRenameError(res.msg);
+
+                    return;
+                  }
+                  setRenaming(null);
+                  toast.success("已改名");
+                  void load();
+                }}
+              >
+                保存
               </Button>
             </ModalFooter>
           </ModalContent>
