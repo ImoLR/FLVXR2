@@ -598,17 +598,16 @@ func (s *defaultService) flushServiceTraffic() {
 
 // takeServiceTraffic returns the input/output bytes counted since the last call and removes
 // exactly those bytes from the counters, so traffic counted concurrently is kept for the next
-// call instead of being lost. Counters it cannot drain are not reported: re-reporting their
+// call instead of being lost (and never counted twice). Counters it cannot drain are not reported: re-reporting their
 // running totals every period would bill the same bytes again and again.
 func takeServiceTraffic(st stats.Stats) (inputBytes, outputBytes uint64) {
 	xs, ok := st.(*xstats.Stats)
 	if !ok || xs == nil {
 		return 0, 0
 	}
-	inputBytes = xs.Get(stats.KindInputBytes)
-	outputBytes = xs.Get(stats.KindOutputBytes)
-	xs.SubtractTraffic(inputBytes, outputBytes)
-	return inputBytes, outputBytes
+	// One atomic take per counter (plan 335): a second taker of the same
+	// counters (e.g. a closing service's final flush) gets only new bytes.
+	return xs.TakeTraffic()
 }
 
 type ServiceEvent struct {

@@ -33,11 +33,11 @@ func (s *Stats) Add(kind stats.Kind, n int64) {
 			s.totalConns.Add(uint64(n))
 		}
 	case stats.KindCurrentConns:
-		s.currentConns.Add(uint64(n))
+		addClamped(&s.currentConns, n)
 	case stats.KindInputBytes:
-		s.inputBytes.Add(uint64(n))
+		addClamped(&s.inputBytes, n)
 	case stats.KindOutputBytes:
-		s.outputBytes.Add(uint64(n))
+		addClamped(&s.outputBytes, n)
 	case stats.KindTotalErrs:
 		if n > 0 {
 			s.totalErrs.Add(uint64(n))
@@ -76,16 +76,50 @@ func (s *Stats) ResetTraffic(reportedInputBytes, reportedOutputBytes uint64) {
 }
 
 // SubtractTraffic atomically removes bytes that were read from the counters and reported.
-// Bytes added concurrently stay counted. Callers must not subtract more than they read.
+// Bytes added concurrently stay counted. A counter never goes below 0 (plan 335).
 func (s *Stats) SubtractTraffic(inputBytes, outputBytes uint64) {
 	if s == nil {
 		return
 	}
-	if inputBytes > 0 {
-		s.inputBytes.Add(^(inputBytes - 1))
+	subClamped(&s.inputBytes, inputBytes)
+	subClamped(&s.outputBytes, outputBytes)
+}
+
+// TakeTraffic returns the bytes counted since the previous take and zeroes the
+// counters in one atomic step each (plan 335): bytes added concurrently stay for
+// the next take, and two takers of the same counters get disjoint amounts. The
+// old Get + SubtractTraffic pair let two takers read the same X and subtract it
+// twice, which wrapped a paused UDP service's counter to 2^64-1.
+func (s *Stats) TakeTraffic() (inputBytes, outputBytes uint64) {
+	if s == nil {
+		return 0, 0
 	}
-	if outputBytes > 0 {
-		s.outputBytes.Add(^(outputBytes - 1))
+	return s.inputBytes.Swap(0), s.outputBytes.Swap(0)
+}
+
+// addClamped adds n (negative = decrement) without going below 0: a decrement
+// that arrives before its increment must not wrap the unsigned counter.
+func addClamped(v *atomic.Uint64, n int64) {
+	if n >= 0 {
+		v.Add(uint64(n))
+		return
+	}
+	subClamped(v, uint64(-n))
+}
+
+func subClamped(v *atomic.Uint64, d uint64) {
+	if d == 0 {
+		return
+	}
+	for {
+		cur := v.Load()
+		next := uint64(0)
+		if cur > d {
+			next = cur - d
+		}
+		if v.CompareAndSwap(cur, next) {
+			return
+		}
 	}
 }
 
