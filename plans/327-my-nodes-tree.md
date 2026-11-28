@@ -107,17 +107,17 @@ that same inbound, so the node's direct link AND every forward to the node exit 
 Fail closed: unusable external node / no outbound room → block rule on the inbound; egress plan not in
 effect → the agent withholds the node (`coveredLandingTags` includes chained nodes); old agent → node off.
 
-- [ ] 1. Virtual 外部节点 card name = forward name + 「 #id」 (several forwards on one pasted link →
+- [x] 1. Virtual 外部节点 card name = forward name + 「 #id」 (several forwards on one pasted link →
       first forward's name + 「等 N 条」); grey pill + address line stay
-- [ ] 2a. Node card: 「链式代理 → <外部节点名>」 chip (warm orange-red, bold, link icon) replaces the 出站 chip
+- [x] 2a. Node card: 「链式代理 → <外部节点名>」 chip (warm orange-red, bold, link icon) replaces the 出站 chip
       (desktop card, H5 card, admin views); syncing amber, failed red ⚠
-- [ ] 2b. 链式出口 child row always last, never folded (outside the 3-row fold), ⤷ + orange tone,
+- [x] 2b. 链式出口 child row always last, never folded (outside the 3-row fold), ⤷ + orange tone,
       「全部流量从「X」出去（本节点 + 上面 N 条转发）›」 / 0 forwards 「本节点的流量从「X」出去 ›」; click → external card glow
-- [ ] 2c. Chain proxy dialog: inline note above 保存 (走我的外部节点 / back to 直连, with N forwards)
-- [ ] 2d. Failed: chip red ⚠ + child row red 「链式代理未生效：本节点和 N 条转发都不通」 (reason in title)
-- [ ] 3. requiresAdmin: /api/v1/node-tag/, /api/v1/tunnel-group-new/ (+ same-table alias /api/v1/tunnel-group/
+- [x] 2c. Chain proxy dialog: inline note above 保存 (走我的外部节点 / back to 直连, with N forwards)
+- [x] 2d. Failed: chip red ⚠ + child row red 「链式代理未生效：本节点和 N 条转发都不通」 (reason in title)
+- [x] 3. requiresAdmin: /api/v1/node-tag/, /api/v1/tunnel-group-new/ (+ same-table alias /api/v1/tunnel-group/
       and /api/v1/tunnel-list/ whose list had no check); contract test user 403 on every route, admin OK
 - [ ] go test ./... (SQLite) + contract, npm run build, eslint on changed files
-- [ ] Lab + screenshots: re-shoot j (new card name), new section l 链式代理节点 (chip, last row, fold with
+- [x] Lab + screenshots: re-shoot j (new card name), new section l 链式代理节点 (chip, last row, fold with
       5 forwards, failed red, dialog note on/off; 1440 + 390, light + dark), captions
 - [ ] Push, CI green → release fork.180 (plan 328)

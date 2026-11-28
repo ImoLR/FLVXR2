@@ -790,6 +790,7 @@ export default function LandingPage() {
           name: node.chain.name || ext?.name || "外部节点",
           protocolLabel: node.chain.protocolLabel || ext?.protocolLabel,
           state: node.chain.state,
+          reason: node.chain.reason,
         },
       });
       map.set(node.id, list);
@@ -798,7 +799,8 @@ export default function LandingPage() {
     return map;
   }, [forwards, nodes, externalsById]);
   // 外部节点 cards + children (线路机加速 / 端口转发); pasted 线路机 links
-  // that are not in the list get one card per address.
+  // that are not in the list get one card per address, named after the
+  // (first) forward: 「朋友的香港节点 #18」 / 「… #18 等 2 条」.
   const externalCards = useMemo(() => {
     const cards = new Map<string, TreeExternalCard>();
     const kids = new Map<string, TreeKid[]>();
@@ -825,7 +827,7 @@ export default function LandingPage() {
               id: 0,
               userId: forward.userId || 0,
               userName: forward.userName,
-              name: `${c.upstreamHost}:${c.upstreamPort}`,
+              name: `${forward.name} #${forward.id}`,
               protocol: c.upstreamProtocol,
               protocolLabel: c.upstreamProtocol,
               host: c.upstreamHost,
@@ -841,6 +843,12 @@ export default function LandingPage() {
         if (cards.has(key))
           add(key, { key: `forward:${forward.id}`, kind: "port", forward });
       }
+    }
+
+    for (const card of cards.values()) {
+      const n = card.virtual ? (kids.get(card.key) || []).length : 0;
+
+      if (n > 1) card.name = `${card.name} 等 ${n} 条`;
     }
 
     return { cards: [...cards.values()], kids };
@@ -1435,7 +1443,7 @@ export default function LandingPage() {
               )}
               {node.chain
                 ? nodeDetail(
-                    "链式",
+                    "出站",
                     <div className="flex flex-wrap gap-1">
                       <ChainPill node={node} />
                       <ChainNote node={node} />
@@ -1988,6 +1996,11 @@ export default function LandingPage() {
           <ChainProxyDialog
             key={chainFor.id}
             admin={admin}
+            forwardCount={
+              (kidsByNode.get(chainFor.id) || []).filter(
+                (kid) => kid.kind === "forward",
+              ).length
+            }
             node={chainFor}
             onClose={() => setChainFor(null)}
             onSaved={() => void load()}

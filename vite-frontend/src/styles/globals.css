@@ -3016,6 +3016,57 @@ td.flvx-rule-tree-dim > * {
   --flvx-kid-y: 13px;
 }
 
+/* Round 2: the 链式出口 row (always last) — orange-red like the
+   「链式代理 → X」 card chip, its └ connector too; failed = red. */
+.flvx-mytree-kid-chain {
+  --flvx-kid-line: rgba(234, 88, 12, 0.7);
+  --flvx-kid-tint: rgba(249, 115, 22, 0.1);
+  --flvx-kid-border: rgba(234, 88, 12, 0.4);
+}
+
+.flvx-mytree-chain-row {
+  color: rgb(194, 65, 12);
+  cursor: pointer;
+}
+
+.flvx-mytree-chain-row:hover:not(:disabled) {
+  --flvx-kid-tint: rgba(249, 115, 22, 0.16);
+}
+
+.flvx-mytree-chain-row:disabled {
+  cursor: default;
+}
+
+.dark .flvx-mytree-kid-chain {
+  --flvx-kid-line: rgba(251, 146, 60, 0.7);
+  --flvx-kid-tint: rgba(251, 146, 60, 0.12);
+  --flvx-kid-border: rgba(251, 146, 60, 0.4);
+}
+
+.dark .flvx-mytree-chain-row {
+  color: rgb(253, 186, 116);
+}
+
+.flvx-mytree-kid-chain-failed {
+  --flvx-kid-line: rgba(220, 38, 38, 0.7);
+  --flvx-kid-tint: rgba(239, 68, 68, 0.1);
+  --flvx-kid-border: rgba(220, 38, 38, 0.45);
+}
+
+.flvx-mytree-kid-chain-failed .flvx-mytree-chain-row {
+  color: rgb(185, 28, 28);
+}
+
+.dark .flvx-mytree-kid-chain-failed {
+  --flvx-kid-line: rgba(248, 113, 113, 0.7);
+  --flvx-kid-tint: rgba(248, 113, 113, 0.12);
+  --flvx-kid-border: rgba(248, 113, 113, 0.45);
+}
+
+.dark .flvx-mytree-kid-chain-failed .flvx-mytree-chain-row {
+  color: rgb(252, 165, 165);
+}
+
 .flvx-mytree-fold {
   background: var(--flvx-kid-tint);
   border: 1px dashed var(--flvx-kid-border);
