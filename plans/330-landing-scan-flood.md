@@ -24,21 +24,21 @@ Core f1311cd, contract `/root/flvx-workers/contracts/landing-scan-guard-v1.md` �
 ## Checklist
 - [x] Gate: core-scan-flood final.md = released v1.4.96 with hashes; contract §10 read
 - [x] Rebase onto 3.0.27-fork.181 (released meanwhile)
-- [ ] Agent: Core pin v1.4.96 (previous = v1.4.83), capability `landing_scan_guard` 2
-- [ ] Agent: flood config / validation / feature / observe notices / peaks / status flood state
-- [ ] Agent unit tests (fake Core: flood off byte-identical, old Core no-op, observe never blocks, block hold + unblock,
+- [x] Agent: Core pin v1.4.96 (previous = v1.4.83), capability `landing_scan_guard` 2
+- [x] Agent: flood config / validation / feature / observe notices / peaks / status flood state
+- [x] Agent unit tests (fake Core: flood off byte-identical, old Core no-op, observe never blocks, block hold + unblock,
       peaks by day, bounded) + Core-upgrade test proves `scan_guard.flood.v1`
-- [ ] Agent netns tests with the real Core (observe hit, block hit + 解除禁用, chain egress no hit, old Core no-op)
-- [ ] Panel: model columns + `landing_scan_peak` table, landingegress texts (reason / user message / labels)
-- [ ] Panel: settings get/save (flood, window, mode), payload + signature, status (notices, peaks, flood state)
-- [ ] Panel: events (observe rows, labels), admin notice, TG rate limit, peak view, user view only in block mode
-- [ ] Panel tests (handler + contract, SQLite + PostgreSQL): byte-identical payload for old agents / off / shares,
+- [x] Agent netns tests with the real Core (observe hit, block hit + 解除禁用, chain egress no hit, old Core no-op)
+- [x] Panel: model columns + `landing_scan_peak` table, landingegress texts (reason / user message / labels)
+- [x] Panel: settings get/save (flood, window, mode), payload + signature, status (notices, peaks, flood state)
+- [x] Panel: events (observe rows, labels), admin notice, TG rate limit, peak view, user view only in block mode
+- [x] Panel tests (handler + contract, SQLite + PostgreSQL): byte-identical payload for old agents / off / shares,
       observe never disables, block disables + unblock, peaks max + prune, TG rate limit
 - [ ] UI: 内置 row flood line + mode switch + peak line (admin), user locked view (block only), event list, node card
       reason, 「需要升级节点」 / 「共享服务器暂不支持」 / Core 需重启; desktop + H5
 - [ ] Gates: go build + vet (go-backend, go-gost, go-gost/x), go test (+ contract SQLite + PG), frontend tsc / build /
       lint vs base
-- [ ] Resource numbers (agent CPU / RSS at 200 and 2000 new conns/s, panel writes)
+- [x] Resource numbers (agent CPU / RSS at 200 and 2000 new conns/s, panel writes)
 - [ ] Screens gallery `/root/mmwx-preview/landing-scan-flood/` (:8791), desktop 1440 + H5 390, light + dark
 - [ ] Release notes `runs/landing-scan-flood/release-notes.md`, push, CI green
 - [ ] final.md + summary.md

@@ -245,6 +245,41 @@ export interface ScanGuardThresholds {
   horizontalWeb: number;
   vertical: number;
   total: number;
+  // Plan 330 「单目标洪水」 (admin view always; node view only in 直接禁用).
+  flood?: number;
+  floodWindowS?: number;
+  floodMode?: FloodMode;
+}
+
+// Plan 330: 仅告警 (first week) | 直接禁用 | 关闭.
+export type FloodMode = "observe" | "block" | "off";
+
+// Plan 330: the 单目标洪水 state of a server (shared = 共享服务器暂不支持).
+export type FloodState =
+  | "on"
+  | "off"
+  | "flood_off"
+  | "shared"
+  | "agent"
+  | "core"
+  | "error"
+  | "pending";
+
+// Plan 330: one node's highest single-target count of the last 7 days.
+export interface FloodPeak {
+  landingNodeId: number;
+  landingServerId: number;
+  userId: number;
+  day: string;
+  count: number;
+  host: string;
+  port: number;
+  windowS: number;
+  at: number;
+  nodeName: string;
+  serverName: string;
+  userName: string;
+  target: string;
 }
 
 export interface ScanGuardSettings extends ScanGuardThresholds {
@@ -259,6 +294,8 @@ export interface ScanGuardServer {
   source: "native" | "shared" | string;
   state: ScanGuardState;
   label: string;
+  floodState?: FloodState;
+  floodLabel?: string;
 }
 
 export interface ScanGuardAdmin extends ScanGuardSettings {
@@ -267,11 +304,19 @@ export interface ScanGuardAdmin extends ScanGuardSettings {
   events?: number;
   // Plan 205: blocked nodes deleted before 解除禁用 (owner cannot create).
   deletedBlocked?: number;
+  // Plan 330: per-node 7-day peaks (highest first) and 24 h 仅告警 notices.
+  floodPeaks?: FloodPeak[];
+  floodPeakDays?: number;
+  floodObserved24h?: number;
+  floodObservedLatest?: ScanEvent;
 }
 
 export interface ScanGuardNodeState {
   state: ScanGuardState;
   label: string;
+  // Plan 330 (node view only in 直接禁用; server card: native servers).
+  floodState?: FloodState;
+  floodLabel?: string;
 }
 
 export interface ScanEvent {
@@ -295,6 +340,8 @@ export interface ScanEvent {
   createdTime: number;
   reason: string;
   nodeBlocked: boolean;
+  // Plan 330: a 单目标洪水 notice in 仅告警 (nothing was disabled).
+  observe?: boolean;
 }
 
 export const saveScanGuard = (v: ScanGuardThresholds) =>

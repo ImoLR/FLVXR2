@@ -109,6 +109,8 @@ export function serverAdminAttention(
   if (!native) return pack(reasons);
 
   const scan = server.scanGuard?.state;
+  // Plan 330: 单目标洪水 (native servers; "core" = the running Core lacks it).
+  const flood = server.scanGuard?.floodState;
 
   if (guardOn && guard?.state === "error")
     add("guard-error", "error", "Reality 防盗未生效：路由规则应用失败", [
@@ -119,6 +121,12 @@ export function serverAdminAttention(
       "scan-error",
       "error",
       "禁止端口扫描检测异常：读取落地 Core 的扫描记录失败",
+    );
+  else if (flood === "error")
+    add(
+      "flood-error",
+      "error",
+      "单目标洪水检测异常：读取落地 Core 的扫描记录失败",
     );
 
   // Confirm the Core upgrade (plan 129): 「保存时重启落地 Core 以升级」.
@@ -132,13 +140,21 @@ export function serverAdminAttention(
       "warn",
       scan === "core"
         ? "落地 Core 待升级，禁止端口扫描升级后才生效：勾选「保存时重启落地 Core 以升级」"
-        : "落地 Core 待升级：勾选「保存时重启落地 Core 以升级」",
+        : flood === "core"
+          ? "落地 Core 待升级，单目标洪水升级后才生效：勾选「保存时重启落地 Core 以升级」"
+          : "落地 Core 待升级：勾选「保存时重启落地 Core 以升级」",
     );
   else if (scan === "core" && !upgradeConfirmed)
     add(
       "scan-core",
       "warn",
       "禁止端口扫描未生效：落地 Core 需要重启一次（新版 Core 下载完成后在这里确认）",
+    );
+  else if (flood === "core" && !upgradeConfirmed)
+    add(
+      "flood-core",
+      "warn",
+      "单目标洪水未生效：落地 Core 需要重启一次（新版 Core 下载完成后在这里确认）",
     );
 
   // Confirm the one restart that enables routing (plan 127):
@@ -173,6 +189,7 @@ export function serverAdminAttention(
   )
     old.push(["Reality 防盗", "guard"]);
   if (scan === "agent") old.push(["禁止端口扫描", "egress"]);
+  else if (flood === "agent") old.push(["单目标洪水", "egress"]);
   if (server.connModeSupported === false)
     old.push(["节点连接数按入站计算", "defaults"]);
   if (old.length)

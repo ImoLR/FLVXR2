@@ -403,7 +403,7 @@ func landingFloodNoticeText(lines []string) string {
 	if len(lines) > len(shown) {
 		text += fmt.Sprintf("\n…另有 %d 个", len(lines)-len(shown))
 	}
-	return text + "\n同一节点 1 小时内只提醒一次；全部记录在面板「落地」→ 内置规则「禁止端口扫描」→「查看记录」。"
+	return text + "\n同一节点 1 小时内只提醒一次；全部记录在面板「服务器」→「出站与路由」→ 内置「禁止端口扫描」→「查看记录」。"
 }
 
 // landingScanServerState: whether the rule works on a server, as a key and

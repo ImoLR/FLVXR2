@@ -228,7 +228,14 @@ function nodeStatusTone(status: string): LandingTone {
 
 function NodeStatusPill({ node }: { node: LandingNode }) {
   // Plan 202: disabled by 禁止端口扫描 (only an admin lifts it).
-  if (node.scanBlock) return <Pill tone="red">因端口扫描已禁用</Pill>;
+  if (node.scanBlock)
+    return (
+      <Pill tone="red">
+        {node.scanBlock.type === "flood"
+          ? "因单目标洪水已禁用"
+          : "因端口扫描已禁用"}
+      </Pill>
+    );
 
   return (
     <Pill tone={nodeStatusTone(node.status)}>
@@ -399,7 +406,9 @@ function NodeStatusDot({ node }: { node: LandingNode }) {
     <span
       aria-label={
         node.scanBlock
-          ? "因端口扫描已禁用"
+          ? node.scanBlock.type === "flood"
+            ? "因单目标洪水已禁用"
+            : "因端口扫描已禁用"
           : landingStatus[node.status] || node.status
       }
       className={`inline-block h-2 w-2 shrink-0 rounded-full ${NODE_DOT_CLASS[tone] || "bg-slate-400"}`}

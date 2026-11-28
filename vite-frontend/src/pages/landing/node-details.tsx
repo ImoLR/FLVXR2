@@ -185,7 +185,11 @@ export function NodeDetails({
           <span className="min-w-0 break-words">节点详情 · {node.name}</span>
           <span data-node-status-chip={disabled ? "disabled" : "active"}>
             {state.scanBlocked ? (
-              <Pill tone="red">因端口扫描已禁用</Pill>
+              <Pill tone="red">
+                {node.scanBlock?.type === "flood"
+                  ? "因单目标洪水已禁用"
+                  : "因端口扫描已禁用"}
+              </Pill>
             ) : disabled ? (
               <Pill tone="slate">已停用</Pill>
             ) : (

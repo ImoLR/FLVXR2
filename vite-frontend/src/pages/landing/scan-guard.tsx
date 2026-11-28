@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { CircleCheck, CircleMinus, CircleX, Lock, Radar } from "lucide-react";
 
 import { Pill, type LandingTone } from "./pill";
+import { FloodAdminBlock, floodChip, floodUserVisible } from "./scan-flood";
 
 import {
   type LandingNode,
@@ -11,6 +12,7 @@ import {
 } from "@/api/landing";
 import {
   type EgressBuiltin,
+  type FloodMode,
   type ScanEvent,
   type ScanGuardAdmin,
   type ScanGuardState,
@@ -100,6 +102,8 @@ export function scanGuardChips(g: Guard, admin: boolean): string[] {
   ];
 
   if (admin) chips.push("自有落地 + 妙妙屋共享");
+  // Plan 330: users see 单目标洪水 only in 直接禁用 (admins in its own block).
+  if (!admin && floodUserVisible(g)) chips.splice(4, 0, floodChip(g));
 
   return chips;
 }
@@ -141,6 +145,8 @@ export function ScanGuardSection({
     horizontalWeb: String(guard.horizontalWeb),
     vertical: String(guard.vertical),
     total: String(guard.total),
+    flood: String(guard.flood ?? 200),
+    floodWindowS: String(guard.floodWindowS ?? 10),
   });
   const nodeView = !admin;
   const state = guardState(guard, nodeView);
@@ -152,10 +158,16 @@ export function ScanGuardSection({
         horizontalWeb: String(guard.horizontalWeb),
         vertical: String(guard.vertical),
         total: String(guard.total),
+        flood: String(guard.flood ?? 200),
+        floodWindowS: String(guard.floodWindowS ?? 10),
       });
   }, [guard, editing]);
 
-  const save = async (on: boolean, values = draft) => {
+  const save = async (
+    on: boolean,
+    values = draft,
+    floodMode: FloodMode = (guard.floodMode || "observe") as FloodMode,
+  ) => {
     setSaving(true);
     const res = await saveScanGuard({
       on,
@@ -163,6 +175,10 @@ export function ScanGuardSection({
       horizontalWeb: Number(values.horizontalWeb),
       vertical: Number(values.vertical),
       total: Number(values.total),
+      // Plan 330: the 单目标洪水 threshold / window / mode.
+      flood: Number(values.flood),
+      floodWindowS: Number(values.floodWindowS),
+      floodMode,
     });
 
     setSaving(false);
@@ -187,7 +203,11 @@ export function ScanGuardSection({
   );
   const hint = admin
     ? "落地节点被用来批量探测别人服务器的端口时，落地 Core 立即禁用这个节点（端口、密钥和链接都保留）并通知管理员，只有管理员能「解除禁用」。正常上网、看视频、测速达不到这些数字。"
-    : `如果有人用这个落地节点批量扫描端口（例如同一端口 1 分钟内连接 ${guard.horizontal} 个以上不同 IP），节点会被立即禁用，需要联系管理员解除。正常上网、看视频、下载不受影响。`;
+    : `如果有人用这个落地节点批量扫描端口（例如同一端口 1 分钟内连接 ${guard.horizontal} 个以上不同 IP），节点会被立即禁用，需要联系管理员解除。正常上网、看视频、下载不受影响。` +
+      // Plan 330 (直接禁用 only).
+      (floodUserVisible(guard)
+        ? `对同一个目标（IP:端口）${guard.floodWindowS ?? 10} 秒内连接 ${guard.flood ?? 200} 次以上（例如攻击别人的网站）也会被禁用。`
+        : "");
 
   return (
     <>
@@ -233,6 +253,14 @@ export function ScanGuardSection({
             ))}
           </div>
           <p className="text-xs text-default-500">{hint}</p>
+          {admin && (
+            <FloodAdminBlock
+              editable={editable}
+              guard={guard}
+              saving={saving}
+              onMode={(m) => void save(guard.on, draft, m)}
+            />
+          )}
           {!state.on && !editable && (
             <p
               className={`text-xs ${state.idle ? "text-default-500" : "text-danger"}`}
@@ -281,6 +309,29 @@ export function ScanGuardSection({
                   variant="bordered"
                   onChange={(e) =>
                     setDraft({ ...draft, total: e.target.value })
+                  }
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Input
+                  label="单目标洪水：同一目标次数"
+                  min="50"
+                  type="number"
+                  value={draft.flood}
+                  variant="bordered"
+                  onChange={(e) =>
+                    setDraft({ ...draft, flood: e.target.value })
+                  }
+                />
+                <Input
+                  label="单目标洪水：统计秒数"
+                  max="600"
+                  min="5"
+                  type="number"
+                  value={draft.floodWindowS}
+                  variant="bordered"
+                  onChange={(e) =>
+                    setDraft({ ...draft, floodWindowS: e.target.value })
                   }
                 />
               </div>
@@ -405,6 +456,7 @@ const typeTone: Record<string, LandingTone> = {
   horizontal: "purple",
   vertical: "teal",
   total: "pink",
+  flood: "amber", // plan 330
 };
 
 function EventStatus({
@@ -416,6 +468,8 @@ function EventStatus({
 }) {
   const [busy, setBusy] = useState(false);
 
+  // Plan 330: a 单目标洪水 notice in 仅告警 — nothing was disabled.
+  if (e.observe) return <Pill tone="amber">仅告警 · 未禁用</Pill>;
   if (!e.blocked) return <Pill tone="slate">仅记录（节点已禁用）</Pill>;
   // Plan 205: an open block (node disabled, or deleted before 解除禁用 —
   // the owner cannot create nodes until it is lifted).
@@ -519,6 +573,8 @@ export function ScanEventsDialog({
           <p className="text-xs text-default-500">
             共 {total} 条，显示最新 {events.length} 条；保留 30 天、最多 5000
             条。一个节点被禁用后，Core 不再为它计数，直到管理员解除禁用。
+            「单目标洪水·仅告警」只记录，不禁用节点；同一节点对同一目标 10
+            分钟内只记一次。
           </p>
           {loading ? (
             <div className="flex justify-center py-6">
@@ -620,7 +676,9 @@ export function ScanBlockNote({
           <p className="font-medium">
             {compact
               ? `${block.typeLabel}：`
-              : `因端口扫描已禁用（${block.typeLabel}）：`}
+              : block.type === "flood"
+                ? "因单目标洪水已禁用："
+                : `因端口扫描已禁用（${block.typeLabel}）：`}
             {block.reason}
           </p>
           {!compact && (
