@@ -57,15 +57,15 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
 4. No boil change.
 
 ## Tasks
-- [ ] Panel endpoint `/api/v1/node/whoami` + JWT skip + rate limit + quiet log + handler tests
-- [ ] Agent checker (whoami tcp4/tcp6, fallback ≤ every 5 min, debounce, spacing, quiet logs)
-- [ ] On-connect report via the checker; `sendPublicIPs` returns success
-- [ ] Agent unit tests: fake panel over tcp4/tcp6, debounce (flaky answer ignored), fallback rate,
+- [x] Panel endpoint `/api/v1/node/whoami` + JWT skip + rate limit + quiet log + handler tests
+- [x] Agent checker (whoami tcp4/tcp6, fallback ≤ every 5 min, debounce, spacing, quiet logs)
+- [x] On-connect report via the checker; `sendPublicIPs` returns success
+- [x] Agent unit tests: fake panel over tcp4/tcp6, debounce (flaky answer ignored), fallback rate,
       no change = no report, spacing, failed send retried, invalid / wrong-family answers ignored
 - [ ] Netns E2E (scripts/public-ip-e2e): real panel + real agent, NAT router netns, WS on IPv6,
       SNAT IPv4 change → reported_ip_v4 + fake-CF PUT within ~2 min, WS not reconnected;
       base agent comparison + RSS/CPU/fd numbers
-- [ ] go vet + go test (go-backend SQLite ./..., PG handler/repo/contract; go-gost/x socket etc.)
+- [x] go vet + go test (go-backend SQLite ./..., PG handler/repo/contract; go-gost/x socket etc.)
       vs baseline failures
 - [ ] Ledger row (build finished)
 - [ ] Release (next free fork) + panel upgrade + checks
@@ -78,3 +78,14 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
 
 ## Nodes that hit the fallback
 (filled after OTA)
+
+## Test log (11-29 ~02:05 TW)
+- go-gost/x `go test ./...`: all ok (landing package needs a short TMPDIR: unix socket path > 108 chars
+  with the run-dir TMPDIR → `bind: invalid argument`, environment only; re-run with TMPDIR=/root/t334 ok).
+- go-backend vet ./... clean; `go test ./...` (SQLite) all ok; whoami contract + landing scan tests ok.
+- vite-frontend eslint (scan-guard.tsx, landing-egress.ts) clean; `npm run build` ok.
+- GitHub CI Build Check on the feature branch: success (46172511103).
+- E2E smoke (new agent only): connect report 1 s after start (whoami, IPv4 + IPv6); SNAT
+  45.88.0.10 → 45.88.0.20 → reported_ip_v4 + fake-CF PUT after 62 s (panel + ip.sb agreed in one
+  round), WS not reconnected. Lab note: in the netns Happy Eyeballs put the WS on IPv4, so the lab
+  pins 面板连接 IPv6 only (the check itself still dials both families).

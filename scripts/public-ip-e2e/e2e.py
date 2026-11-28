@@ -10,8 +10,9 @@ Three disposable network namespaces:
   fxpipp (panel)  45.88.0.1/24 + 2a0c:9:0:2::1/64: real paneld (temporary SQLite), fake
                   Cloudflare API (../ddns-e2e/cffake.py), fake ip.sb (ipsbfake.py, :80)
 
-The agent dials panel.e2e (A + AAAA in the node's /etc/hosts) with 面板连接 auto, so its WS
-runs over IPv6 and never drops when the router's IPv4 changes. The node has DDNS 保持节点地址 +
+The agent dials panel.e2e (A + AAAA in the node's /etc/hosts) with 面板连接 IPv6 only (PQS TW
+had auto and got IPv6; in this lab Happy Eyeballs picks IPv4), so its WS runs over IPv6 and
+never drops when the router's IPv4 changes. The whoami check still dials both families. The node has DDNS 保持节点地址 +
 one A record with source 「节点上报的出口 IPv4」 (reported).
 
   base agent (optional): reports 45.88.0.10 at connect (via the fake ip.sb), then misses the
@@ -100,7 +101,8 @@ class Lab:
         for ns in (NS_NODE, NS_RTR, NS_PAN):
             if re.search(rf"^{ns}\b", listed, re.M):
                 for pid in sh("ip", "netns", "pids", ns, check=False).stdout.split():
-                    sh("kill", "-9", pid, check=False)
+                    if int(pid) != os.getpid():  # the driver itself lives in the panel ns
+                        sh("kill", "-9", pid, check=False)
                 sh("ip", "netns", "del", ns, check=False)
         for f in ("hosts", "resolv.conf"):
             (ETC_NODE / f).unlink(missing_ok=True)
@@ -142,7 +144,7 @@ table ip e2enat {{
 table inet e2ecount {{
   counter syn4 {{ }}
   counter syn6 {{ }}
-  chain fwd {{ type filter hook forward priority 0; policy accept;
+  chain synfwd {{ type filter hook forward priority 0; policy accept;
     iifname "fxpipr0" meta nfproto ipv4 tcp dport {PANEL_PORT} tcp flags & (syn|ack) == syn counter name syn4
     iifname "fxpipr0" meta nfproto ipv6 tcp dport {PANEL_PORT} tcp flags & (syn|ack) == syn counter name syn6
   }}
@@ -151,8 +153,14 @@ table inet e2ecount {{
         (self.scratch / "router.nft").write_text(rules)
         nsx(NS_RTR, "nft", "-f", self.scratch / "router.nft")
         ETC_NODE.mkdir(parents=True, exist_ok=True)
-        (ETC_NODE / "hosts").write_text(f"127.0.0.1 localhost\n::1 localhost\n{PAN_V4} panel.e2e ip.sb\n{PAN_V6} panel.e2e ip.sb\n")
+        # IPv6 first: Go keeps /etc/hosts order (real DNS answers are RFC 6724-sorted,
+        # global IPv6 before a NATed IPv4 — how PQS TW's WS ended up on IPv6).
+        (ETC_NODE / "hosts").write_text(f"127.0.0.1 localhost\n::1 localhost\n{PAN_V6} panel.e2e ip.sb\n{PAN_V4} panel.e2e ip.sb\n")
         (ETC_NODE / "resolv.conf").write_text("nameserver 127.0.0.1\noptions timeout:1 attempts:1\n")
+        # Warm the neighbour caches: a cold IPv6 path loses the agent's first SYN
+        # to neighbour discovery and Happy Eyeballs then picks IPv4 after 300 ms.
+        nsx(NS_NODE, "ping", "-6", "-c", "2", "-i", "0.2", "-W", "1", PAN_V6, check=False)
+        nsx(NS_NODE, "ping", "-4", "-c", "2", "-i", "0.2", "-W", "1", PAN_V4, check=False)
 
     def snat(self, ip):
         nsx(NS_RTR, "nft", "flush", "chain", "ip", "e2enat", "post")
@@ -183,6 +191,7 @@ table inet e2ecount {{
                    GOMAXPROCS="2", FLVX_DDNS_CF_API=f"http://127.0.0.1:{CF_PORT}")
         (self.scratch / "panel-logs").mkdir(exist_ok=True)
         self.start("panel", [self.a.panel], env=env, ns=NS_PAN, cwd=str(self.scratch))
+        self.enter_panel_ns()  # this driver talks to the panel / fake CF from here on
         self.api = Panel(f"http://{PAN_V4}:{PANEL_PORT}", secret)
         deadline = time.time() + 60
         while time.time() < deadline:
@@ -231,7 +240,7 @@ table inet e2ecount {{
         d = self.scratch / f"agent-{tag}"
         d.mkdir(exist_ok=True)
         (d / "config.json").write_text(json.dumps({"addr": f"http://panel.e2e:{PANEL_PORT}", "secret": self.secret, "node_id": self.node_id,
-                                                   "panel_ip_family": "auto", "http": 0, "tls": 0, "socks": 0, "block_other": 0}))
+                                                   "panel_ip_family": "ipv6_only", "http": 0, "tls": 0, "socks": 0, "block_other": 0}))
         if not (d / "gost.json").exists():
             (d / "gost.json").write_text("{}")
         env = dict(os.environ, GOMAXPROCS="2", TMPDIR=str(self.scratch))
@@ -275,18 +284,20 @@ table inet e2ecount {{
         self.cleanup()
         self.network()
         self.panel()
-        self.enter_panel_ns()
         p = self.api.call("node/ddns/provider/create", {"name": "Cloudflare imgamer.top (fake)", "providerType": "cloudflare", "token": CF_TOKEN})
         self.provider_id = p["id"]
         self.api.call("node/create", {"name": "e2e PQS TW", "serverIpV4": "pqs-tw-e2e.example", "serverIpV6": "",
-                                      "port": "10000-29999", "tcpListenAddr": "[::]", "udpListenAddr": "[::]"})
+                                      "port": "10000-29999", "tcpListenAddr": "[::]", "udpListenAddr": "[::]", "vendors": ["dmit"]})
         self.node_id, self.secret = self.db("SELECT id, secret FROM node ORDER BY id DESC LIMIT 1")[0]
         body = {"id": self.node_id, "name": "e2e PQS TW", "serverIpV4": "pqs-tw-e2e.example", "serverIpV6": "", "intranetIp": "",
-                "extraIPs": "", "port": "10000-29999", "tcpListenAddr": "[::]", "udpListenAddr": "[::]",
+                "extraIPs": "", "port": "10000-29999", "tcpListenAddr": "[::]", "udpListenAddr": "[::]", "vendors": ["dmit"],
                 "ddns": {"enabled": True, "providerId": self.provider_id, "keepAddress": True, "records": [
                     {"domain": DOMAIN, "type": "A", "role": "main", "source": "reported"}]}}
         self.api.call("node/update", body)
-        self.log(f"node {self.node_id}: DDNS {DOMAIN} A source=reported keepAddress")
+        # The WS must stay on IPv6 across the IPv4 change (PQS TW: auto picked
+        # IPv6 there; in this lab Happy Eyeballs picks IPv4, so pin it).
+        self.db("UPDATE node SET panel_ip_family = 'ipv6_only' WHERE id = ?", (self.node_id,), write=True)
+        self.log(f"node {self.node_id}: DDNS {DOMAIN} A source=reported keepAddress, 面板连接 IPv6 only")
 
         if a.base_agent:
             self.snat(SNAT_OLD)
@@ -380,6 +391,10 @@ def main():
     lab = Lab(a)
     try:
         lab.run()
+    except BaseException:
+        import traceback
+        lab.log("FAIL\n" + traceback.format_exc())
+        raise
     finally:
         if not a.keep:
             lab.cleanup()
