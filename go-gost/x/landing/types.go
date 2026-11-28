@@ -16,24 +16,26 @@ import (
 	"github.com/google/uuid"
 )
 
-// Plan 202: Custom v1.4.83 = Core f6f58447 (v1.4.77 + port-scan guard
-// scan_guard.v1: /v1/config scan_guard + scan_unblock, GET /v1/scan).
-const CoreVersion = "v1.4.83"
+// Plan 330: Custom v1.4.96 = Core f1311cdc (v1.4.83 + single-target flood
+// check scan_guard.flood.v1: scan_guard flood / flood_window_s / flood_action,
+// observe hits, GET /v1/scan flood_peak + ?peak=reset). Plan 202 (v1.4.83 =
+// Core f6f58447) brought scan_guard.v1.
+const CoreVersion = "v1.4.96"
 const SS2022Method = "2022-blake3-aes-128-gcm"
 
 // These hashes were verified against both assets and checksums.txt in the pinned release.
 var CoreSHA256 = map[string]string{
-	"amd64": "1929c07329f1c257b55c2adb20e54b2f4d3a7e6afa6254b22339d8eae9d943b9",
-	"arm64": "6c6403e8a4179d6d296323d3c1749b60097c5e7876cabae42abee56b7718a679",
+	"amd64": "4e2cacf0ada6171fa6141d16e5ef081f9e58d6a78b5df9f2d96d944a5060a403",
+	"arm64": "e87f06e296c29d5ad5bee1f18afb368c16c4152afe1a08edfc133890f664c085",
 }
 
-// CorePreviousSHA256 is the pin before CoreVersion (Custom v1.4.77 = Core
-// 2bf03c9a, plan 148). A node upgraded from it keeps running and reconciling
+// CorePreviousSHA256 is the pin before CoreVersion (Custom v1.4.83 = Core
+// f6f58447, plan 202). A node upgraded from it keeps running and reconciling
 // on that verified binary while the new pin cannot be downloaded yet (no disk
 // / memory headroom, mirrors down); the download retries with its backoff.
 var CorePreviousSHA256 = map[string]string{
-	"amd64": "a175bd06addc3afe9a89af43b1ce319bf5a118e93bcc812f4490d9f258dd764a",
-	"arm64": "faa5932f6c5febc56bd6ce656f1c60e128aeff18b122e569d0fdd3963c93caab",
+	"amd64": "1929c07329f1c257b55c2adb20e54b2f4d3a7e6afa6254b22339d8eae9d943b9",
+	"arm64": "6c6403e8a4179d6d296323d3c1749b60097c5e7876cabae42abee56b7718a679",
 }
 
 type Desired struct {

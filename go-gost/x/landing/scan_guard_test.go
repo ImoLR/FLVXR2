@@ -18,6 +18,7 @@ import (
 type scanCore struct {
 	mu       sync.Mutex
 	capable  bool
+	flood    bool   // plan 330: also lists scan_guard.flood.v1
 	report   string // GET /v1/scan body
 	scanURLs []string
 	bodies   [][]byte
@@ -41,6 +42,9 @@ func newScanCore(t *testing.T, m *Manager, capable bool) *scanCore {
 			features := `["anytls.downlink_stats","flvx.reality_guard_hop_uncounted"]`
 			if c.capable {
 				features = `["anytls.downlink_stats","flvx.reality_guard_hop_uncounted","scan_guard.v1"]`
+			}
+			if c.capable && c.flood {
+				features = `["anytls.downlink_stats","flvx.reality_guard_hop_uncounted","scan_guard.v1","scan_guard.flood.v1"]`
 			}
 			_, _ = w.Write([]byte(`{"features":` + features + `}`))
 		case r.URL.Path == "/v1/scan":

@@ -18,7 +18,7 @@ import (
 )
 
 // TestScanGuardNetnsE2E proves plan 202 (禁止端口扫描) with real traffic
-// through the pinned Core (v1.4.83, scan_guard.v1) in three network
+// through the pinned Core (v1.4.83+, scan_guard.v1) in three network
 // namespaces: client (SOCKS → SS2022) → landing (Core + this agent code) →
 // target (every address of 13.0.0.0/8 is local there, so a scan reaches as
 // many distinct IPs as it wants without touching any real host).
@@ -38,7 +38,7 @@ import (
 //   - FLVX_SCAN_E2E_LOAD=1: Core / agent CPU + RSS at 200 and 2000 new
 //     connections per second, guard on vs off, and a 100k-IP scan.
 //
-// Needs root, iproute2, FLVX_LANDING_TEST_BINARY (the pinned v1.4.83 asset)
+// Needs root, iproute2, FLVX_LANDING_TEST_BINARY (the pinned Core asset)
 // and FLVX_LANDING_NETNS_E2E=1. FLVX_SCAN_E2E_OUT writes the results as JSON.
 func TestScanGuardNetnsE2E(t *testing.T) {
 	if os.Getenv("FLVX_LANDING_NETNS_E2E") != "1" || os.Geteuid() != 0 {

@@ -170,8 +170,8 @@ func writeTemp(t *testing.T, b []byte) string {
 // loopback hop out of the connection counts and says so on /v1/features.
 const guardHopFeature = "flvx.reality_guard_hop_uncounted"
 
-// pinFeature: only the current pin (Custom v1.4.83, plan 202) lists it.
-const pinFeature = scanGuardFeature
+// pinFeature: only the current pin (Custom v1.4.96, plan 330) lists it.
+const pinFeature = scanFloodFeature
 
 // coreFeatures returns the HTTP status and body of the Core's /v1/features
 // control endpoint (404 on Cores before b01adef).

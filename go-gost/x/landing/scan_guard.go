@@ -9,10 +9,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
-// Plan 202 「禁止端口扫描」: the pinned Core (Custom v1.4.83, feature
+// Plan 202 「禁止端口扫描」: the pinned Core (Custom v1.4.83+, feature
 // scan_guard.v1, contract landing-scan-guard-v1 §8) counts every outbound TCP
 // dial of the listed inbound tags and blocks a tag by itself the moment it
 // crosses a threshold. The agent only passes the panel's settings through,
@@ -21,14 +22,40 @@ import (
 // it; from then on the panel decides (node disabled = stays blocked, enabled
 // again = 解除禁用). Nothing is logged per connection or per hit.
 
+// Plan 330 「单目标洪水」 (contract §10, Custom v1.4.96, scan_guard.flood.v1):
+// the same Core also counts direct-egress dials of a node to one IP:port; a
+// hit in observe mode is only a notice (never held, never a block), a block
+// mode hit is a plan-202 hit. The flood keys go only to a Core listing the
+// feature and only when the panel set them; the per-node peak rides on the
+// same /v1/scan read (?peak=reset) and is kept per day for the panel.
+
 // ScanGuardVersion is reported as landing_scan_guard: this agent applies
-// Desired.ScanGuard and reports Status.ScanGuard. Older agents never get it.
-const ScanGuardVersion = 1
+// Desired.ScanGuard and reports Status.ScanGuard (1, plan 202); 2 (plan 330)
+// also applies the flood keys and reports notices / peaks. Older agents never
+// get them.
+const ScanGuardVersion = 2
 
 // scanGuardFeature is the Core capability listed on /v1/features. An older
 // Core rejects a config carrying scan_guard / scan_unblock (strict JSON), so
 // neither key is sent to it.
 const scanGuardFeature = "scan_guard.v1"
+
+// scanFloodFeature (plan 330): the Core takes scan_guard flood /
+// flood_window_s / flood_action (an older Core rejects the whole config).
+const scanFloodFeature = "scan_guard.flood.v1"
+
+// maxScanNotices bounds the observe notices kept for the panel (= the Core's
+// observe ring).
+const maxScanNotices = 64
+
+// scanFloodDays: peaks are kept for today and yesterday (UTC+8, the panel's
+// day), so a report lost around midnight is sent again.
+const scanFloodDays = 2
+
+var scanDayZone = time.FixedZone("UTC+8", 8*3600)
+
+// scanNow is the clock for the peak days (tests set it).
+var scanNow = time.Now
 
 // maxScanPending bounds the hits kept for the panel (= the Core's ring).
 const maxScanPending = 256
@@ -42,6 +69,7 @@ const (
 	scanDefaultVertical      = 30
 	scanDefaultTotal         = 1000
 	scanDefaultTotalWindowS  = 300
+	scanDefaultFloodWindowS  = 10
 )
 
 var scanDefaultWebPorts = []int{80, 443}
@@ -58,6 +86,12 @@ type ScanGuard struct {
 	Vertical      int      `json:"vertical,omitempty"`
 	Total         int      `json:"total,omitempty"`
 	TotalWindowS  int      `json:"total_window_s,omitempty"`
+	// Flood (plan 330): dials of one node to one IP:port within FloodWindowS
+	// that make a hit; 0 = off (nothing sent, the Core runs v1 only).
+	// FloodAction "observe" (notice only) | "block" (a plan-202 hit).
+	Flood        int    `json:"flood,omitempty"`
+	FloodWindowS int    `json:"flood_window_s,omitempty"`
+	FloodAction  string `json:"flood_action,omitempty"`
 	// Seen is the highest hit seq the panel has recorded for this server (it
 	// disabled the node in the same step). A hit above it is still the
 	// agent's to hold; a Core block at or below it follows the node's
@@ -69,7 +103,7 @@ type ScanGuard struct {
 type ScanHit struct {
 	ID         int64     `json:"id"` // landing node id
 	InboundTag string    `json:"inbound_tag"`
-	Type       string    `json:"type"` // horizontal | vertical | total
+	Type       string    `json:"type"` // horizontal | vertical | total | flood
 	Count      int       `json:"count"`
 	Port       int       `json:"port,omitempty"`
 	Host       string    `json:"host,omitempty"`
@@ -88,6 +122,27 @@ type ScanStatus struct {
 	Hits []ScanHit `json:"hits"`
 	// Blocked are the inbound tags the Core blocks right now.
 	Blocked []string `json:"blocked,omitempty"`
+	// Plan 330 (only while the panel set flood): Flood = on | core_update
+	// (the running Core has no scan_guard.flood.v1) | error; Notices = observe
+	// hits the panel has not recorded yet (seq > Seen, same seq counter as
+	// Hits, oldest first; never blocked); FloodPeaks = per node and day the
+	// highest count to one destination.
+	Flood      string      `json:"flood,omitempty"`
+	Notices    []ScanHit   `json:"notices,omitempty"`
+	FloodPeaks []FloodPeak `json:"flood_peaks,omitempty"`
+}
+
+// FloodPeak (plan 330) is one node's highest single-target count of a day
+// (UTC+8, "2006-01-02"), with that destination and when it was reached.
+type FloodPeak struct {
+	ID         int64     `json:"id"`
+	InboundTag string    `json:"inbound_tag"`
+	Day        string    `json:"day"`
+	Count      int       `json:"count"`
+	Host       string    `json:"host"`
+	Port       int       `json:"port"`
+	WindowS    int       `json:"window_s"`
+	At         time.Time `json:"at"`
 }
 
 // coreScanHit / coreScanReport are the Core's GET /v1/scan wire shape.
@@ -100,12 +155,24 @@ type coreScanHit struct {
 	WindowS  int       `json:"window_s"`
 	At       time.Time `json:"at"`
 	Seq      int64     `json:"seq"`
+	Observe  bool      `json:"observe"` // plan 330: flood notice, no block
+}
+
+// coreFloodPeak is one entry of the Core's flood_peak (contract §10.4).
+type coreFloodPeak struct {
+	Identity string    `json:"identity"`
+	Count    int       `json:"count"`
+	Host     string    `json:"host"`
+	Port     int       `json:"port"`
+	WindowS  int       `json:"window_s"`
+	At       time.Time `json:"at"`
 }
 
 type coreScanReport struct {
-	Version int           `json:"version"`
-	Hits    []coreScanHit `json:"hits"`
-	Blocked []coreScanHit `json:"blocked"`
+	Version   int             `json:"version"`
+	Hits      []coreScanHit   `json:"hits"`
+	Blocked   []coreScanHit   `json:"blocked"`
+	FloodPeak []coreFloodPeak `json:"flood_peak"`
 }
 
 // scanState is the agent's guard state, guarded by m.mu (scanSeq is the
@@ -113,11 +180,14 @@ type coreScanReport struct {
 type scanState struct {
 	featureEpoch string // Core epoch whose /v1/features answer is cached
 	capable      bool   // that Core lists scan_guard.v1
+	floodCapable bool   // that Core lists scan_guard.flood.v1 (plan 330)
 	after        int64  // highest seq read from /v1/scan
 	loaded       bool   // scan.json read
 	pending      []ScanHit
 	blocked      map[string]int64 // Core-blocked tag -> seq of its hit
 	err          string
+	notices      []ScanHit                       // plan 330 observe hits not recorded yet
+	peaks        map[string]map[string]FloodPeak // plan 330: tag -> day -> peak
 }
 
 func (g *ScanGuard) validate(nodes []Node) error {
@@ -161,11 +231,28 @@ func (g *ScanGuard) validate(nodes []Node) error {
 		}
 		ports[p] = true
 	}
+	// Plan 330: the Core's ranges (contract §10.1); flood 0 = off, then the
+	// other two are not looked at.
+	if g.Flood != 0 {
+		if g.Flood < 20 || g.Flood > 100000 || (g.FloodWindowS != 0 && (g.FloodWindowS < 5 || g.FloodWindowS > 600)) {
+			return fmt.Errorf("invalid landing scan guard flood")
+		}
+		if g.FloodAction != "" && g.FloodAction != "observe" && g.FloodAction != "block" {
+			return fmt.Errorf("invalid landing scan guard flood action")
+		}
+	}
 	return nil
 }
 
-// coreConfig is the Core's scan_guard object for the given tags.
-func (g *ScanGuard) coreConfig(identities []string) map[string]any {
+// floodOn: the panel set the flood check (the agent then sends it to a Core
+// that has it).
+func (g *ScanGuard) floodOn() bool {
+	return g != nil && g.Enabled && g.Flood > 0
+}
+
+// coreConfig is the Core's scan_guard object for the given tags; flood adds
+// the plan-330 keys (only for a Core listing scan_guard.flood.v1).
+func (g *ScanGuard) coreConfig(identities []string, flood bool) map[string]any {
 	or := func(v, d int) int {
 		if v > 0 {
 			return v
@@ -176,13 +263,21 @@ func (g *ScanGuard) coreConfig(identities []string) map[string]any {
 	if ports == nil {
 		ports = scanDefaultWebPorts
 	}
-	return map[string]any{
+	cfg := map[string]any{
 		"enabled": true, "identities": identities,
 		"horizontal": or(g.Horizontal, scanDefaultHorizontal), "horizontal_web": or(g.HorizontalWeb, scanDefaultHorizontalWeb),
 		"web_ports": ports, "window_s": or(g.WindowS, scanDefaultWindowS),
 		"vertical": or(g.Vertical, scanDefaultVertical),
 		"total":    or(g.Total, scanDefaultTotal), "total_window_s": or(g.TotalWindowS, scanDefaultTotalWindowS),
 	}
+	if flood && g.floodOn() {
+		action := g.FloodAction
+		if action == "" {
+			action = "observe"
+		}
+		cfg["flood"], cfg["flood_window_s"], cfg["flood_action"] = g.Flood, or(g.FloodWindowS, scanDefaultFloodWindowS), action
+	}
+	return cfg
 }
 
 // scanFeature asks the Core once per epoch whether it has the guard. A
@@ -199,12 +294,16 @@ func (m *Manager) scanFeature(ctx context.Context) {
 		return
 	}
 	m.scan.featureEpoch = m.epoch
-	m.scan.capable = false
+	m.scan.capable, m.scan.floodCapable = false, false
 	for _, f := range features.Features {
-		if f == scanGuardFeature {
+		switch f {
+		case scanGuardFeature:
 			m.scan.capable = true
+		case scanFloodFeature:
+			m.scan.floodCapable = true
 		}
 	}
+	m.scan.floodCapable = m.scan.floodCapable && m.scan.capable
 }
 
 // readScan runs once per reconcile, before the limits are pushed: the
@@ -225,9 +324,18 @@ func (m *Manager) readScan(ctx context.Context) {
 	m.scan.err = ""
 	if m.scan.capable {
 		var report coreScanReport
-		path := "/v1/scan"
+		// Plan 330: while flood is sent, the same read takes (and restarts)
+		// the Core's peaks; without flood the request is the plan-202 one.
+		query := []string{}
 		if m.scan.after > 0 {
-			path += "?after=" + strconv.FormatInt(m.scan.after, 10)
+			query = append(query, "after="+strconv.FormatInt(m.scan.after, 10))
+		}
+		if m.scan.floodCapable && m.desired.ScanGuard.floodOn() {
+			query = append(query, "peak=reset")
+		}
+		path := "/v1/scan"
+		if len(query) > 0 {
+			path += "?" + strings.Join(query, "&")
 		}
 		if err := m.control(ctx, http.MethodGet, path, nil, &report); err != nil || report.Version != 1 {
 			m.scan.err = "landing Core scan report unavailable"
@@ -242,8 +350,13 @@ func (m *Manager) readScan(ctx context.Context) {
 				if h.Seq > m.scan.after && h.Seq < 1<<53 {
 					m.scan.after = h.Seq
 				}
-				m.addPending(h)
+				if h.Observe {
+					m.addNotice(h)
+				} else {
+					m.addPending(h)
+				}
 			}
+			m.addPeaks(report.FloodPeak)
 		}
 	} else {
 		m.scan.blocked = nil
@@ -272,16 +385,62 @@ func (m *Manager) addPending(h coreScanHit) {
 	m.scan.pending = append(m.scan.pending, ScanHit{InboundTag: h.Identity, Type: h.Type, Count: h.Count, Port: h.Port, Host: h.Host, WindowS: h.WindowS, At: h.At, Seq: h.Seq})
 }
 
-// prunePending drops hits the panel has recorded (seq <= Seen) and hits of
-// tags no longer in the desired state, fills in node ids, and caps the list.
-func (m *Manager) prunePending() {
+// addNotice (plan 330) keeps an observe hit the panel has not recorded yet
+// (once per seq). Never held: the node keeps working.
+func (m *Manager) addNotice(h coreScanHit) {
 	g := m.desired.ScanGuard
-	ids := map[string]int64{}
-	for _, n := range m.desired.Nodes {
-		ids[n.InboundTag] = n.ID
+	if g == nil || h.Identity == "" || h.Seq <= g.Seen {
+		return
 	}
-	kept := m.scan.pending[:0]
-	for _, p := range m.scan.pending {
+	for _, p := range m.scan.notices {
+		if p.Seq == h.Seq {
+			return
+		}
+	}
+	m.scan.notices = append(m.scan.notices, ScanHit{InboundTag: h.Identity, Type: h.Type, Count: h.Count, Port: h.Port, Host: h.Host, WindowS: h.WindowS, At: h.At, Seq: h.Seq})
+}
+
+// addPeaks (plan 330) keeps, per node and day, the highest count the Core
+// reported since the last read (it restarts its peaks on every read).
+func (m *Manager) addPeaks(peaks []coreFloodPeak) {
+	for _, p := range peaks {
+		if p.Identity == "" || p.Count <= 0 || p.At.IsZero() {
+			continue
+		}
+		if m.scan.peaks == nil {
+			m.scan.peaks = map[string]map[string]FloodPeak{}
+		}
+		days := m.scan.peaks[p.Identity]
+		if days == nil {
+			days = map[string]FloodPeak{}
+			m.scan.peaks[p.Identity] = days
+		}
+		day := p.At.In(scanDayZone).Format("2006-01-02")
+		if cur, ok := days[day]; ok && cur.Count >= p.Count {
+			continue
+		}
+		host := p.Host
+		if len(host) > 64 {
+			host = host[:64]
+		}
+		days[day] = FloodPeak{InboundTag: p.Identity, Day: day, Count: p.Count, Host: host, Port: p.Port, WindowS: p.WindowS, At: p.At}
+		for len(days) > scanFloodDays {
+			oldest := ""
+			for d := range days {
+				if oldest == "" || d < oldest {
+					oldest = d
+				}
+			}
+			delete(days, oldest)
+		}
+	}
+}
+
+// pruneHits drops hits the panel has recorded (seq <= Seen) and hits of tags
+// no longer in the desired state, fills in node ids, and caps the list.
+func pruneHits(list []ScanHit, g *ScanGuard, ids map[string]int64, max int) []ScanHit {
+	kept := list[:0]
+	for _, p := range list {
 		if g == nil || p.Seq <= g.Seen || ids[p.InboundTag] == 0 {
 			continue
 		}
@@ -289,13 +448,40 @@ func (m *Manager) prunePending() {
 		kept = append(kept, p)
 	}
 	sort.Slice(kept, func(i, j int) bool { return kept[i].Seq < kept[j].Seq })
-	if len(kept) > maxScanPending {
-		kept = append([]ScanHit(nil), kept[len(kept)-maxScanPending:]...)
+	if len(kept) > max {
+		kept = append([]ScanHit(nil), kept[len(kept)-max:]...)
 	}
-	m.scan.pending = kept
+	return kept
+}
+
+// prunePending prunes the held hits and (plan 330) the notices and peaks the
+// same way; ScanSeq covers both lists, so a notice also syncs at once.
+func (m *Manager) prunePending() {
+	g := m.desired.ScanGuard
+	ids := map[string]int64{}
+	for _, n := range m.desired.Nodes {
+		ids[n.InboundTag] = n.ID
+	}
+	m.scan.pending = pruneHits(m.scan.pending, g, ids, maxScanPending)
+	if len(m.scan.notices) > 0 {
+		m.scan.notices = pruneHits(m.scan.notices, g, ids, maxScanNotices)
+	}
+	cutoff := scanNow().In(scanDayZone).AddDate(0, 0, 1-scanFloodDays).Format("2006-01-02")
+	for tag, days := range m.scan.peaks {
+		for d := range days {
+			if d < cutoff {
+				delete(days, d)
+			}
+		}
+		if ids[tag] == 0 || g == nil || len(days) == 0 {
+			delete(m.scan.peaks, tag)
+		}
+	}
 	var top int64
-	for _, p := range kept {
-		top = p.Seq
+	for _, list := range [][]ScanHit{m.scan.pending, m.scan.notices} {
+		if n := len(list); n > 0 && list[n-1].Seq > top {
+			top = list[n-1].Seq
+		}
 	}
 	m.scanSeq.Store(top)
 }
@@ -355,7 +541,7 @@ func (m *Manager) scanControl(active map[string]bool) (map[string]any, []map[str
 	if len(ids) == 0 {
 		return nil, unblock
 	}
-	return g.coreConfig(ids), unblock
+	return g.coreConfig(ids, m.scan.floodCapable), unblock
 }
 
 // scanStatus is the Status.ScanGuard report (m.mu held).
@@ -376,6 +562,38 @@ func (m *Manager) scanStatus() *ScanStatus {
 		st.Blocked = append(st.Blocked, tag)
 	}
 	sort.Strings(st.Blocked)
+	// Plan 330: only while the panel set flood (absent = today's report).
+	if g.floodOn() {
+		switch {
+		case m.epoch == "":
+		case !m.scan.floodCapable:
+			st.Flood = "core_update"
+		case m.scan.err != "":
+			st.Flood = "error"
+		default:
+			st.Flood = "on"
+		}
+	}
+	if len(m.scan.notices) > 0 {
+		st.Notices = append([]ScanHit{}, m.scan.notices...)
+	}
+	ids := map[string]int64{}
+	for _, n := range m.desired.Nodes {
+		ids[n.InboundTag] = n.ID
+	}
+	for tag, days := range m.scan.peaks {
+		for _, p := range days {
+			p.ID = ids[tag]
+			st.FloodPeaks = append(st.FloodPeaks, p)
+		}
+	}
+	sort.Slice(st.FloodPeaks, func(i, j int) bool {
+		a, b := st.FloodPeaks[i], st.FloodPeaks[j]
+		if a.InboundTag != b.InboundTag {
+			return a.InboundTag < b.InboundTag
+		}
+		return a.Day < b.Day
+	})
 	return st
 }
 
