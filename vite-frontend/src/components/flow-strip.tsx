@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Info,
   LogIn,
+  LogOut,
   Server,
   Smartphone,
   Waypoints,
@@ -47,7 +48,7 @@ const TUNNEL_STEPS: FlowStep[] = [
   { icon: Smartphone, label: "用户设备", tone: "device" },
   { icon: LogIn, label: "入口", tone: "tunnel" },
   { icon: Waypoints, label: "中转", sub: "可选", tone: "tunnel" },
-  { icon: Waypoints, label: "出口", tone: "tunnel" },
+  { icon: LogOut, label: "出口", tone: "tunnel" },
   { icon: Server, label: "落地", sub: "用户的节点", tone: "landing" },
 ];
 
@@ -63,8 +64,8 @@ function sentence(page: "forward" | "tunnel", admin: boolean) {
   if (page === "tunnel")
     return (
       <>
-        <Word tone="tunnel">隧道</Word> = 你建的线路（入口 →
-        出口），授权给用户；用户在上面建转发，接自己的
+        <Word tone="tunnel">隧道</Word> =
+        你建的线路，授权给用户；用户在上面建转发、接自己的
         <Word tone="landing">落地</Word>。
       </>
     );
@@ -161,7 +162,7 @@ export function FlowStrip({
   return (
     <section
       aria-label="转发怎么走"
-      className="flvx-flow-strip mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-default-200 bg-default-50/70 px-3 py-2 dark:border-default-200/60"
+      className="flvx-flow-strip mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-default-200 bg-default-50/70 px-3 py-2 dark:border-default-200/60"
       data-flow-strip="open"
     >
       <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1.5">
@@ -170,27 +171,30 @@ export function FlowStrip({
 
           return (
             <li key={step.label} className="flex items-center gap-1">
-              {index > 0 && (
-                <ArrowRight
-                  aria-hidden
-                  className="shrink-0 text-default-400"
-                  size={13}
-                />
-              )}
               <span
                 className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold leading-5 ${toneClass[step.tone]}`}
               >
                 <Icon aria-hidden className="shrink-0" size={13} />
                 {step.label}
                 {step.sub && (
-                  <span className="font-normal opacity-90">（{step.sub}）</span>
+                  <span className="ml-0.5 font-normal opacity-90">
+                    {step.sub}
+                  </span>
                 )}
               </span>
+              {/* The arrow ends its pill, so a wrapped line starts with a pill. */}
+              {index < steps.length - 1 && (
+                <ArrowRight
+                  aria-hidden
+                  className="shrink-0 text-default-400"
+                  size={13}
+                />
+              )}
             </li>
           );
         })}
       </ol>
-      <p className="min-w-0 flex-1 basis-60 text-sm leading-5 text-default-700">
+      <p className="min-w-0 flex-1 basis-44 text-sm leading-5 text-default-700">
         {sentence(page, admin)}
       </p>
       <button

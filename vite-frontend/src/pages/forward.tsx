@@ -7073,9 +7073,11 @@ export default function ForwardPage() {
                             >
                               已确认合规
                             </Checkbox>
-                            <p className="mt-1 flex items-start gap-1 text-xs leading-snug text-default-500">
-                              <span>{LINE_ACK_SHORT}</span>
-                              <HelpTip label="已确认合规">{LINE_ACK_HELP}</HelpTip>
+                            <p className="mt-1 text-xs leading-snug text-default-500">
+                              {LINE_ACK_SHORT}
+                              <HelpTip className="-my-1 ml-1" label="已确认合规">
+                                {LINE_ACK_HELP}
+                              </HelpTip>
                             </p>
                           </div>
                         )}

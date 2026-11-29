@@ -138,10 +138,16 @@ export function TipLabel({
   tip: ReactNode;
   className?: string;
 }) {
+  // Inline (not flex): when a long label wraps, the ⓘ follows its last word.
   return (
-    <span className={cn("inline-flex items-center gap-1", className)}>
-      <span>{text}</span>
-      <HelpTip label={typeof text === "string" ? text : "说明"}>{tip}</HelpTip>
+    <span className={cn("inline", className)}>
+      {text}
+      <HelpTip
+        className="-my-1 ml-1"
+        label={typeof text === "string" ? text : "说明"}
+      >
+        {tip}
+      </HelpTip>
     </span>
   );
 }

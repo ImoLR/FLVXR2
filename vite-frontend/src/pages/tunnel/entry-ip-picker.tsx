@@ -1,3 +1,4 @@
+import { TipLabel } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
   addressKey,
@@ -37,7 +38,12 @@ export function EntryIpPicker({ nodes, value, onChange }: EntryIpPickerProps) {
       className="rounded-lg border border-default-200 px-3 py-2 space-y-2"
       data-testid="entry-ip-picker"
     >
-      <div className="text-xs font-medium text-default-600">选择入口 IP</div>
+      <div className="text-xs font-medium text-default-600">
+        <TipLabel
+          text="选择入口 IP"
+          tip="勾选后写入上面的入口地址。只决定用户看到和复制的入口地址；转发仍在节点所有地址上监听（单独设置了监听IP的除外），都不勾选时使用默认入口地址。"
+        />
+      </div>
       {groups.map(({ node, options }) => (
         <div
           key={node.id ?? node.name}
@@ -67,9 +73,6 @@ export function EntryIpPicker({ nodes, value, onChange }: EntryIpPickerProps) {
           })}
         </div>
       ))}
-      <p className="text-[11px] leading-4 text-default-400">
-        只决定用户看到和复制的入口地址；转发仍在节点所有地址上监听（单独设置了监听IP的除外），都不勾选时使用默认入口地址
-      </p>
     </div>
   );
 }

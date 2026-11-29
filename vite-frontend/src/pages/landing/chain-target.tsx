@@ -31,9 +31,9 @@ const INBOUND_OPTIONS: {
 /** Plan 341: what happens after saving a 线路机 chain — one line + ⓘ. */
 export function ChainSaveNote() {
   return (
-    <p className="flex items-start gap-1 text-xs text-default-500">
-      <span>保存后（首次约几十秒）在转发行点「复制链接」导入客户端</span>
-      <HelpTip label="保存后">
+    <p className="text-xs text-default-500">
+      保存后（首次约几十秒）在转发行点「复制链接」导入客户端
+      <HelpTip className="-my-1 ml-1" label="保存后">
         保存后会在隧道出口为你准备专属节点（首次可能需要几十秒），完成后在转发行点「复制链接」导入客户端。按普通转发计费。
       </HelpTip>
     </p>

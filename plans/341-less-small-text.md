@@ -85,7 +85,8 @@ placeholders, ⚠ markers and texts already inside a popover are not counted.
 | D5 | tunnel.tsx:4653 | 用户选隧道时按这个地区分组；不影响实际线路 | always | b | ⓘ 显示地区 |
 | D6 | tunnel.tsx:4701 | 预热池 paragraph (2 lines) | always | b | ⓘ 预热池 |
 | D7 | tunnel.tsx:4722 | 已检测到运行利群客户端的节点优先显示。也可手动选择尚未上报的节点。 | 利群管道 | b | ⓘ 入口配置 |
-| D8 | entry-ip-picker.tsx:41 | 选择入口 IP（勾选后写入上面的入口地址） | entry has extra IPs | c | 选择入口 IP (parenthetical deleted) |
+| D8 | entry-ip-picker.tsx:41 | 选择入口 IP（勾选后写入上面的入口地址） | entry has extra IPs | c | 选择入口 IP (parenthetical → ⓘ) |
+| D8b | entry-ip-picker.tsx:71 | 只决定用户看到和复制的入口地址；转发仍在节点所有地址上监听（单独设置了监听IP的除外），都不勾选时使用默认入口地址 | entry IP picker | b | ⓘ 选择入口 IP (found by the gallery metric) |
 | D9 | tunnel.tsx:5144, 5491 | 不懂的就默认，不要选！ (×2: 转发链 hop + 出口) | always | b | ⓘ 传输层协议 |
 | D10 | tunnel.tsx:5205, 5634 | 最优：每分钟按入口到出口延迟自动选最快的，断线自动切备用 (×2) | strategy 最优 | b | ⓘ 负载策略 |
 | D11 | tunnel.tsx:5211, 5675 | 指定…被上一级连接的端口，多节点可用逗号分隔，按选择节点顺序匹配，留空按节点端口范围自动分配 (×2) | always | b | ⓘ 连接端口 |
@@ -105,11 +106,16 @@ placeholders, ⚠ markers and texts already inside a popover are not counted.
 |---|---|---|---|---|---|
 | L1 | tunnel.tsx:3698 | 出口节点未设置地区，可在服务器页设置 (region header) | admin, region "" | a | unchanged |
 | L2 | forward.tsx:6030, 6208 | same, inside the tunnel filter list | admin, region "" | a | unchanged |
+| L3 | tunnel.tsx:4234 | 此模式不支持拖拽排序 | admin, 按入口/地区 view | a | unchanged (1 short line, mode notice) |
 | — | tunnel.tsx:2918 | region-override popover text | tap only | — | already behind a tap |
-| — | user.tsx:3361–3908 | 隧道权限 / 编辑隧道权限 dialogs | — | — | no helper small text (table + 状态 select only) |
+| — | user.tsx:3361–3908 | 隧道权限 / 编辑隧道权限 dialogs | — | — | no helper small text (table + 状态 select only; 「请选择隧道（勾选后配置）」 is the picker's placeholder) |
 
-**Counts:** 66 rows → **a 29 (kept, 12 of them shortened) · b 27 (into ⓘ) · c 10 (deleted)**. By visible grey characters
-in the real screens the cut is measured in the gallery (`checks-*.json`, 「小字」 metric).
+**Counts:** 66 rows (69 places — D9 / D10 / D11 are in the dialog twice) → **a 30 kept (18 shortened to one short line,
+12 unchanged) · b 26 into ⓘ (full original text) · c 10 deleted**.
+
+**Measured** in the gallery screens (grey helper text inside the dialogs, automatic, labels / placeholders excluded):
+138 places / 3738 characters on fork.185 → 19 places / 299 characters (−86 % places, −92 % characters). Per screen e.g.
+编辑转发 719: 6 / 205 → 2 / 26; 新建隧道: 10 / 287 → 1 / 13; 编辑隧道 74: 15 / 396 → 1 / 10; 新建转发 (手动填写): 4 / 72 → 0.
 
 ## Design
 - `src/components/help-tip.tsx`: `HelpTip` (ⓘ button + bubble) and `TipLabel` (label text + ⓘ). Radix dropdown primitive
@@ -117,7 +123,10 @@ in the real screens the cut is measured in the gallery (`checks-*.json`, 「小�
   click pins / unpins, touch tap toggles (no open on scroll), Enter / Space toggles, Esc / outside tap closes. Bubble
   max width `min(18rem, 100vw − 2rem)`, text-xs, foreground colours (AA). Fields with a ⓘ label get an explicit
   `aria-label` so their accessible name stays the plain label.
-- `src/components/flow-strip.tsx`: `FlowStrip` — `你的设备 → 入口 → 隧道 → 落地` pills with small icons, blue = 隧道
+- `src/components/flow-strip.tsx`: `FlowStrip` — `你的设备 → 入口 隧道入口机 → 隧道 中转 / 出口 → 落地 你的节点` pills
+  with small icons (user sentence 「隧道 = 管理员给你的线路；转发 = 你在线路上接自己的落地。」; admin on 转发:
+  「隧道 = 你建好、授权给用户的线路；转发 = 在线路上接一个落地。」; 隧道 page: 用户设备 → 入口 → 中转 可选 → 出口 →
+  落地 用户的节点 + 「隧道 = 你建的线路，授权给用户；用户在上面建转发、接自己的落地。」), blue = 隧道
   part (from the admin), green = 落地 (yours), one sentence; `收起` / `这是什么？` toggle. Open on the first visit,
   collapsed afterwards; the user's own toggle is remembered (localStorage `flvx.flow-strip.v1.<page>.<uid>`, try/catch).
   Admin wording on the 隧道 page (入口 / 中转 / 出口, 授权给用户). Wraps to ≤ 2 lines at 360 px, no h-scroll.
@@ -131,7 +140,22 @@ in the real screens the cut is measured in the gallery (`checks-*.json`, 「小�
 - [x] 转发 dialog + 目标 picker texts (F, T, E, C)
 - [x] 隧道 dialog texts (D)
 - [x] Gates: tsc + build + eslint on changed files (tsc 0; build ok; eslint: new files 0/0, touched files 0 new errors, non-prettier warnings = base (forward 73, tunnel 14, rule-target 10, external 5); the only added warnings are prettier indentation inside blocks that were already mis-indented)
-- [ ] Lab (prod DB copy, netns) + before (read-only prod) / after shots, phone first, light + dark, 360 px dialog
-- [ ] Gallery /less-small-text/ with captions 「删了 N 条 / 收进 ⓘ N 条 / 保留 N 条」
+- [x] Lab (prod DB copy, netns) + before (read-only prod) / after shots, phone first, light + dark, 360 px dialog
+- [x] Gallery /less-small-text/ with captions 「删了 N 条 / 收进 ⓘ N 条 / 保留 N 条」
 - [ ] Commit, push, CI green
 - [ ] Clean up lab (DB copy etc.), summary
+
+## Results
+- Gallery http://104.145.236.29:8791/less-small-text/ (69 PNGs, phone 390 first, desktop 1440, dark, 360). Lab = branch
+  paneld + dist on a sqlite-backup copy of the prod DB inside `unshare -n -m` (lab log: Cloudflare / DNS unreachable =
+  isolated); 「before」 = read-only prod browsing (only list / get calls, recorded), 「after」 = lab with those recorded
+  responses replayed (180 replayed, 19 to the lab paneld) so both sides show the same live data.
+- Automatic checks 37/37: strip collapses on the 2nd visit and reopens; no h-scroll at 390 / 1440 / 360; flow ≤ 2 lines
+  at 360; ⓘ opens by tap (phone) and hover (desktop); WCAG contrast ≥ 4.5 for every kept grey hint (lowest 4.83 light),
+  strip sentence / pills / 收起, ⓘ bubble text; ⓘ icon ≥ 3; no page errors.
+- Review fixes during the gallery pass: `TipLabel` inline (the ⓘ follows the last word of a wrapped label); strip
+  sub-labels without full-width brackets + arrow after each pill (360 px: 3 → 2 lines); shorter 隧道-page sentence;
+  出口 icon `LogOut`; the 入口 IP note (D8b) that the first inventory missed.
+- Overlap with plan 339: none in the same lines. 339 touches `forward.tsx` only at the 「复制一条」→「复制」 labels
+  (~1449 / 1806 / 5721 on 20591a00); this plan touches the page top (+3 lines) and the dialog (6700+). No change in
+  `globals.css`, `pill.tsx`, `landing.tsx`, `tree-group.tsx`.
