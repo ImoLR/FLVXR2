@@ -106,33 +106,59 @@ Frontend:
 
 ## Release needs
 
-Panel only (backend + frontend), no DB migration, no OTA. New endpoint `POST /api/v1/landing/node/rename`.
+Panel only (backend + frontend), no DB migration, no OTA. (Round 2: no new endpoint — the round-1 `POST /api/v1/landing/node/rename` was removed before any release.)
 Waits for the user's OK on the screenshots. Data notes seen in the real-data shots: Boil Hinet 158 has no
 显示地区 → its own 「未设置地区」 group (admin 只看我的); native Dmit T1 has no override (GeoIP says HK, so it
 sits under 香港); the 4 old 妙妙屋共享 copies (Boil HKT 99u / Boil Hinet 马年 / PQS TW / Dmit T1) are 离线
 and show as cards under 「以下服务器还没有节点」 / 「以下服务器没有用户节点」.
 
-## Round 2 (user 11-29 ~04:30 / ~04:45 TW) — fork.179 server card unchanged, no rename
+## Round 2 (user 11-29 ~04:30–05:00 TW) — keep the round-1 server UI; button, 出站 chip, empty card; no rename
 
-User: the round-1 server rows / cards are not the old layout — reuse the fork.179 「落地服务器」 / 「可用落地」 card
-as it was (ownership chip line, 双向 · 1× / 出站：X / SS2022 等 N 种 chip line, stat grid, small solid green
-「＋创建节点」 + amber 设置 + 共享详情), 强制 IPv4 in the old colour. Then (04:45): no 改名 at all — the node card
-shows the name typed in the create dialog; drop the button, dialog and `/landing/node/rename`.
+User 04:30: wanted every server back as the fork.179 card. **CANCELLED at ~05:00** after seeing old vs new side by
+side (/old-server-card/): 「服务器那个 UI 可以不用改，就是这样吧」 — round-1 server rows / cards stay. Instead:
 
-- [ ] R1. One server card component = the fork.179 `renderServerCard` body (same classes, chips, stat grid,
-      buttons) for every server in 我的节点 (users, admin 只看我的, admin 全部用户; with and without nodes).
-      Remove round 1's one-line server row, the tinted header 「＋ 创建节点」, the full-width create bar and the
-      reduced fact grid.
-- [ ] R2. 出站 chip colour: git history check (fork.58–84 default chip = solid blue, fork.85–90 solid green,
-      fork.91 plan 149 → tinted teal until fork.179) → keep fork.179 teal; crop fork.179 vs round 1 vs round 2.
-- [ ] R3. Layout: fork.179 region groups + `flvx-card-grid` (342–370 px tracks, 1 column on phones).
-      Server with nodes: same card + 「N 个节点 ▾」 toggle line; open = the card starts its own row (same width)
-      and its node tree hangs below it with connector lines; empty servers after 「以下服务器还没有节点」.
-- [ ] R4. Remove rename: ✎改名 (desktop + phone), rename dialog, `POST /landing/node/rename` route + handler,
-      `RenameLandingNode`, `renameLandingNode` API; the contract test keeps only the create-time duplicate check.
-      Every place a node shows uses `node.name` as typed.
-- [ ] R5. Gates: tsc, eslint (changed files), npm run build; go vet + go test (handler/repo/contract) since the
-      backend changes (route removed).
-- [ ] R6. Real-data lab (copy of the prod DB, netns, test-v2) → gallery sections a–e replaced, 「对照」 section
-      (fork.179 vs new, same server, desktop + phone), round-1 shots under 「上一版（已作废）」; DB copy deleted.
-- [ ] R7. Push, CI green, notes here + summary.
+- [x] ~~R1–R3. fork.179 server card for every server~~ — cancelled by the user (see above); nothing of it was built.
+- [x] A. 「＋ 创建节点」 on a server that has nodes = the row's main action: solid green (green-700) with white text,
+      labelled on phones too; same solid style on the empty card's full-width button. Blocked (已停用 / 共享暂不可用 /
+      扫描禁用 / 已达上限) = muted grey 「🔒 不能创建 · <why>」, tap / hover = the full reason (toast), no dialog.
+- [x] B. 出站 chip = one solid blue pill (blue-600, white text, 🌐 icon) everywhere it shows: server header (still
+      only when not plain 直连), empty-server card (always), node card when it differs (「出站：X」), phone node
+      detail. WARP / 直连 / 强制 IPv6 use the same pill. Not green (在线), orange (链式代理), pink (协议), purple (双向).
+      Measured WCAG contrast light + dark.
+- [x] C. Empty-server card: round-1 frame + full-width button, filled with a region-tinted header strip (flag + name +
+      status + ⓘ), chip line (出站 always, 妙妙屋共享 / problems), 「可选协议」 = the create dialog's protocol list as
+      pink pills (> 4 → 4 + 「+N 种」 menu), 2-column fact grid 计费 · 还可创建 (admin: 全部用户节点) · 可用至 (date /
+      永久) · 地区. No traffic / connections (confirmed: neither the round-1 card nor this one shows them; they only
+      appear on node cards).
+- [x] D. No rename: ✎改名 (desktop + phone), rename dialog, `POST /landing/node/rename` route + handler,
+      `RenameLandingNode`, `renameLandingNode` removed. Create keeps the per-user duplicate check + the forward form's
+      「 2」 suffix (`TestLandingNodeNameContract`, SQLite + PG; also asserts node/rename no longer answers and
+      node/update stays admin-only). Every node shows `node.name` as typed.
+- [x] E. Gates: go vet + go test (handler / repo / contract, SQLite; PG landing contract); tsc, eslint on changed
+      files, npm run build.
+- [x] F. Real-data lab (copy of the prod DB, netns, test-v2) → gallery section 「第二轮」 at the top (headers, blocked
+      button, empty cards user + admin, light + dark, phone, round-1 vs round-2 crops); rename shots removed; DB
+      copy deleted.
+- [ ] G. Push, CI green, notes here + summary.
+
+### Round 2 results
+
+- Colours (measured in the lab, computed style → sRGB, light and dark identical): 「＋ 创建节点」 bg green-700
+  `#008236`, white text, 4.95:1; 出站 pill bg blue-600 `#155dfc`, white text, 5.25:1 (WCAG AA ≥ 4.5). Blocked button
+  = slate-200 / slate-600 (dark slate-700 / slate-300) 「🔒 不能创建 · 已达上限 | 已停用 | 扫描禁用 | 共享暂不可用」.
+- Files: `pages/landing.tsx` (create button, empty card, node / phone 出站 pill, rename removed),
+  `landing/my-tree-server.tsx` (`serverRowChips` facts mode always has 出站, `serverCardFacts` 4 cells,
+  `ServerProtocolPills`, `createBlockShort`), `landing/pill.tsx` (`EgressPill`), `styles/globals.css`
+  (`.flvx-mytree-empty-head`), `api/landing.ts` (rename helper removed); backend `handler/landing.go`,
+  `repo/repository_landing.go`, contract `landing_node_name_contract_test.go`.
+- Names: every node shows `node.name` as typed (tree card, phone row + expanded card, links dialog title
+  「直连链接 · name」, delete dialog, admin 全部用户). Not a node: the pasted-线路机 virtual card under 我的外部节点
+  stays 「转发名 #id」 (round 2 of plan 327).
+- Gates: go vet ok; SQLite `go test` handler / repo / contract ok; PG (15471) `TestLanding*` contract incl.
+  `TestLandingNodeNameContract/postgres` ok; tsc clean; eslint clean on changed files; `npm run build` ok
+  (globals.css prettier warnings are pre-existing in the base file; the new block is formatted).
+- Lab: prod SQLite copy (backup API, read-only source) + branch paneld in `unshare -n -m`, read-only prod list
+  snapshot for online state; test-v2 (7 grants, 6 nodes — Tcscloud Seednet 3/3 for the blocked state — 8
+  forwards, duplicate create refused). Checks 35/35 + round-1 crop run 1/1, 0 page errors. Gallery section
+  「第二轮」 on top of http://104.145.236.29:8791/my-nodes-v2/ (48 new shots incl. round-1 vs round-2 crops at 2×);
+  the 3 rename shots deleted; round-1 shots kept below with a note that ✎改名 is gone.

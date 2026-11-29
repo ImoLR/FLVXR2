@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
 import type { ChipLineItem } from "./server-card";
 
-import { Info } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
 
 import { NODE_PROBLEMS, NodeProblemKey, NodeServerGroup } from "./admin-groups";
-import { Pill } from "./pill";
+import { EgressPill, Pill } from "./pill";
 import { TreeExternalCard } from "./my-tree";
 
 import {
   LandingNode,
   LandingServer,
+  landingCreatableProtocols,
   landingDate,
   landingGB,
   landingProtocolLabel,
@@ -20,7 +21,7 @@ import {
   DropdownMenu,
   DropdownTrigger,
 } from "@/shadcn-bridge/heroui/dropdown";
-import { compareRegions } from "@/utils/region";
+import { compareRegions, regionFlag, regionName } from "@/utils/region";
 
 // Plan 333 — 我的节点 round 3. Levels: 地区 (or, admin 全部用户, 用户) →
 // 服务器 → 节点 → 转发. The server row only carries what is informative
@@ -310,13 +311,17 @@ export function serverRowChips(
     );
   const egress = server.egressLabel || "直连";
 
-  if (egress !== "直连")
-    pill(
-      "egress",
-      egress === "WARP" ? "cyan" : "teal",
-      egress,
-      `出站：${egress}${admin && server.egressRouted ? "（部分流量按规则走其他出站）" : ""}`,
-    );
+  // Round 2: the solid blue 出站 pill. Header rows: only when not plain 直连
+  // (round 1); the empty-server card always says what the outbound is.
+  if (facts || egress !== "直连") {
+    const title = `出站：${egress}${admin && server.egressRouted ? "（部分流量按规则走其他出站）" : ""}`;
+
+    items.push({
+      key: "egress",
+      label: title,
+      node: <EgressPill label={egress} title={title} />,
+    });
+  }
   const billing = facts ? "" : billingText(server);
 
   if (billing)
@@ -345,42 +350,142 @@ export function serverRowChips(
 }
 
 /**
- * The empty-server card's small fact grid (addendum 3: ≤ 4, light): 还可创建
- * (users) / 节点 (admin), 计费 only when not 双向 · 1×, 可用至 only when it is
- * a real date.
+ * The empty-server card's fact grid (round 2: always the same 4 cells, so
+ * every card reads alike): 计费 · 还可创建 (users) / 全部用户节点 (admin) ·
+ * 可用至 (date or 永久) · 地区. No traffic / connections — those belong to a
+ * node and show once one exists.
  */
 export function serverCardFacts(
   server: LandingServer,
   admin: boolean,
-): { label: string; value: string; tone?: "warn" | "danger" }[] {
-  const facts: { label: string; value: string; tone?: "warn" | "danger" }[] =
-    [];
+  region: string,
+): { key: string; label: string; value: string; tone?: "warn" | "danger" }[] {
+  const facts: {
+    key: string;
+    label: string;
+    value: string;
+    tone?: "warn" | "danger";
+  }[] = [
+    {
+      key: "billing",
+      label: "计费",
+      value: `${server.flowType === 2 ? "双向" : "单向"} · ${server.trafficRatio ?? 1}×`,
+    },
+  ];
 
   if (admin) {
     if (!server.chainOnly)
       facts.push({
-        label: "节点",
-        value: `全部用户 ${server.nodeCount ?? 0} 个 · 每人最多 ${server.maxNodesPerUser}`,
+        key: "remaining",
+        label: "全部用户节点",
+        value: `${server.nodeCount ?? 0} 个 · 每人最多 ${server.maxNodesPerUser}`,
       });
   } else if (server.scanCreateBlocked)
-    facts.push({ label: "还可创建", value: "暂不能新建", tone: "danger" });
+    facts.push({
+      key: "remaining",
+      label: "还可创建",
+      value: "暂不能新建",
+      tone: "danger",
+    });
   else if (server.myRemaining !== undefined)
     facts.push(
       server.myRemaining === 0
-        ? { label: "还可创建", value: "已达上限", tone: "warn" }
-        : { label: "还可创建", value: `${server.myRemaining} 个` },
+        ? {
+            key: "remaining",
+            label: "还可创建",
+            value: "已达上限",
+            tone: "warn",
+          }
+        : {
+            key: "remaining",
+            label: "还可创建",
+            value: `${server.myRemaining} 个`,
+          },
     );
-  const billing = billingText(server);
-
-  if (billing)
-    facts.push({
-      label: "计费",
-      value: `${server.flowType === 2 ? "双向" : "单向"} · ${server.trafficRatio}×`,
-    });
-  if (server.availableUntil)
-    facts.push({ label: "可用至", value: landingDate(server.availableUntil) });
+  facts.push({
+    key: "until",
+    label: "可用至",
+    value: server.availableUntil ? landingDate(server.availableUntil) : "永久",
+    ...(server.availableUntil && server.availableUntil < Date.now()
+      ? { tone: "danger" as const }
+      : {}),
+  });
+  facts.push({
+    key: "region",
+    label: "地区",
+    value: [regionFlag(region), regionName(region)].filter(Boolean).join(" "),
+  });
 
   return facts;
+}
+
+/** Card label of a protocol: short, but 「VLESS Reality」 stays readable. */
+const cardProtocolLabel = (protocol: string) =>
+  protocol === "vless_reality_vision"
+    ? "VLESS Reality"
+    : protocol === "vless_enc"
+      ? "VLESS Enc"
+      : landingProtocolLabel(protocol);
+
+/**
+ * Round 2: the protocols this user can pick on the server (same list as the
+ * 创建节点 dialog), one pink pill each; more than 4 → the first 4 + 「+N」
+ * (tap / click lists them all).
+ */
+export function ServerProtocolPills({ server }: { server: LandingServer }) {
+  const list = landingCreatableProtocols(server);
+
+  if (!list.length)
+    return (
+      <p className="text-xs text-default-400" data-server-protocols="">
+        暂无（服务器暂不可用）
+      </p>
+    );
+  const shown = list.slice(0, 4);
+  const rest = list.slice(4);
+
+  return (
+    <div
+      className="flex min-w-0 flex-wrap items-center gap-1"
+      data-server-protocols={list.join(",")}
+    >
+      {shown.map((protocol) => (
+        <Pill key={protocol} title={landingProtocolLabel(protocol)} tone="pink">
+          {cardProtocolLabel(protocol)}
+        </Pill>
+      ))}
+      {rest.length > 0 && (
+        <Dropdown>
+          <DropdownTrigger>
+            <button
+              aria-label={`另外 ${rest.length} 种协议：${rest.map(landingProtocolLabel).join("、")}`}
+              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full bg-pink-500/10 px-2 text-xs font-semibold leading-[18px] text-pink-700 hover:bg-pink-500/20 dark:bg-pink-400/15 dark:text-pink-300"
+              data-server-protocols-more=""
+              title={list.map(landingProtocolLabel).join("、")}
+              type="button"
+            >
+              +{rest.length} 种
+              <ChevronDown aria-hidden className="h-3 w-3" />
+            </button>
+          </DropdownTrigger>
+          <DropdownMenu aria-label="可选协议">
+            <div className="flvx-landing max-w-[80vw] space-y-1.5 p-2">
+              <p className="text-xs text-default-500">
+                可选协议（{list.length}）
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {list.map((protocol) => (
+                  <Pill key={protocol} tone="pink">
+                    {landingProtocolLabel(protocol)}
+                  </Pill>
+                ))}
+              </div>
+            </div>
+          </DropdownMenu>
+        </Dropdown>
+      )}
+    </div>
+  );
 }
 
 /** The facts the row no longer prints (admin: everything the old card had). */
@@ -509,6 +614,16 @@ export function createBlockReason(server: LandingServer, admin: boolean) {
   if (!admin && server.scanCreateBlocked) return server.scanCreateBlocked;
   if (!admin && server.myRemaining === 0)
     return `已达上限：这台服务器每人最多 ${server.maxNodesPerUser} 个节点`;
+
+  return "";
+}
+
+/** Round 2: the blocked 创建节点 button's own short label (why, in 2–5 字). */
+export function createBlockShort(server: LandingServer, admin: boolean) {
+  if (server.status !== "active") return "已停用";
+  if (server.sharedAvailable === false) return "共享暂不可用";
+  if (!admin && server.scanCreateBlocked) return "扫描禁用";
+  if (!admin && server.myRemaining === 0) return "已达上限";
 
   return "";
 }

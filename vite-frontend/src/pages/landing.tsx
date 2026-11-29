@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Link2,
+  Lock,
   Minus,
-  Pencil,
   Plug,
   Plus,
   RefreshCw,
@@ -19,7 +19,7 @@ import {
   SharedDetailsDialog,
 } from "./landing/server-card";
 import { LandingLinkCard } from "./landing/link-card";
-import { LandingTone, Pill } from "./landing/pill";
+import { EgressPill, LandingTone, Pill } from "./landing/pill";
 import {
   NODE_PROBLEMS,
   NodeProblemKey,
@@ -31,11 +31,13 @@ import {
 } from "./landing/admin-groups";
 import {
   ServerInfoButton,
+  ServerProtocolPills,
   ServerStatusPill,
   serverCardFacts,
   TreeRegion,
   TreeUser,
   createBlockReason,
+  createBlockShort,
   groupServersIntoRegions,
   groupTreeByUser,
   regionKeyOf,
@@ -61,7 +63,6 @@ import {
   MIERU_UDP_HINT,
   deleteLandingNode,
   isMieruUdp,
-  renameLandingNode,
   landingDate,
   landingGB,
   landingLinks,
@@ -90,7 +91,7 @@ import {
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Button } from "@/shadcn-bridge/heroui/button";
-import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
+import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import {
   Modal,
   ModalBody,
@@ -233,6 +234,12 @@ function NodeTotalPending({
 
 const DAY_MS = 86_400_000;
 const GRACE_MS = 7 * DAY_MS;
+// Plan 333 round 2: 「＋ 创建节点」 = the solid main action of a server (white
+// on green-700 ≈ 5:1); blocked = muted grey that says why.
+const FLVX_CREATE_SOLID =
+  "bg-green-700 font-semibold text-white shadow-md shadow-green-700/30 hover:bg-green-800 dark:bg-green-700 dark:text-white dark:shadow-black/30 dark:hover:bg-green-800";
+const FLVX_CREATE_BLOCKED =
+  "cursor-not-allowed bg-slate-200 font-semibold text-slate-600 shadow-none hover:bg-slate-200 dark:bg-slate-700/70 dark:text-slate-300 dark:hover:bg-slate-700/70";
 
 function nodeStatusTone(status: string): LandingTone {
   if (status === "active") return "green";
@@ -489,15 +496,6 @@ export default function LandingPage() {
   const [details, setDetails] = useState<LandingNode | null>(null);
   const [creating, setCreating] = useState<LandingServer | null>(null);
   const [deleting, setDeleting] = useState<LandingNode | null>(null);
-  // Plan 333: 改名 (owner or admin; name only).
-  const [renaming, setRenaming] = useState<LandingNode | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [renameError, setRenameError] = useState("");
-  const startRename = (node: LandingNode) => {
-    setRenameValue(node.name);
-    setRenameError("");
-    setRenaming(node);
-  };
   const [deleteError, setDeleteError] = useState("");
   const [linksFor, setLinksFor] = useState<LandingNode | null>(null);
   const [links, setLinks] = useState<LandingLink[]>([]);
@@ -1108,19 +1106,6 @@ export default function LandingPage() {
       >
         直连链接 / 二维码
       </Button>
-      {h5 && !node.deletePending && (
-        <Button
-          className={BTN}
-          color="primary"
-          data-node-rename=""
-          size="sm"
-          startContent={<Pencil size={14} />}
-          variant="flat"
-          onPress={() => startRename(node)}
-        >
-          改名
-        </Button>
-      )}
       {admin && !node.deletePending && (
         <Button
           className={BTN}
@@ -1276,19 +1261,6 @@ export default function LandingPage() {
             >
               {node.name}
             </h3>
-            {!node.deletePending && (
-              <button
-                aria-label={`改名：${node.name}`}
-                className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-primary-100/70 px-1.5 text-xs font-medium text-primary-700 hover:bg-primary-200/70 dark:bg-primary-900/30 dark:text-primary-300"
-                data-node-rename=""
-                title="改名"
-                type="button"
-                onClick={() => startRename(node)}
-              >
-                <Pencil aria-hidden className="h-3 w-3" />
-                改名
-              </button>
-            )}
             <Pill title={protocolTitle} tone="pink">
               {landingProtocolLabel(node.protocol)}
             </Pill>
@@ -1340,12 +1312,11 @@ export default function LandingPage() {
                   <ChainPill node={node} />
                 ) : (
                   egressDiffers(node) && (
-                    <Pill
+                    <EgressPill
+                      prefix
+                      label={node.egressLabel}
                       title={`出站：${node.egressLabel || "直连"}（服务器默认：${nodeServer(node)?.egressLabel || "直连"}）`}
-                      tone="teal"
-                    >
-                      出站：{node.egressLabel || "直连"}
-                    </Pill>
+                    />
                   )
                 )}
               </div>
@@ -1471,15 +1442,7 @@ export default function LandingPage() {
                       <ChainNote node={node} />
                     </div>,
                   )
-                : nodeDetail(
-                    "出站",
-                    <Pill
-                      title={`出站：${node.egressLabel || "直连"}`}
-                      tone="teal"
-                    >
-                      {node.egressLabel || "直连"}
-                    </Pill>,
-                  )}
+                : nodeDetail("出站", <EgressPill label={node.egressLabel} />)}
               {nodeDetail("状态", status(node))}
               {nodeDetail(
                 "已用 / 上限",
@@ -1549,31 +1512,44 @@ export default function LandingPage() {
     if (!event.currentTarget.contains(target) || target.closest("button"))
       event.stopPropagation();
   };
-  // 「＋ 创建节点」: always a labelled tinted button (also on phones —
-  // addendum 3: the icon-only ＋ was easy to miss). Blocked (已达上限 / 停用 …)
-  // = muted, and a tap / hover says why instead of opening the dialog.
+  // 「＋ 创建节点」: always labelled (also on phones — addendum 3: the
+  // icon-only ＋ was easy to miss). Round 2: the row's main action = a solid
+  // green button with white text (white on green-700 ≈ 5:1, WCAG AA), the same
+  // in the server header and at the bottom of an empty-server card. Blocked
+  // (已达上限 / 已停用 / 扫描禁用 …) = a muted grey button that says why on
+  // its face; a tap / hover gives the full reason instead of the dialog.
   const createButton = (server: LandingServer, card = false) => {
     if (server.chainOnly) return null;
     const blocked = createBlockReason(server, admin);
+    const short = blocked ? createBlockShort(server, admin) : "";
+    const size = card
+      ? "h-9 min-w-0 flex-1 px-4 text-sm"
+      : "h-8 shrink-0 px-3 text-[13px]";
 
     return (
       <Button
         aria-disabled={blocked ? true : undefined}
-        aria-label="创建节点"
-        className={`${card ? "min-w-0 flex-1" : "h-7 shrink-0 px-2.5 text-xs"}${blocked ? " cursor-not-allowed opacity-50" : ""}`}
+        aria-label={blocked ? `不能创建节点：${blocked}` : "创建节点"}
+        className={`${size} ${blocked ? FLVX_CREATE_BLOCKED : FLVX_CREATE_SOLID}`}
         color="success"
         data-create-blocked={blocked ? "" : undefined}
         data-create-node=""
         size="sm"
-        startContent={<Plus size={card ? 16 : 15} />}
+        startContent={
+          blocked ? (
+            <Lock aria-hidden size={card ? 15 : 14} />
+          ) : (
+            <Plus aria-hidden size={card ? 17 : 16} strokeWidth={2.6} />
+          )
+        }
         title={blocked || "在这台服务器上创建节点"}
-        variant={card ? "solid" : "flat"}
+        variant="solid"
         onPress={() => {
           if (blocked) toast(blocked, { icon: "ℹ️" });
           else setCreating(server);
         }}
       >
-        创建节点
+        {blocked ? `不能创建 · ${short}` : "创建节点"}
       </Button>
     );
   };
@@ -1748,9 +1724,12 @@ export default function LandingPage() {
       </div>
     );
   };
-  // Plan 333 addendum 3: a server you can create on but have no node on yet
-  // = the fork.179 card again — header (flag + bold name, status pill), one
-  // chip line, a small fact grid (≤ 4) and the obvious 「创建节点」 button.
+  // Plan 333 round 2: a server you can create on but have no node on yet.
+  // The round-1 card frame + full-width 「创建节点」, filled with what helps
+  // BEFORE a node exists: a region-tinted header strip (flag + name + status),
+  // a chip line (出站 always, 妙妙屋共享 / problems), the protocols you can
+  // pick, and a 2-column fact grid (计费 · 还可创建 · 可用至 · 地区). No
+  // traffic / connections here — they show once a node exists.
   const renderServerCard = (group: NodeServerGroup) => {
     const server = serverById.get(group.serverId);
 
@@ -1758,12 +1737,12 @@ export default function LandingPage() {
     const chips = serverRowChips(server, admin, group.problems, now, {
       facts: true,
     });
-    const facts = serverCardFacts(server, admin);
+    const facts = serverCardFacts(server, admin, group.region);
 
     return (
       <Card
         key={group.key}
-        className={`flex h-full min-w-0 flex-col${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        className={`flvx-mytree-empty-card flex h-full min-w-0 flex-col overflow-hidden${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
         data-landing-server-card={server.source}
         data-landing-server-group={group.key}
         data-mytree-empty-server={group.serverId}
@@ -1771,7 +1750,11 @@ export default function LandingPage() {
           ? { "data-attention-card": String(server.id) }
           : {})}
       >
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5 md:pb-1.5 md:pt-[18px]">
+        <div
+          className="flvx-mytree-empty-head flex items-center justify-between gap-2 px-4 py-2.5 md:px-5 md:py-3"
+          data-mytree-empty-head=""
+          data-region-tone={regionTone(group.region)}
+        >
           {serverName(group, server)}
           <span className="flex shrink-0 items-center gap-1.5">
             <ServerStatusPill server={server} />
@@ -1779,25 +1762,36 @@ export default function LandingPage() {
               <ServerInfoButton admin={admin} server={server} />
             </span>
           </span>
-        </CardHeader>
-        <CardBody className="flex flex-1 flex-col gap-3 pb-3.5 md:pb-3.5">
-          {chips.length > 0 && <ChipLine items={chips} />}
-          {facts.length > 0 && (
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-              {facts.map((fact) => (
-                <div key={fact.label} className="min-w-0">
-                  <dt className="text-xs text-default-500">{fact.label}</dt>
-                  <dd
-                    className={`mt-0.5 truncate text-sm${fact.tone === "warn" ? " text-warning" : fact.tone === "danger" ? " text-danger" : ""}`}
-                    title={fact.value}
-                  >
-                    {fact.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+        </div>
+        <CardBody className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-3 md:px-5 md:pb-4 md:pt-3.5">
+          {chips.length > 0 && (
+            <div data-mytree-empty-chips="">
+              <ChipLine items={chips} />
+            </div>
           )}
-          <div className="mt-auto flex flex-nowrap gap-2 pt-1">
+          {!server.chainOnly && (
+            <div className="space-y-1" data-mytree-empty-protocols="">
+              <p className="text-xs text-default-500">可选协议</p>
+              <ServerProtocolPills server={server} />
+            </div>
+          )}
+          <dl
+            className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-2xl bg-default-100/60 px-3 py-2.5 dark:bg-white/[0.04]"
+            data-mytree-empty-facts=""
+          >
+            {facts.map((fact) => (
+              <div key={fact.key} className="min-w-0">
+                <dt className="text-xs text-default-500">{fact.label}</dt>
+                <dd
+                  className={`mt-0.5 truncate text-sm font-medium${fact.tone === "warn" ? " text-warning" : fact.tone === "danger" ? " text-danger" : ""}`}
+                  title={fact.value}
+                >
+                  {fact.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-auto flex flex-nowrap gap-2 pt-0.5">
             {createButton(server, true)}
             {admin && (
               <ServerSettingsButton
@@ -2534,85 +2528,6 @@ export default function LandingPage() {
                 onPress={() => setLinksFor(null)}
               >
                 关闭
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-        <Modal isOpen={Boolean(renaming)} onClose={() => setRenaming(null)}>
-          <ModalContent className="flvx-landing">
-            <ModalHeader>节点改名</ModalHeader>
-            <ModalBody className="space-y-2">
-              <input
-                aria-label="节点名称"
-                className="h-10 w-full rounded-lg border border-divider bg-content1 px-3 text-sm outline-none placeholder:text-default-400 focus:border-primary"
-                data-node-rename-input=""
-                maxLength={100}
-                placeholder="起个你认得出的名字，如 台湾家宽-游戏"
-                value={renameValue}
-                onChange={(event) => {
-                  setRenameValue(event.target.value);
-                  setRenameError("");
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter")
-                    document
-                      .querySelector<HTMLButtonElement>(
-                        "[data-node-rename-save]",
-                      )
-                      ?.click();
-                }}
-              />
-              <p className="text-xs text-default-500">
-                只改名字：端口、密钥和链接不变；直连链接、订阅里这个节点的名字跟着变。
-              </p>
-              {renameError && (
-                <p className="text-sm text-danger" data-node-rename-error="">
-                  {renameError}
-                </p>
-              )}
-            </ModalBody>
-            <ModalFooter>
-              <Button
-                color="danger"
-                variant="flat"
-                onPress={() => setRenaming(null)}
-              >
-                取消
-              </Button>
-              <Button
-                color="primary"
-                data-node-rename-save=""
-                isLoading={saving}
-                variant="flat"
-                onPress={async () => {
-                  if (!renaming) return;
-                  const name = renameValue.trim();
-
-                  if (!name) {
-                    setRenameError("请填写节点名称");
-
-                    return;
-                  }
-                  if (name === renaming.name) {
-                    setRenaming(null);
-
-                    return;
-                  }
-                  setSaving(true);
-                  const res = await renameLandingNode(renaming.id, name);
-
-                  setSaving(false);
-                  if (res.code !== 0) {
-                    setRenameError(res.msg);
-
-                    return;
-                  }
-                  setRenaming(null);
-                  toast.success("已改名");
-                  void load();
-                }}
-              >
-                保存
               </Button>
             </ModalFooter>
           </ModalContent>

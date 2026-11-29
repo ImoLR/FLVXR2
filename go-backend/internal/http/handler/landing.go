@@ -26,7 +26,7 @@ func (h *Handler) registerLanding(mux *http.ServeMux) {
 	h.registerLandingScan(mux)
 	h.registerLandingReality(mux)
 	h.registerLandingRegion(mux)
-	for path, fn := range map[string]http.HandlerFunc{"integration/get": h.landingIntegrationGet, "integration/save": h.landingIntegrationSave, "integration/test": h.landingIntegrationTest, "integration/sync": h.landingIntegrationSync, "server/enable": h.landingServerEnable, "server/list": h.landingServerList, "server/save": h.landingServerSave, "node/list": h.landingNodeList, "node/create": h.limitMutation(mutationLanding, h.landingNodeCreate), "node/update": h.limitMutation(mutationLanding, h.landingNodeUpdate), "node/rename": h.limitMutation(mutationLanding, h.landingNodeRename), "node/delete": h.limitMutation(mutationLanding, h.landingNodeDelete), "node/links": h.landingNodeLinks, "user/get": h.landingUserGet, "user/save": h.landingUserSave, "settings/get": h.landingSettingsGet, "settings/save": h.landingSettingsSave, "node/transfer": h.limitMutation(mutationLanding, h.landingNodeTransfer), "monitor": h.landingMonitor, "monitor/ips": h.landingMonitorIPs, "node/rules/get": h.landingNodeRulesGet, "node/rules/save": h.limitMutation(mutationLanding, h.landingNodeRulesSave), "preset/list": h.landingPresetList} {
+	for path, fn := range map[string]http.HandlerFunc{"integration/get": h.landingIntegrationGet, "integration/save": h.landingIntegrationSave, "integration/test": h.landingIntegrationTest, "integration/sync": h.landingIntegrationSync, "server/enable": h.landingServerEnable, "server/list": h.landingServerList, "server/save": h.landingServerSave, "node/list": h.landingNodeList, "node/create": h.limitMutation(mutationLanding, h.landingNodeCreate), "node/update": h.limitMutation(mutationLanding, h.landingNodeUpdate), "node/delete": h.limitMutation(mutationLanding, h.landingNodeDelete), "node/links": h.landingNodeLinks, "user/get": h.landingUserGet, "user/save": h.landingUserSave, "settings/get": h.landingSettingsGet, "settings/save": h.landingSettingsSave, "node/transfer": h.limitMutation(mutationLanding, h.landingNodeTransfer), "monitor": h.landingMonitor, "monitor/ips": h.landingMonitorIPs, "node/rules/get": h.landingNodeRulesGet, "node/rules/save": h.limitMutation(mutationLanding, h.landingNodeRulesSave), "preset/list": h.landingPresetList} {
 		mux.HandleFunc("/api/v1/landing/"+path, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
 				response.WriteJSON(w, response.Err(405, "仅支持 POST"))
@@ -983,43 +983,6 @@ func (h *Handler) landingNodeUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	response.WriteJSON(w, response.OK(h.landingNodeView(*n)))
 }
-
-// landingNodeRename (plan 333): the node's owner (or an admin) changes only
-// its name — /node/update stays admin-only. The name follows into links,
-// subscriptions and the forward rows on the next read; nothing else changes
-// (shared servers get the new name with the next desired-state push, like an
-// admin edit).
-func (h *Handler) landingNodeRename(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		ID   int64  `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := landingDecode(r, &req); err != nil {
-		landingError(w, err)
-		return
-	}
-	n, err := h.landingOwnedNode(r, req.ID)
-	if err != nil {
-		landingError(w, err)
-		return
-	}
-	old := n.Name
-	n, err = h.repo.RenameLandingNode(n.ID, req.Name)
-	if err != nil {
-		landingError(w, err)
-		return
-	}
-	if n.Name != old {
-		h.syncLandingServer(n.LandingServerID)
-		h.subState().cache.purgeUser(n.UserID) // subscriptions show the new name at once
-	}
-	view := h.landingNodeView(*n)
-	if _, role, _ := userRoleFromRequest(r); role != 0 {
-		hideLandingNodeEgressInternals(view)
-	}
-	response.WriteJSON(w, response.OK(view))
-}
-
 func (h *Handler) landingNodeDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID int64 `json:"id"`

@@ -779,7 +779,7 @@ func landingNodeNameTaken(tx *gorm.DB, userID, exceptID int64, name string) (boo
 	return false, nil
 }
 
-// LandingNodeNameTakenError is what create / rename say for a duplicate.
+// LandingNodeNameTakenError is what create says for a duplicate name.
 func LandingNodeNameTakenError(name string) error {
 	return fmt.Errorf("你已有叫「%s」的节点，换个名字", strings.TrimSpace(name))
 }
@@ -798,46 +798,6 @@ func freeLandingNodeName(tx *gorm.DB, userID int64, name string) (string, error)
 		}
 	}
 	return "", LandingNodeNameTakenError(name)
-}
-
-// RenameLandingNode (plan 333) changes only the name of a node (owner or
-// admin; the caller checks ownership). Same rules as create: non-empty,
-// ≤ 100 bytes, unique per user. Port, keys, links and limits stay as they are.
-func (r *Repository) RenameLandingNode(id int64, name string) (*model.LandingNode, error) {
-	name = strings.TrimSpace(name)
-	if err := landingNodeNameError(name); err != nil {
-		return nil, err
-	}
-	var n model.LandingNode
-	err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.First(&n, id).Error; err != nil {
-			return errors.New("落地节点不存在")
-		}
-		if n.DeletePending {
-			return errors.New("节点正在删除，不能改名")
-		}
-		// Serialize with create / other renames of the same owner.
-		var u model.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&u, n.UserID).Error; err != nil {
-			return errors.New("用户不存在")
-		}
-		if n.Name == name {
-			return nil
-		}
-		taken, err := landingNodeNameTaken(tx, n.UserID, n.ID, name)
-		if err != nil {
-			return err
-		}
-		if taken {
-			return LandingNodeNameTakenError(name)
-		}
-		n.Name, n.UpdatedTime = name, time.Now().UnixMilli()
-		return tx.Model(&model.LandingNode{}).Where("id = ?", n.ID).Updates(map[string]interface{}{"name": n.Name, "updated_time": n.UpdatedTime}).Error
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &n, nil
 }
 
 func (r *Repository) ReuseOrCreateLandingNode(userID, serverID int64, name, protocol string, admin bool) (*model.LandingNode, bool, error) {

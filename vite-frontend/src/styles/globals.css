@@ -3112,6 +3112,27 @@ td.flvx-rule-tree-dim > * {
   }
 }
 
+/* Plan 333 round 2: the empty-server card's header strip, tinted in the
+   server's region tone (same --flvx-region-* vars as the 地区 headers). */
+.flvx-mytree-empty-head {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--flvx-region-rgb) / 0.16),
+    rgb(var(--flvx-region-rgb) / 0.05)
+  );
+  border-bottom: 1px solid rgb(var(--flvx-region-rgb) / 0.2);
+  box-shadow: inset 3px 0 0 rgb(var(--flvx-region-rgb) / 0.55);
+}
+
+.dark .flvx-mytree-empty-head {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--flvx-region-rgb) / 0.2),
+    rgb(var(--flvx-region-rgb) / 0.06)
+  );
+  border-bottom-color: rgb(var(--flvx-region-rgb) / 0.28);
+}
+
 /* 我的外部节点: indigo instead of teal (accent, sticky header, line, footer). */
 .flvx-mytree-ext {
   --flvx-tree-line: rgba(79, 70, 229, 0.4);
