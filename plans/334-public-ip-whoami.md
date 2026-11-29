@@ -156,9 +156,9 @@ Fleet sweep 11-29 ~02:45 TW (read-only, `curl -4/-6 …/whoami` from each host, 
       (work/install-183.sh: scp + sha256 check on the host + backup/restore-agent.sh + copy-and-rename +
       restart flvxx only).
 - [x] Race proof (E2E `--silent`, 11-29 ~12:20 TW, drop the IPv4 WS 45 s after a periodic check):
-      fixed agent hit the race (「公网 IPv4 变化…已上报」 before 「WebSocket连接已关闭」) and resent at
-      reconnect (「重新上报公网 IP」) → reported + CF 39.7 s; fork.182 agent hit it and stayed on the old IP
-      for the full 240 s.
+      2 runs per agent, race hit in all 4: fixed agent (「公网 IPv4 变化…已上报」 before 「WebSocket连接已关闭」,
+      then 「重新上报公网 IP」 at reconnect) → reported + CF after 39.7 s / 46.3 s; fork.182 agent stayed on
+      the old IP for the full 240 s both times (work/e2e-silent-result.json).
 - [x] fork.183 on all five, 11-29 12:32–12:34 TW: Tcscloud Seednet (182→183), Boil HKT 99u (182→183),
       Boil Hinet 马年 (182→183), Fachost seednet 黑五 (176→183), PQS TW (177→183); landing Core PIDs
       unchanged; 8 forwards 3/3 before and after, latency within ±3 ms. Backups
