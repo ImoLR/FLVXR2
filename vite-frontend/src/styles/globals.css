@@ -3112,6 +3112,27 @@ td.flvx-rule-tree-dim > * {
   }
 }
 
+/* Plan 333 round 2: the empty-server card's header strip, tinted in the
+   server's region tone (same --flvx-region-* vars as the 地区 headers). */
+.flvx-mytree-empty-head {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--flvx-region-rgb) / 0.16),
+    rgb(var(--flvx-region-rgb) / 0.05)
+  );
+  border-bottom: 1px solid rgb(var(--flvx-region-rgb) / 0.2);
+  box-shadow: inset 3px 0 0 rgb(var(--flvx-region-rgb) / 0.55);
+}
+
+.dark .flvx-mytree-empty-head {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--flvx-region-rgb) / 0.2),
+    rgb(var(--flvx-region-rgb) / 0.06)
+  );
+  border-bottom-color: rgb(var(--flvx-region-rgb) / 0.28);
+}
+
 /* 我的外部节点: indigo instead of teal (accent, sticky header, line, footer). */
 .flvx-mytree-ext {
   --flvx-tree-line: rgba(79, 70, 229, 0.4);
@@ -3175,4 +3196,48 @@ td.flvx-rule-tree-dim > * {
 .dark .flvx-mytree-ext .flvx-rule-group-footer-pill {
   background: rgba(129, 140, 248, 0.15);
   color: #a5b4fc;
+}
+
+/* Plan 333: 我的节点 round 3. 地区 (and, admin 全部用户, 用户) use the fork.179
+   region group look (.flvx-landing-region-head, region tones; users: lime =
+   me, blue = admins, violet = users). Inside, the servers that have nodes hang
+   off the region line (`flvx-landing-tree-rows`), then the 「以下服务器还没有
+   节点」 divider (the line passes it, no elbow) and the fork.179 card grid of
+   the empty servers (one elbow into the first row). An open server header
+   inside an open (sticky) region sticks just below the region header. */
+.flvx-mytree-avatar {
+  background: rgb(var(--flvx-region-rgb) / 0.16);
+  color: var(--flvx-region-ink);
+  box-shadow: inset 0 0 0 1px rgb(var(--flvx-region-rgb) / 0.3);
+}
+
+.flvx-landing-tree-rows {
+  --flvx-tree-pad: 12px;
+  --flvx-tree-leaf-y: 25px;
+}
+
+.flvx-landing-tree-rows .flvx-landing-tree-leaf-cards {
+  --flvx-tree-leaf-y: 30px;
+}
+
+.flvx-landing-tree-divider::after {
+  display: none;
+}
+
+.flvx-landing-tree-divider:last-child::before {
+  display: none;
+}
+
+.flvx-mytree-section .flvx-rule-group-head-open {
+  top: calc(env(safe-area-inset-top, 0px) + 42px);
+}
+
+@media (min-width: 769px) {
+  .flvx-luminous-main .flvx-mytree-section .flvx-rule-group-head-open {
+    top: 18px;
+  }
+}
+
+.flvx-mytree-divider {
+  letter-spacing: 0.02em;
 }

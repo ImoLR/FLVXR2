@@ -251,7 +251,8 @@ func (h *Handler) landingServerViewWith(s model.LandingServer, admin bool, catal
 		}
 	}
 	// Users only see the read-only summary, never profile internals.
-	v["egressLabel"] = catalog.serverLabel(s)
+	label, routed := catalog.serverEgress(s)
+	v["egressLabel"] = label
 	if !admin {
 		for _, key := range landingServerUserHidden {
 			delete(v, key)
@@ -267,6 +268,9 @@ func (h *Handler) landingServerViewWith(s model.LandingServer, admin bool, catal
 	if s.Source == "shared" {
 		v["sharedNotice"] = sharedCoreNotice(&s, st.enabled)
 	}
+	// Plan 333: rules that send part of the traffic to another outbound than
+	// egressLabel (admin hint; the label itself stays the default outbound).
+	v["egressRouted"] = routed
 	// Plan 218: the server's 禁止端口扫描 state (same as the 内置 per-server
 	// row), read-only, for the card's admin-attention marker.
 	scanCard := landingScanCardView(&s, agent, catalog.scanOn != nil && catalog.scanOn(), st.live)

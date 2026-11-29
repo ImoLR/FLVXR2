@@ -220,7 +220,7 @@ export function CreateLandingNodeDialog({
             }
             isInvalid={landingNameTooLong(name)}
             label="节点名称"
-            placeholder="例如：我的日本节点"
+            placeholder="起个你认得出的名字，如 台湾家宽-游戏"
             value={name}
             variant="bordered"
             onChange={(event) => setName(event.target.value)}
@@ -310,10 +310,10 @@ export function CreateLandingNodeDialog({
               )}
               {server.source === "shared" &&
                 !sharedProtocolCap(server, protocol)?.udp && (
-                <p>
-                  该服务器的 {landingProtocolLabel(protocol)} 暂只支持 TCP。
-                </p>
-              )}
+                  <p>
+                    该服务器的 {landingProtocolLabel(protocol)} 暂只支持 TCP。
+                  </p>
+                )}
               <p className="text-default-500">
                 {
                   {

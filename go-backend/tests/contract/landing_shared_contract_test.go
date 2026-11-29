@@ -190,6 +190,7 @@ type sharedContract struct {
 	router             http.Handler
 	admin, user, other string
 	servers            []model.LandingServer
+	nodes              int // plan 333: node names are unique per user
 }
 
 func newSharedContract(t *testing.T, dialect string) *sharedContract {
@@ -248,7 +249,12 @@ func (e *sharedContract) ok(t *testing.T, path, token string, body any) response
 }
 func (e *sharedContract) node(t *testing.T, protocol string) int64 {
 	t.Helper()
-	v := e.ok(t, "node/create", e.user, map[string]any{"landingServerId": e.servers[0].ID, "name": "shared-node", "protocol": protocol})
+	e.nodes++
+	name := "shared-node"
+	if e.nodes > 1 {
+		name = fmt.Sprintf("shared-node-%d", e.nodes)
+	}
+	v := e.ok(t, "node/create", e.user, map[string]any{"landingServerId": e.servers[0].ID, "name": name, "protocol": protocol})
 	return int64(v.Data.(map[string]any)["id"].(float64))
 }
 func TestSharedLandingCustomContract(t *testing.T) {

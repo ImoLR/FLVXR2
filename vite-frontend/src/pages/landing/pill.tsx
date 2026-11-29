@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Globe } from "lucide-react";
 
 import { landingProtocolLabel, landingProtocolShortLabel } from "@/api/landing";
 import {
@@ -18,7 +18,8 @@ import {
 //   green  = online / 运行中 / 直连 / 剩余 > 7 天 / 长期有效
 //   slate  = offline / 已停用 / disabled / neutral info
 //   purple = 单向/双向 · 倍率, 规则 N, counts, 经规则转发, 妙妙屋共享
-//   teal   = 出站 (强制 IPv4 …), other outbounds
+//   teal   = other outbounds (rule actions); the 出站 chip itself is the
+//            solid blue EgressPill (plan 333 round 2)
 //   pink   = 协议
 //   cyan   = FLVX 自有落地 (same accent as the monitor tab)
 //   amber  = warnings (≤ 7 天, 待升级, 同步中 …)
@@ -109,6 +110,46 @@ export function Pill({
       {icon}
       <span className={wrap ? "min-w-0 break-words" : "min-w-0 truncate"}>
         {children}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Plan 333 round 2: 出站 (强制 IPv4 / 直连 / WARP / 强制 IPv6 …) = ONE solid
+ * blue pill with white text wherever it shows (server header, empty-server
+ * card, node card when it differs, phone node detail). The user asked for an
+ * eye-catching colour that no other chip uses: green = 在线/正常, orange =
+ * 链式代理, pink = 协议, purple = 双向 / counts, teal / cyan = tinted info.
+ * White on blue-600 ≈ 5.3:1 (WCAG AA) in light and dark mode.
+ */
+export const egressPillClass =
+  "bg-blue-600 text-white shadow-sm shadow-blue-700/25 dark:bg-blue-600 dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-blue-300/35";
+
+export function EgressPill({
+  label,
+  title,
+  prefix = false,
+  className = "",
+}: {
+  /** the outbound name, e.g. 「强制 IPv4」 ("" = 直连) */
+  label?: string;
+  title?: string;
+  /** show 「出站：」 before the name (node card override). */
+  prefix?: boolean;
+  className?: string;
+}) {
+  const name = label || "直连";
+
+  return (
+    <span
+      className={`${pillBase} ${egressPillClass} ${className}`}
+      data-landing-pill="egress"
+      title={title || `出站：${name}`}
+    >
+      <Globe aria-hidden className="h-3 w-3 shrink-0" strokeWidth={2.4} />
+      <span className="min-w-0 truncate">
+        {prefix ? `出站：${name}` : name}
       </span>
     </span>
   );

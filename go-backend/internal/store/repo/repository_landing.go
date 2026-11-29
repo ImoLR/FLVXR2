@@ -765,6 +765,48 @@ func landingNodeNameError(name string) error {
 	return nil
 }
 
+// landingNodeNameTaken (plan 333): another node of the same user already
+// has this name — trimmed, case-insensitive; nodes waiting for deletion do
+// not count.
+func landingNodeNameTaken(tx *gorm.DB, userID, exceptID int64, name string) (bool, error) {
+	var names []string
+	q := tx.Model(&model.LandingNode{}).Where("user_id = ? AND delete_pending = ?", userID, false)
+	if exceptID > 0 {
+		q = q.Where("id <> ?", exceptID)
+	}
+	if err := q.Pluck("name", &names).Error; err != nil {
+		return false, err
+	}
+	key := strings.TrimSpace(name)
+	for _, other := range names {
+		if strings.EqualFold(strings.TrimSpace(other), key) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// LandingNodeNameTakenError is what create says for a duplicate name.
+func LandingNodeNameTakenError(name string) error {
+	return fmt.Errorf("你已有叫「%s」的节点，换个名字", strings.TrimSpace(name))
+}
+
+// freeLandingNodeName: the forward form's 新建落地 names the node after the
+// forward; a taken name gets 「 2」, 「 3」 … instead of failing the forward.
+func freeLandingNodeName(tx *gorm.DB, userID int64, name string) (string, error) {
+	for i := 2; i < 1000; i++ {
+		candidate := fmt.Sprintf("%s %d", name, i)
+		if len(candidate) > 100 {
+			candidate = fmt.Sprintf("转发落地 %d", i)
+		}
+		taken, err := landingNodeNameTaken(tx, userID, 0, candidate)
+		if err != nil || !taken {
+			return candidate, err
+		}
+	}
+	return "", LandingNodeNameTakenError(name)
+}
+
 func (r *Repository) ReuseOrCreateLandingNode(userID, serverID int64, name, protocol string, admin bool) (*model.LandingNode, bool, error) {
 	return r.createLandingNode(userID, serverID, name, protocol, admin, true)
 }
@@ -863,6 +905,18 @@ func (r *Repository) createLandingNode(userID, serverID int64, name, protocol st
 				}
 				n = candidate
 				return nil
+			}
+		}
+		// Plan 333: names are unique per user (the forward form's automatic
+		// name gets a number instead).
+		if taken, err := landingNodeNameTaken(tx, userID, 0, name); err != nil {
+			return err
+		} else if taken {
+			if !reuse {
+				return LandingNodeNameTakenError(name)
+			}
+			if name, err = freeLandingNodeName(tx, userID, name); err != nil {
+				return err
 			}
 		}
 		// Plan 205: a user with a node disabled by 禁止端口扫描 (also one

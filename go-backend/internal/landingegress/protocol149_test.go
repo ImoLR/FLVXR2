@@ -128,20 +128,21 @@ func TestInboundProtocolValidation(t *testing.T) {
 	}
 }
 
-// Labels: a VLESS node is not 「按规则分流」 because of an SS-only routing rule.
+// Routed: a VLESS node is not routed because of an SS-only routing rule.
+// Plan 333: the label is the default outbound either way.
 func TestInboundProtocolLabel(t *testing.T) {
 	in := protocolInput()
 	in.Global.Default = []Rule{{ID: "d", Name: "SS 走 WARP", Enabled: true, Domains: []string{"geosite:openai"}, InboundProtocols: []string{"ss2022"}, Action: "outbound:9"}}
 	in.ServerProfileID = 0
 	ss := NodeRef{ID: 20, Tag: "flvxl-20", Protocol: "ss2022"}
 	vless := NodeRef{ID: 21, Tag: "flvxl-21", Protocol: "vless_reality_vision"}
-	if got := in.EffectiveLabel(&ss); got != "按规则分流" {
-		t.Fatalf("ss label %s", got)
+	if got, routed := in.EffectiveOutbound(&ss); got != "直连" || !routed {
+		t.Fatalf("ss label %s routed %v", got, routed)
 	}
-	if got := in.EffectiveLabel(&vless); got != "直连" {
-		t.Fatalf("vless label %s", got)
+	if got, routed := in.EffectiveOutbound(&vless); got != "直连" || routed {
+		t.Fatalf("vless label %s routed %v", got, routed)
 	}
-	if got := in.EffectiveLabel(nil); got != "按规则分流" {
-		t.Fatalf("server label %s", got)
+	if got, routed := in.EffectiveOutbound(nil); got != "直连" || !routed {
+		t.Fatalf("server label %s routed %v", got, routed)
 	}
 }
