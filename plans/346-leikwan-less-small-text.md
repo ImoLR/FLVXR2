@@ -185,6 +185,7 @@ Same component / rule as 341 (`flow-strip.tsx`, page key `leikwan`; open on the 
 - [x] Lab on a prod-DB copy (isolated) + read-only prod page shots; gallery /leikwan-less-small-text/
 - [x] Commit 7d9168cf, push, CI 46287499862 green; merged maintenance/3.0.27-fork.188-phone-entry (docs only, def65436)
 - [x] Ledger row 346 (待发布, panel only, frontend); summary.md; DB copy + lab secret + binaries deleted
+- [x] Released as fork.189 (plan 347): swap 11-30 04:55:20–04:55:27 TW, tag 3.0.27-fork.189 → 98ae5c26, checks ok
 
 ## Result (11-30 ~01:10 TW, build + screenshots only)
 - Commit 7d9168cf (17 files, frontend only) + merge def65436 of the fork.188 release branch (plans 344/345 docs).
