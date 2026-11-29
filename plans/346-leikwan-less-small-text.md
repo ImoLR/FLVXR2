@@ -150,6 +150,23 @@ the whole 利群汇聚 page.
 **Count: 88 → c 2 · b 56 · a 30** (a: 8 shortened to one line + ⓘ for the rest; most a-lines only show in a state — armed delete, offline, picked 手机本地, drift). Static count; the real visible
 before / after numbers per screen are in the gallery captions (same DOM measure as plan 341: grey, ≤ 16.5 px, ≥ 4 CJK).
 
+### Per tab / dialog
+| Area | items | c 删 | b ⓘ | a 留（缩短） |
+|---|---|---|---|---|
+| 页面 · 管理员 (A1–A11) | 11 | 0 | 7 | 4 (0) |
+| 授权 / 换主入口 (G1–G11) | 11 | 1 | 6 | 4 (1) |
+| 编辑专线 + 备线隧道 (L1–L10, B1–B4) | 14 | 0 | 11 | 3 (1) |
+| 设置 (S1–S7) | 7 | 1 | 3 | 3 (1) |
+| 订阅 (U1–U7) | 7 | 0 | 3 | 4 (2) |
+| 主机管理 (H1–H6) | 6 | 0 | 3 | 3 (2) |
+| 添加转发 / 换落地 (R1–R9) | 9 | 0 | 4 | 5 (1) |
+| 诊断 (D1–D9) | 9 | 0 | 8 | 1 (0) |
+| 普通用户页 (P1–P6) | 6 | 0 | 5 | 1 (0) |
+| 套餐流量 / 在线设备 (Q1–Q3) | 3 | 0 | 3 | 0 |
+| 手机本地 ⚙ (M1–M4) | 4 | 0 | 2 | 2 (0) |
+| 管道变更进度 (X1) | 1 | 0 | 1 | 0 |
+| **Total** | **88** | **2** | **56** | **30 (8)** |
+
 ## Flow strip (yes)
 Same component / rule as 341 (`flow-strip.tsx`, page key `leikwan`; open on the first visit, then one line
 「ⓘ 利群汇聚是什么？」; own open / close remembered per account per page, localStorage in try/catch). Teal = 利群专线.
