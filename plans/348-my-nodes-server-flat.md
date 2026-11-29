@@ -157,3 +157,64 @@ Build + screenshots only (no release, no tag, no prod writes, no OTA).
 ## Round 2 — status
 
 Built, not released (ships later with a batch). Not tagged, nothing written to prod, no OTA.
+
+# 第二轮 C (round 3, user 11-30 TW — ADDENDUM 1 of round 2, missed there)
+
+C = A (green server look, no thick left bar, thin server outline) **plus a clearly thicker outermost frame**: the open
+地区 frame (只看我的) and the open 用户 frame (全部用户) — `.flvx-mytree-section-open` — 1.5 px → 3 px, same region / user
+colour. Nothing else differs from A. Code default stays A; C is one constant (`OUTER_FRAME`). Build + screenshots only.
+
+## 第二轮 C tasks
+
+- [x] Code: `OUTER_FRAME: "normal" | "thick"` → `data-mytree-frame` on `[data-mytree]`; C CSS scoped to 我的节点
+- [x] Gates: tsc, build, eslint + prettier on changed files
+- [x] Lab (prod-DB copy, netns, read-only prod snapshot overlay): fork.188 | round 1 | A | B | C shots + checks (A re-run)
+- [x] Gallery: C column in every 「第二轮」 shot (index.html backed up first)
+- [x] Commit, push, CI green (code e360f604 → CI 46319190734 green: frontend, agent, backend, PG contract)
+- [x] Ledger line 348 (backup first); delete lab DB copy + snapshot + tokens; summary
+
+## 第二轮 C — what changed
+
+- `pages/landing.tsx`: `const OUTER_FRAME: "normal" | "thick" = "normal"` → `data-mytree-frame` on `[data-mytree]`
+  (next to `data-mytree-outline`). Code default stays A (`"normal"`); C = flip that one constant.
+- `styles/globals.css`: `[data-mytree-frame="thick"] .flvx-mytree-section-open { border-width: 3px; padding: 2.5px }`.
+  `.flvx-mytree-section-open` = the open 地区 frame (只看我的) and the open 用户 frame (全部用户); same colour as A
+  (light `rgb(region / .5)`, dark `rgb(region / .55)` — e.g. 香港 amber, liuchen violet, me lime, admins blue), same fill,
+  radius, margin. Only inside 我的节点 (`[data-mytree]` exists only there); 转发 / 隧道 / 服务器 pages untouched.
+- Today's frame is declared 1.5 px but Chromium draws it 1 px (border widths snap down to whole px), so A's border +
+  padding = 1 + 4.5 = 5.5 px. C keeps that sum (3 + 2.5): the line grows inwards, the outer edge stays where it is, so
+  nothing inside moves, the frame takes no extra width (360 / 390 px) and no sticky offset changes (none needed a fix).
+- Collapsed 地区 / 用户 pills are headers, not frames — unchanged in C. wings (normal user, flat layout) has no outermost
+  frame, so C = A for him.
+
+## 第二轮 C — tests
+
+- tsc 0; `npm run build` ok; eslint 0 on landing.tsx; prettier clean on landing.tsx and on the new CSS block.
+- Lab (runs/my-nodes-server-flat-r3/lab: branch paneld on a prod-DB copy in `unshare -n -m`, read-only prod snapshot
+  overlay; fronts: fork.188 dist / round 1 dist / round 3 dist (A; B and C = attribute flips) / round 2 dist (A0 control)),
+  all six looks in one run from the same data: 120 shots, **447/447 checks**:
+  - round-2 checks re-run (A = fork.188 except the accent bar, no empty-server divider, sticky / hover as fork.188, B = A
+    without outline) — all pass;
+  - A unchanged: round-3 build = round-2 build for every measured box, rect, line, frame, sticky pin, hover, overflow (56);
+  - C: frame border 3 px on all 4 sides (A 1 px drawn), colour / fill / radius / margin / outer box = A, padding 2.5 px;
+    every server / 外部节点 box, header, footer, pill, connector lines and rects = A; 地区 / 用户 header + 「收起」 footer
+    + server grid = A; sticky server and 地区 / 用户 headers pin exactly where A's do (只看我的 + 全部用户, phone +
+    desktop); hover = A; no overflow at 360 / 390 / 1440 (rows, page scroll width, frame inside the viewport); wings: no
+    frame, C = A; no console errors except the panel's by-design `404 /api/v1/probe/host` (same on fork.188).
+- Pixel diff (work/tools/pixdiff.cjs): A vs C — every changed pixel lies in the outermost frame band (0 outside, 16 shots),
+  wings 0 changed pixels; A (round-3 build) vs A0 (round-2 build) — 19/20 shots pixel-identical, 1 shot 230 pixels in the
+  crop's top 2 rows (outside the frame) off by 1/255 (render noise).
+- Gallery http://104.145.236.29:8791/my-nodes-server-flat/ — 「第二轮」 rows now fork.188 | 第一轮 | A | B | C; all five
+  re-shot from one snapshot so they compare 1:1 (previous page + round-2 PNGs in runs/my-nodes-server-flat-r3/gallery-bak/).
+- Merge check vs the fork.189 branch (a6e5d7f9): `git merge-tree` clean.
+- Lab DB copy, prod snapshot, lab JWT secret and paneld binary deleted after the shots.
+
+## 第二轮 C — decisions / open
+
+- Recommend C (outer layer thick, server thin, node white card = three layers apart; in dark mode A's 1 px region frame
+  is barely visible). Code default stays A until the user picks; switch = `OUTER_FRAME = "thick"`.
+- Open: B / C pick; the 全部用户 「以下服务器没有用户节点 · N 台」 line (kept on purpose in round 2).
+
+## 第二轮 C — status
+
+Built, not released (ships later with a batch). Not tagged, nothing written to prod, no OTA, no panel swap.
