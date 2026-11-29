@@ -139,7 +139,7 @@ side (/old-server-card/): 「服务器那个 UI 可以不用改，就是这样�
 - [x] F. Real-data lab (copy of the prod DB, netns, test-v2) → gallery section 「第二轮」 at the top (headers, blocked
       button, empty cards user + admin, light + dark, phone, round-1 vs round-2 crops); rename shots removed; DB
       copy deleted.
-- [ ] G. Push, CI green, notes here + summary.
+- [x] G. Push, CI green, notes here + summary.
 
 ### Round 2 results
 
@@ -162,3 +162,6 @@ side (/old-server-card/): 「服务器那个 UI 可以不用改，就是这样�
   forwards, duplicate create refused). Checks 35/35 + round-1 crop run 1/1, 0 page errors. Gallery section
   「第二轮」 on top of http://104.145.236.29:8791/my-nodes-v2/ (48 new shots incl. round-1 vs round-2 crops at 2×);
   the 3 rename shots deleted; round-1 shots kept below with a note that ✎改名 is gone.
+- CI 46227628954 (feature branch @ d2ef886f): frontend, backend, PG contract, agent green. Lab DB copy, prod
+  snapshot and lab secret deleted. Release: panel only, no DB migration, no OTA; waits for the user's OK on the
+  round-2 shots (no fork number claimed).
