@@ -1836,13 +1836,18 @@ export default function LandingPage() {
     </div>
   );
   // Region / user header: one aggregated ⚠ = how many servers have one.
+  // A user header (全部用户) counts only that user's own node problems — a
+  // server-wide admin reason would repeat on every user with a node there.
   const aggregateWarn = (
     list: { group: NodeServerGroup; server?: LandingServer }[],
+    ownOnly = false,
   ) => {
     const hits = list
       .map(({ group, server }) => ({
         name: group.name,
-        warnings: warningsOf(group, server),
+        warnings: warningsOf(group, server).filter(
+          (warning) => !ownOnly || warning.key.startsWith("node-"),
+        ),
       }))
       .filter((hit) => hit.warnings.length > 0);
 
@@ -2035,6 +2040,7 @@ export default function LandingPage() {
               group,
               server: serverById.get(group.serverId),
             })),
+            true,
           )}
           {user.admin && (
             <Pill title="管理员账号" tone="cyan">
