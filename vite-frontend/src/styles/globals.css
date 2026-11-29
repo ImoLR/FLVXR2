@@ -3121,11 +3121,14 @@ td.flvx-rule-tree-dim > * {
   --flvx-tree-line: rgba(129, 140, 248, 0.5);
 }
 
-.flvx-mytree-ext > [data-group-header][aria-expanded="false"] {
+.flvx-mytree-ext:not(.flvx-mytree-flat)
+  > [data-group-header][aria-expanded="false"] {
   background: rgba(99, 102, 241, 0.07);
 }
 
-.dark .flvx-mytree-ext > [data-group-header][aria-expanded="false"] {
+.dark
+  .flvx-mytree-ext:not(.flvx-mytree-flat)
+  > [data-group-header][aria-expanded="false"] {
   background: rgba(129, 140, 248, 0.09);
 }
 
@@ -3258,6 +3261,111 @@ td.flvx-rule-tree-dim > * {
 
 .flvx-mytree-section-open > .flvx-landing-region-footer {
   margin-top: 10px;
+}
+
+/* Plan 348: the server layer is flat (user 11-30 「一层一层套下来的就有点乱」).
+   A server — with nodes, without nodes, open or closed — has no border, no
+   card background and no shadow; opening it only turns the chevron (no teal
+   header tint, no accent bar, no tinted footer). Its node cards hang off the
+   teal tree line (the rules-page `flvx-rule-tree-*` colour) that drops from
+   under the chevron; the node cards and their 转发 rows are unchanged. The
+   地区 / 用户 frame around the servers stays as it is (plan 339 r3).
+   The 全部用户 「外部节点」 group sits among the servers → same flat look with
+   its indigo line. The radius only shapes the focus glow outline. */
+.flvx-mytree-flat {
+  --flvx-tree-line: rgba(13, 148, 136, 0.45);
+  --flvx-tree-x: 30px;
+  position: relative;
+  border-radius: 12px;
+  scroll-margin-top: env(safe-area-inset-top, 0px);
+}
+
+.dark .flvx-mytree-flat {
+  --flvx-tree-line: rgba(45, 212, 191, 0.5);
+}
+
+.flvx-mytree-flat.flvx-mytree-ext {
+  --flvx-tree-line: rgba(79, 70, 229, 0.4);
+}
+
+.dark .flvx-mytree-flat.flvx-mytree-ext {
+  --flvx-tree-line: rgba(129, 140, 248, 0.5);
+}
+
+@media (max-width: 767.98px) {
+  .flvx-mytree-flat {
+    --flvx-tree-x: 22px;
+  }
+}
+
+/* The open server's line starts under the chevron (top row of the header). */
+.flvx-mytree-flat-head-open {
+  position: relative;
+}
+
+.flvx-mytree-flat-head-open::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--flvx-tree-x) - 1px);
+  top: 42px;
+  bottom: 0;
+  width: 2px;
+  background: var(--flvx-tree-line);
+  pointer-events: none;
+}
+
+/* The line is translucent: its pieces meet end to end (no darker overlap) —
+   the trunk of a node reaches up exactly the grid gap (gap-3). */
+.flvx-mytree-flat .flvx-landing-tree-one {
+  --flvx-tree-gap: 12px;
+}
+
+/* 「收起 · 名称」 without a box: no border, no tint, a neutral pill. */
+.flvx-tree-flat-footer {
+  cursor: pointer;
+}
+
+.flvx-tree-flat-footer .flvx-rule-group-footer-pill {
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+}
+
+.flvx-tree-flat-footer:hover .flvx-rule-group-footer-pill {
+  background: rgba(100, 116, 139, 0.2);
+}
+
+.dark .flvx-tree-flat-footer .flvx-rule-group-footer-pill {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.dark .flvx-tree-flat-footer:hover .flvx-rule-group-footer-pill {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+/* Sibling servers: space instead of boxes ("space"); the "line" variant puts
+   one hairline in the middle of the same gap (never next to the 「以下服务器
+   还没有节点」 divider). */
+.flvx-mytree-servers {
+  row-gap: 10px;
+}
+
+.flvx-mytree-servers[data-mytree-sep="line"] {
+  row-gap: 6px;
+}
+
+.flvx-mytree-servers[data-mytree-sep="line"]
+  > [data-mytree-item="server"]
+  + [data-mytree-item="server"] {
+  padding-top: 6px;
+  border-top: 1px solid rgba(100, 116, 139, 0.2);
+}
+
+.dark
+  .flvx-mytree-servers[data-mytree-sep="line"]
+  > [data-mytree-item="server"]
+  + [data-mytree-item="server"] {
+  border-top-color: rgba(148, 163, 184, 0.18);
 }
 
 /* Plan 339 r3 → r4: the slots on 「＋ 节点」 as a small vertical meter
