@@ -12,43 +12,71 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
 
 ## Checklist
 
-- [ ] 1. Region (and admin 全部用户 用户) → server: no indent, no connector lines, no line from the region
+- [x] 1. Region (and admin 全部用户 用户) → server: no indent, no connector lines, no line from the region
       chevron; region header / accordion / 「收起 · 地区」 footer unchanged. Server → node → forward keeps its
       tree line.
-- [ ] 2. One server card for servers with and without nodes (same frame, same 4 rows). Empty server: row 4
+- [x] 2. One server card for servers with and without nodes (same frame, same 4 rows). Empty server: row 4
       「还没有节点」, no chevron (a spacer keeps names aligned), not expandable. Order kept (with nodes first);
       「以下服务器还没有节点」 divider decision recorded in the report.
-- [ ] 3. Row 4 = ONE small text line 「N 个节点 · 已用 X GB」 (the viewer's own nodes on that server, billed). A
+- [x] 3. Row 4 = ONE small text line 「N 个节点 · 已用 X GB」 (the viewer's own nodes on that server, billed). A
       user with a traffic cap on that server (POST /traffic/servers, users only) gets 「已用 U / L GB」 instead.
       Explain V1 「已用」 vs 「计费流量」 in the report.
-- [ ] 4. Row 2 chips = info only: 妙妙屋共享 (admin, shared only) / 链式 · N (admin, chain-only), 「双向 · 1×」
+- [x] 4. Row 2 chips = info only: 妙妙屋共享 (admin, shared only) / 链式 · N (admin, chain-only), 「双向 · 1×」
       (always), 「协议 · N ⌄」 (one count chip, tap lists them; 1 protocol = its name).
-- [ ] 5. 出站 pill not blue: one colour family (WCAG AA light + dark) for 强制 IPv4 / 强制 IPv6 / WARP / 代理 …;
+- [x] 5. 出站 pill not blue: one colour family (WCAG AA light + dark) for 强制 IPv4 / 强制 IPv6 / WARP / 代理 …;
       直连 = the quiet member of the same family. Every EgressPill on the page follows.
-- [ ] 10. Row 3 = own line 「出口：<pill>」 on every server card (直连 too), server's real default outbound; all
+- [x] 10. Row 3 = own line 「出口：<pill>」 on every server card (直连 too), server's real default outbound; all
       of the viewer's nodes there chained to the same 外部节点 → 「出口：链式代理 → X」 (orange, failed red).
       Node card keeps its own 「出口：X」 / 「链式代理 → X」 when it differs.
-- [ ] 6. Warnings out of the chip line: ONE ⚠ per server right of the status pill → popover listing every
+- [x] 6. Warnings out of the chip line: ONE ⚠ per server right of the status pill → popover listing every
       warning (admin attention reasons, Core 待升级 waiting, 妙妙屋 sync / notice / 共享暂不可用, node problems,
       server 可用至 soon, user traffic cap ≥ 90 %, 扫描禁用 create block) with its text and jump/action (去设置 /
       共享详情 / 查看节点). No ⚠ after the name, no ⚠ corner on 设置. Region / user header: one aggregated ⚠
       with count, nothing else. Admin-only warnings stay admin-only.
-- [ ] 7. At most one small icon box per server: one 「⋯」 menu = server facts (详情) + 设置 / 共享详情 / 删除 (admin).
-- [ ] 8. 「＋ 节点」 = compact solid green pill top-right of the header (clearly above the node row's light round ＋);
+- [x] 7. At most one small icon box per server: one 「⋯」 menu = server facts (详情) + 设置 / 共享详情 / 删除 (admin).
+- [x] 8. 「＋ 节点」 = compact solid green pill top-right of the header (clearly above the node row's light round ＋);
       blocked = grey 🔒 + short reason that fits a 360 px phone (fixes the fork.185 「不能创建 · 共享暂不可用」
       overflow); tap = full reason.
-- [ ] 11. 转发 page: 「复制一条」 → 「复制」 (desktop, phone, card view); tooltip 「复制（新建一条相同设置的转发）」.
-- [ ] 12. 订阅 bar under the 我的节点 title (users + admin 只看我的; hidden in 全部用户 and when 订阅 is off):
+- [x] 11. 转发 page: 「复制一条」 → 「复制」 (desktop, phone, card view); tooltip 「复制（新建一条相同设置的转发）」.
+- [x] 12. 订阅 bar under the 我的节点 title (users + admin 只看我的; hidden in 全部用户 and when 订阅 is off):
       has subs → 「推荐用订阅…」 + 复制订阅 + 二维码 (several → picker); none → 「创建订阅 ›」 → /sub. Reuses
       /sub/list + the sub page QR dialog look; no backend change.
-- [ ] 13. Forward / 线路机加速 / 端口转发 child rows: split pill 「复制链接 | ▦」; ▦ opens the node-link dialog
+- [x] 13. Forward / 线路机加速 / 端口转发 child rows: split pill 「复制链接 | ▦」; ▦ opens the node-link dialog
       titled 「二维码 · 名称」 with the QR open. Same on phone. 转发 page rows unchanged.
-- [ ] 9. Everything else of fork.185 unchanged (node cards, forwards, chain rows, focus ring, admin 删除, search,
+- [x] 9. Everything else of fork.185 unchanged (node cards, forwards, chain rows, focus ring, admin 删除, search,
       只看我的 / 全部用户, no rename).
-- [ ] G1. Gates: tsc, eslint on changed files, npm run build; backend untouched unless needed.
-- [ ] G2. Lab on a copy of the prod DB (netns, no agents) + read-only prod overlay; shots phone 390 first, desktop,
+- [x] G1. Gates: tsc, eslint on changed files, npm run build; backend untouched unless needed.
+- [x] G2. Lab on a copy of the prod DB (netns, no agents) + read-only prod overlay; shots phone 390 first, desktop,
       light + dark: ① regions collapsed ② region open, servers collapsed (with + without nodes) ③ server expanded
       ④ ⚠ popover ⑤ 协议 · N popover ⑥ ⋯ menu ⑦ create normal + blocked ⑧ 订阅 bar (with / without)
       ⑨ forward child QR ⑩ 转发页 「复制」; fork.185 vs new crops; 360 px long name.
       Gallery /root/mmwx-preview/my-nodes-v3/. Lab DB copy deleted.
-- [ ] G3. Commit, push, CI green; summary /root/flvx-workers/runs/my-nodes-v3/summary.md.
+- [x] G3. Commit, push, CI green; summary /root/flvx-workers/runs/my-nodes-v3/summary.md.
+
+## Result (build only, 2026-11-29 TW)
+
+- Code: `my-tree-card.tsx` (4-row card parts: warnings + ⚠ popover, 「⋯」 menu, info chips, 出口 line),
+  `sub-bar.tsx` (订阅 bar), `landing.tsx` (one card for every server, flat region / user lists, caps from
+  /traffic/servers), `chain-links.tsx` (split 「复制链接 | ▦」), `pill.tsx` (出口 family), `my-tree-server.tsx`
+  (old chip / fact / ⓘ helpers removed), `globals.css`, `forward.tsx` (复制). No backend change, no DB change.
+- 出口 colour: solid `#007595` (Tailwind v4 cyan-700), white text 5.28:1 light + dark; 直连 = tinted
+  cyan-800 / cyan-200 ink; 封锁 red; 链式代理 orange (unchanged). 「＋ 节点」 green-700 `#008236`, 4.95:1.
+- 计费流量 (fork.180 V1): `server.usedBytes` = billed bytes of EVERY user's nodes on that server (admin
+  only); 「已用」 = only the viewer's own nodes. PQS TW 0.42 vs 11.72 GB = imolr's nodes vs all users (jiuwei).
+  Now the card shows only the viewer's number; the ⋯ menu keeps the all-users figure as 「全部用户已用」.
+  A user with a traffic cap on the server (user_server_quota; native = `node:<node id>`, shared =
+  `landing:<id>`) sees 「已用 U / L GB」 (what the cap counts) + a ⚠ at ≥ 90 %.
+- Divider 「以下服务器还没有节点」 kept (explains why those cards have no chevron).
+- 订阅 bar wording: subscriptions do NOT add new panel nodes by themselves (refs are picked one by one), so
+  the bar says 「多个节点一个链接导入，换 IP / 换入口后更新订阅就同步」 instead of 「新增节点自动同步」.
+  Compact (name + buttons only) after the first copy, per browser + account.
+- User header in 全部用户: ⚠ counts only that user's node problems (server-wide admin reasons stay on the
+  server card's ⚠). Region headers count every server with a warning; 「离线 N」 pill kept (status).
+- Phones: long names wrap (≤ 3 lines, break at spaces) instead of 「Boil …」; 360 px shot checked.
+- Gates: tsc clean; eslint clean on changed files (forward.tsx: 16 errors / 688 warnings before AND after —
+  pre-existing, untouched); `npm run build` OK; CI Build Check green.
+- Lab: branch paneld + dist on a copy of the prod DB in `unshare -n -m` + read-only prod list snapshot;
+  test-v2 via lab APIs + lab-only 50 GB cap; full shot run 111/113 checks (the 2 misses = the script did not
+  open the collapsed 转发 groups; fixed, re-run 5/5), later re-runs 41/41, 50/50, 4/4; sub tokens masked,
+  QR shots on lab-only credentials. DB copy, snapshot and binary deleted afterwards. Gallery:
+  http://104.145.236.29:8791/my-nodes-v3/
