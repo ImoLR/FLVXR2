@@ -3281,6 +3281,17 @@ td.flvx-rule-tree-dim > * {
   border-width: 0;
 }
 
+/* Variant C (gallery, `OUTER_FRAME = "thick"`): the outermost frame (open
+   地区 / 全部用户 用户 frame) 3 px, same region / user colour. Today's 1.5 px
+   is drawn 1 px by Chromium (border widths snap down to whole px), so A's
+   border + padding = 5.5 px; C keeps that sum (3 + 2.5): the line grows
+   inwards, the header, server boxes and sticky offsets do not move and the
+   frame takes no extra width. */
+[data-mytree-frame="thick"] .flvx-mytree-section-open {
+  border-width: 3px;
+  padding: 2.5px;
+}
+
 /* Plan 339 r3 → r4: the slots on 「＋ 节点」 as a small vertical meter
    (battery look): one short bar per slot, filled from the bottom = used,
    outline = still free, faint = held back by the user's total node cap.

@@ -473,6 +473,13 @@ const GLOW_MS = 15000;
 // keeps its thin outline (shipped); "none" = no outline (gallery variant B).
 const SERVER_OUTLINE: "thin" | "none" = "thin";
 
+// Plan 348 round 2 C: the outermost frame of 我的节点 (an open 地区 frame in
+// 只看我的, an open 用户 frame in 全部用户). "normal" = 1.5 px declared, drawn
+// 1 px by Chromium (shipped, A); "thick" = 3 px in the same region / user
+// colour (gallery variant C; the line grows inwards, so every box inside
+// stays where it is).
+const OUTER_FRAME: "normal" | "thick" = "normal";
+
 export default function LandingPage() {
   const admin = isAdmin();
   const h5 = useH5Mode();
@@ -2507,6 +2514,7 @@ export default function LandingPage() {
         <div
           className="space-y-3"
           data-mytree=""
+          data-mytree-frame={OUTER_FRAME}
           data-mytree-layout={
             !mineOnly ? "users" : mineRegionMode ? "regions" : "flat"
           }
