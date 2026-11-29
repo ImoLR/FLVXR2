@@ -53,6 +53,17 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
       Gallery /root/mmwx-preview/my-nodes-v3/. Lab DB copy deleted.
 - [x] G3. Commit, push, CI green; summary /root/flvx-workers/runs/my-nodes-v3/summary.md.
 
+### Round 2 (addendum 1, user ~17:40 TW)
+
+- [x] 14. Whole card = tap target: anywhere on a server card (rows 1–4) toggles it; node card (desktop) / node
+      row (phone) anywhere toggles its existing fold; region + 全部用户 user headers whole bar. Own-action
+      elements opt out (协议 · N, ⚠ + popover, ⋯ + items, ＋ 节点 / 🔒 reason, 复制链接 | ▦, node ＋, QR dialog,
+      links, text selection, portals). One onClick on the card root, Enter/Space on the focusable toggle,
+      aria-expanded, pointer cursor; empty servers stay static; the open children area never toggles the server.
+- [x] R2-G. Gates (tsc, eslint changed files, build), lab shots (tap rows / node lower part / popover no-bubble
+      / desktop pair) + automated tap check, gallery index, commit, push, CI green, summary
+      /root/flvx-workers/runs/my-nodes-v3-r2/summary.md.
+
 ## Result (build only, 2026-11-29 TW)
 
 - Code: `my-tree-card.tsx` (4-row card parts: warnings + ⚠ popover, 「⋯」 menu, info chips, 出口 line),
@@ -80,3 +91,28 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
   open the collapsed 转发 groups; fixed, re-run 5/5), later re-runs 41/41, 50/50, 4/4; sub tokens masked,
   QR shots on lab-only credentials. DB copy, snapshot and binary deleted afterwards. Gallery:
   http://104.145.236.29:8791/my-nodes-v3/
+
+## Round 2 result (item 14, build only, 2026-11-29 TW)
+
+- Wiring: `isCardTap(event)` in `components/tree-group.tsx` = the click landed on the card itself — not on a
+  control with its own action (`button, a[href], input, textarea, select, label, [role=button|menuitem|menu|
+  dialog|listbox|option], [data-no-toggle]`; the card's own toggle carries `data-card-toggle`), not inside a
+  portal (React bubbles popovers / dialogs through the tree, the DOM node is outside the card), not the end of
+  a text selection inside the card. `TreeGroupHeader guardTaps` opts in (server cards, region + 全部用户 user
+  headers, 外部节点 group); other pages keep the old header unchanged.
+- Server card: one onClick on the header root that holds rows ①–④ (fork.185 had a stop wrapper on row ④ —
+  that was the user's 「整个区间没有覆盖到」; round 1 already removed it, round 2 adds the guard). Opened
+  node list is outside the header → never toggles the server. Empty servers stay static (no pointer).
+- Phone node row: onClick on the row root (header + open details); the header stays the focusable toggle
+  (Enter / Space, `aria-expanded`); buttons inside the details keep their own action.
+- Desktop node card (had no toggle): with child rows the whole card folds / unfolds them, open by default
+  (fork.185 look unchanged); folded = one 「展开 N 条」 row; an arrival (glow) on a row of a folded node
+  reopens it; `role=button` + `tabIndex` + `aria-expanded` + Enter / Space on the card.
+- Lab check (shots.cjs `ONLY=tap`, phone + desktop): 57/57 — rows ①–④ each flip `aria-expanded`, region and
+  user headers, Enter / Space; 协议 · N / ⚠ / ⋯ / ＋ 节点 / 🔒 (+ clicks inside their popover or dialog),
+  复制链接 / ▦ (+ inside the QR dialog), forward-row taps and node buttons do not.
+- Gates: tsc clean, eslint clean on the 3 changed files, `npm run build` OK, CI 46250803730 green.
+
+- Full lab regression (all round-1 sections + tap) on the round-2 build: 169/169. Lab DB copy, prod snapshot
+  and lab paneld deleted afterwards. Gallery: section 「第 14 项（第二轮）」 at the top (r2-*.png), round-1
+  shots unchanged.
