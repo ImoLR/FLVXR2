@@ -91,9 +91,18 @@ func newFakeIPLab(t *testing.T) *fakeIPLab {
 }
 
 // tick advances the clock by one check interval and runs a round.
-func (l *fakeIPLab) tick() { l.now = l.now.Add(60 * time.Second); l.c.round(context.Background(), false) }
+func (l *fakeIPLab) tick() {
+	l.now = l.now.Add(60 * time.Second)
+	l.c.round(context.Background(), false, false)
+}
 
-func (l *fakeIPLab) connect() { l.now = l.now.Add(time.Second); l.c.round(context.Background(), true) }
+// connect is a new session whose on-connect report is due (the first one).
+func (l *fakeIPLab) connect() { l.connectDue(true) }
+
+func (l *fakeIPLab) connectDue(due bool) {
+	l.now = l.now.Add(time.Second)
+	l.c.round(context.Background(), true, due)
+}
 
 func (l *fakeIPLab) wantSends(stage string, want ...[2]string) {
 	l.t.Helper()
@@ -250,8 +259,8 @@ func TestPublicIPCheckerErrorLogsRateLimited(t *testing.T) {
 	if errLines != 1 {
 		t.Fatalf("error lines in 52 min = %d: %q", errLines, l.logs[base:])
 	}
-	for i := 0; i < 12; i++ {
-		l.tick() // past the hour: the summary line repeats once
+	for i := 0; i < 6*60; i++ {
+		l.tick() // past 6 h: the summary line repeats once
 	}
 	l.panelErr[famV6] = nil
 	l.tick()
@@ -313,7 +322,7 @@ func TestPublicIPCheckerRunLoop(t *testing.T) {
 	}
 	online = true
 	mu.Unlock()
-	c.kickConnect()
+	c.kickConnect(true)
 	time.Sleep(150 * time.Millisecond)
 	cancel()
 	<-done
@@ -421,4 +430,89 @@ func whoamiTestTLS(t *testing.T) (server, client *tls.Config) {
 	client = roots.Clone()
 	client.ServerName = "panel.test" // the cert's name; the test dials localhost
 	return &tls.Config{Certificates: []tls.Certificate{cert}}, client
+}
+
+// An IPv4-literal panel address (7 nodes dial 104.145.236.29:63665): IPv6 is
+// never asked from the panel and never logged as a failure; the fallback
+// covers it at most every 5 minutes and a change still needs two sightings.
+func TestPublicIPCheckerLiteralPanelOtherFamily(t *testing.T) {
+	l := newFakeIPLab(t)
+	const a, x, y = "185.36.192.124", "2407:cdc0:d003:2c06:badb:71b:f533:104d", "2407:cdc0:d003:2c06::99"
+	l.c.noPanelPath = func(f ipFamily) bool { return f == famV6 }
+	l.panel[famV4], l.fb[famV6] = a, x
+	l.connect()
+	l.wantSends("connect", [2]string{a, x})
+	base := len(l.logs)
+	for i := 0; i < 60; i++ {
+		l.tick()
+	}
+	if l.asks[famV6] != 0 || l.fbCalls[famV6] != 13 || len(l.logs) != base {
+		t.Fatalf("60 min: v6 asks %d, v6 fallback %d (want 13 = connect + every 5 min), logs %q", l.asks[famV6], l.fbCalls[famV6], l.logs[base:])
+	}
+	l.fb[famV6] = y
+	for i := 0; i < 10; i++ {
+		l.tick()
+	}
+	l.wantSends("v6 change via fallback", [2]string{a, x}, [2]string{a, y})
+	if l.asks[famV4] < 70 {
+		t.Fatalf("IPv4 still asked every round: %d", l.asks[famV4])
+	}
+}
+
+// PQS TW 11-29 04:03: the check saw the new IPv4 and wrote the report into the
+// old IPv4 WS, which was already dead (the pong timeout noticed 29 s later);
+// the new session then held the same value back (spacing) and the panel never
+// got it. A report sent after the panel's last frame on its session is resent
+// by the next session at once.
+func TestPublicIPCheckerResendsReportLostWithItsSession(t *testing.T) {
+	l := newFakeIPLab(t)
+	const a, b = "36.232.11.181", "36.232.29.146"
+	l.v6 = false
+	l.panel[famV4] = a
+	l.connect()
+	lastPanelFrame := l.now.Add(30 * time.Minute)
+	l.now = lastPanelFrame.Add(15 * time.Second) // the old WS is dead from here
+	l.panel[famV4], l.fb[famV4] = b, b
+	l.tick() // confirmed (panel + fallback) and written into the dead WS
+	l.wantSends("written", [2]string{a, ""}, [2]string{b, ""})
+	l.now = l.now.Add(29 * time.Second) // pong timeout, reconnect
+	if !l.c.sessionStart(lastPanelFrame) {
+		t.Fatal("a report sent after the last panel frame must be resent")
+	}
+	l.connectDue(false) // not due by the 10-minute rule, same value as sent
+	l.wantSends("resent at once", [2]string{a, ""}, [2]string{b, ""}, [2]string{b, ""})
+	if last := l.logs[len(l.logs)-1]; !strings.Contains(last, "重新上报") {
+		t.Fatalf("resend log = %q", last)
+	}
+	// A report the panel answered after: a later session does not resend.
+	l.now = l.now.Add(5 * time.Minute)
+	if l.c.sessionStart(l.now.Add(-time.Second)) {
+		t.Fatal("delivered report resent")
+	}
+	l.connectDue(false)
+	l.wantSends("not resent", [2]string{a, ""}, [2]string{b, ""}, [2]string{b, ""})
+	// No report yet at all (first session): nothing to resend.
+	l2 := newFakeIPLab(t)
+	if l2.c.sessionStart(time.Time{}) {
+		t.Fatal("resend without any report")
+	}
+}
+
+// Every new session checks: a changed address is reported at once even when
+// the old on-connect report is not due; an unchanged one is not.
+func TestPublicIPCheckerEverySessionReportsAChange(t *testing.T) {
+	l := newFakeIPLab(t)
+	const a, b = "123.204.19.31", "123.204.25.134"
+	l.v6 = false
+	l.panel[famV4] = a
+	l.connect()
+	l.now = l.now.Add(3 * time.Minute)
+	l.connectDue(false)
+	l.wantSends("unchanged, not due", [2]string{a, ""})
+	l.panel[famV4] = b
+	l.connectDue(false)
+	l.wantSends("changed", [2]string{a, ""}, [2]string{b, ""})
+	if l.fbCalls[famV4] != 0 {
+		t.Fatalf("a connect round with a working panel used the fallback: %v", l.fbCalls)
+	}
 }

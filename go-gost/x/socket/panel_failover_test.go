@@ -596,7 +596,7 @@ func sessionReporter(t *testing.T, addr string) *WebSocketReporter {
 	}
 	oldNft, oldIPs := newNftablesManager, reportPublicIPsOnConnect
 	newNftablesManager = func() (NftablesManagerInterface, error) { return nil, nil }
-	reportPublicIPsOnConnect = func(*WebSocketReporter) {}
+	reportPublicIPsOnConnect = func(*WebSocketReporter, bool) {}
 	t.Cleanup(func() { os.Chdir(cwd); newNftablesManager, reportPublicIPsOnConnect = oldNft, oldIPs })
 	w := NewWebSocketReporter("", "s")
 	w.addr = addr

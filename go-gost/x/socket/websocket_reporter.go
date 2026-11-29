@@ -568,6 +568,9 @@ func (w *WebSocketReporter) connect() error {
 	w.entryRateSentSeq = 0
 	w.blocksSent = nil
 	w.session = panelSessionInfo{target: target, scheme: res.scheme, ip: res.ip, startedAt: time.Now()}
+	// Plan 334: the previous session's last panel frame tells whether its last
+	// public-IP report can have arrived (read before the reset below).
+	prevRecv := w.lastRecvAt.Load()
 	w.lastPongAt.Store(0)
 	w.lastRecvAt.Store(0)
 	w.sessionCause = sessionCause{}
@@ -609,14 +612,17 @@ func (w *WebSocketReporter) connect() error {
 	w.initNftablesManager()
 	w.ipv6RA.detect()
 
-	// Do not hold up the WS reader/keepalive on public IP discovery. A node
-	// that reconnects every few minutes does not need a lookup and a report
-	// each time (plan 138): repeat only after publicIPReportEvery or when the
-	// connection leaves from another local address. Between sessions the
-	// plan 334 checker follows changes (public_ip_check.go).
-	if publicIPReportDue(conn.LocalAddr(), time.Now()) {
-		go reportPublicIPsOnConnect(w)
+	// Do not hold up the WS reader/keepalive on public IP discovery. Every new
+	// session runs one plan 334 check (public_ip_check.go): a changed address,
+	// or a report that may have died with the previous session, is sent at
+	// once; unchanged values only when the old on-connect report is due (plan
+	// 138: after publicIPReportEvery or from another local address).
+	var prevAt time.Time
+	if prevRecv > 0 {
+		prevAt = time.Unix(0, prevRecv)
 	}
+	w.publicIPCheck().sessionStart(prevAt)
+	go reportPublicIPsOnConnect(w, publicIPReportDue(conn.LocalAddr(), time.Now()))
 
 	return nil
 }
@@ -649,12 +655,11 @@ func publicIPReportDue(local net.Addr, now time.Time) bool {
 	return true
 }
 
-// reportPublicIPsOnConnect runs once per due session: the plan 334 checker
-// runs a connect round (panel whoami per family, the third-party lookup only
-// for a family the panel could not answer) and reports what it saw. Tests
-// replace it.
-var reportPublicIPsOnConnect = func(w *WebSocketReporter) {
-	w.publicIPCheck().kickConnect()
+// reportPublicIPsOnConnect runs once per session: the plan 334 checker runs a
+// connect round (panel whoami per family, the third-party lookup only for a
+// family the panel could not answer). Tests replace it.
+var reportPublicIPsOnConnect = func(w *WebSocketReporter, due bool) {
+	w.publicIPCheck().kickConnect(due)
 }
 
 // publicIPMessage is the WS report (plan 147). It carries only the v4/v6

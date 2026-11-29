@@ -62,22 +62,57 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
 - [x] On-connect report via the checker; `sendPublicIPs` returns success
 - [x] Agent unit tests: fake panel over tcp4/tcp6, debounce (flaky answer ignored), fallback rate,
       no change = no report, spacing, failed send retried, invalid / wrong-family answers ignored
-- [ ] Netns E2E (scripts/public-ip-e2e): real panel + real agent, NAT router netns, WS on IPv6,
+- [x] Netns E2E (scripts/public-ip-e2e): real panel + real agent, NAT router netns, WS on IPv6,
       SNAT IPv4 change → reported_ip_v4 + fake-CF PUT within ~2 min, WS not reconnected;
       base agent comparison + RSS/CPU/fd numbers
 - [x] go vet + go test (go-backend SQLite ./..., PG handler/repo/contract; go-gost/x socket etc.)
       vs baseline failures
-- [ ] Ledger row (build finished)
-- [ ] Release (next free fork) + panel upgrade + checks
-- [ ] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
+- [x] Ledger row (build finished)
+- [x] Release (next free fork) + panel upgrade + checks
+- [x] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
       Tcscloud Seednet (idle → now; busy → 02–06 TW / quiet moment; never 03:45–04:25 TW);
       post-upgrade node checks
-- [ ] Live proof on Tcscloud Seednet (IPv4 only → WS reconnect path; measure seconds to
-      reported_ip_v4 + CF record via CF API read)
+- [ ] Live proof: Tcscloud Seednet has no IPv6 (no IPv6-WS test possible) → boil's 04:00 TW IP change
+      on PQS TW / Fachost / 马年 / Tcscloud with the new agent (journal + panel DDNS + CF API read)
 - [ ] Ledger → 已发布, memory notes, summary
 
+## Release (11-29 TW)
+- fork.182: tag → 17e37ecc, branch maintenance/3.0.27-fork.182-public-ip-whoami, Images 46173987704,
+  Latest, 10 assets, gost-amd64 sha256 ok (binary contains the whoami path). Panel swap
+  02:17:59–02:18:07 TW; rollback /opt/flvx-svc/rollback/pre-fork182-20261128T181759Z/rollback.sh.
+  Live: `curl -4/-6 https://flvxxht.imgamer.top/api/v1/node/whoami` → dev box v4 / v6 correct.
+  Checks: nodes / landing nodes / forwards identical, 31 redeploys failed=0, Fachost landing revision
+  +2 at startup (benign, seen on earlier swaps), probe 38 nodes on the 2nd read.
+- Agent OTA (panel node/upgrade, backup + restore-agent.sh on each host first), all inside 02–06 TW:
+  Tcscloud Seednet 02:19 (10 s), Boil HKT 99u 02:20 (6 s), Fachost seednet 黑五 02:21 (7 s),
+  PQS TW 02:22 (8 s), Boil Hinet 马年 02:23 (7 s); landing Core PID unchanged on all five; each logged
+  one connect report 「公网 IPv4/IPv6：…（面板看到），已上报面板」. 99u's WS runs over IPv6 (auto) —
+  exactly the case the checker covers.
+- Post-upgrade check (8 forwards ending at these hosts: TW, Soga, 備線·281 / 615 / 280 / 263,
+  khalilgao 沪台 / Nathan): panel diagnose 3/3 OK before and after, last hop p50 within ±3 ms;
+  TCP RTT from AWS HK p50 within ±0.5 ms. No speed test: an agent OTA does not restart the landing
+  Core (the data path, PID unchanged), and a speed run through a user's landing node would take one
+  of his IP slots / quota. Tcscloud: 0 forwards, 0 landing nodes.
+
 ## Nodes that hit the fallback
-(filled after OTA)
+None of the five: from each host `curl -4/-6 https://flvxxht.imgamer.top/api/v1/node/whoami` answered
+the node's own IPv4 and IPv6 (Tcscloud Seednet has no IPv6 → the agent checks IPv4 only). All five use
+addr flvxxht.imgamer.top (CF, A + AAAA). The rest of the fleet: check at the 330 fleet OTA
+(work/whoami-check.sh ALIAS…).
+
+Fleet sweep 11-29 ~02:45 TW (read-only, `curl -4/-6 …/whoami` from each host, work/whoami-fleet.txt):
+- Panel addr = IPv4 literal **104.145.236.29:63665** (direct, not via CF): Bestvm sg 年付, Bestvm JP B,
+  Bestvm US, Bestvm HK STD, Datawave HK 2, Lightlayer TW (no IPv6), Vmsilo TW → IPv4 via whoami works
+  (direct peer address), IPv6 can never reach an IPv4 literal → **IPv6 via the ip.sb fallback (≤ every
+  5 min)**. Follow-up commit 7547c7fa (not released, rides the 330 fleet release): such a family is
+  skipped quietly (no failure count, no log) instead of failing every round + hourly warning.
+- Leikwanhost 沪台IPLC: global IPv6 on the NIC but `curl -6` to CF fails → IPv6 via fallback; IPv4 via
+  CF answers 114.35.6.24 (one of its two egress IPv4s; reported_ip_v4 was 103.246.219.39 from ip.sb) →
+  after its OTA reported_ip_v4 moves once to the panel's view and then stays (no more ip.sb flip).
+  Repeated-failure summary now every 6 h (7547c7fa).
+- No IPv6 on the NIC (IPv4 only, no fallback): Tcscloud Seednet, NexKR, 百度云广州, 阿里广州, Lightlayer TW.
+- All others: both families answered by the panel via CF. 火山广州 / 火山上海 unreachable by ssh (offline,
+  known).
 
 ## Test log (11-29 ~02:05 TW)
 - go-gost/x `go test ./...`: all ok (landing package needs a short TMPDIR: unix socket path > 108 chars
@@ -89,3 +124,32 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
   45.88.0.10 → 45.88.0.20 → reported_ip_v4 + fake-CF PUT after 62 s (panel + ip.sb agreed in one
   round), WS not reconnected. Lab note: in the netns Happy Eyeballs put the WS on IPv4, so the lab
   pins 面板连接 IPv6 only (the check itself still dials both families).
+- Full E2E (18:05–18:17 UTC, result in run dir work/e2e-result.json): **base agent (fork.181 code)**: WS
+  IPv6, connect report 45.88.0.10, SNAT → .20, **180 s later still 45.88.0.10** (bug reproduced).
+  **New agent**: connect report 45.88.0.10 + IPv6; change → reported_ip_v4 45.88.0.20 and fake-CF PUT
+  at **99.6 s**, exactly 1 PUT, WS sessions 1 (no reconnect), log 「公网 IPv4 变化：45.88.0.10 →
+  45.88.0.20（面板 + 备用查询）」. Idle 300 s: 0 reports, 0 CF calls, panel SYNs 1.0/min IPv4 +
+  1.0/min IPv6 (base agent 0 / 0.5 — other agent HTTP). Agent idle 120 s: new CPU 0.275 % RSS 53.5 MB
+  8 threads 10 fds vs base 0.292 % 54.5 MB 8 / 10. Panel log: 0 whoami lines.
+
+## Incident 11-29 04:03 TW and round 2 (fork.183)
+- boil changed PQS TW's IPv4 ~04:02–04:03 (36.232.11.181 → 36.232.29.146). The fork.182 check saw it at
+  04:03:20 (panel + ip.sb agreed) and wrote the report into the old IPv4 WS — the NAT had already
+  dropped that connection, the pong timeout only noticed at 04:03:49. The new session (04:03:50) saw the
+  same value as "sent" and the 65 s spacing held it back; the 10-minute on-connect rule made no further
+  attempt. pqstw / pqs-tw stayed on the old IP; @jiuwei 「TW」 down ~04:03–04:09 (the old reconnect
+  path would have fixed it at 04:03:50, so ~4–5 min worse than fork.177).
+- 04:08 rolled back the agent on PQS TW (fork.177) and Fachost seednet 黑五 (fork.176) (same exposure:
+  优先 IPv4 WS + 「上报出口 IPv4」 record); DDNS updated 04:07:59, 「TW」 diagnose OK 04:09:24 (entry DNS
+  cache 120 s). TG alert sent. restore-agent.sh fixed on all 5 hosts (cp onto a running binary =
+  "Text file busy" → copy + rename).
+- Fachost the same night: WS got an RST at 04:00:23 first → reconnect → report 04:00:25 → DDNS 04:00:26
+  (2–3 s). Tcscloud: WS pong timeout 04:04:12 → report + DDNS 04:04:13 (DDNS source 面板看到).
+- Fix (7697bd0b): a report sent after the panel's last frame on its session is not trusted — the next
+  session resends at once (no spacing, log 「重新上报公网 IP」); every new session runs a check (a changed
+  address is reported at once; unchanged values only when the 10-minute report is due). Unit tests
+  TestPublicIPCheckerResendsReportLostWithItsSession / EverySessionReportsAChange; E2E `--silent N`
+  (IPv4 WS silently dropped by the router + SNAT change, fixed vs fork.182 agent).
+- [ ] fork.183 release + panel swap
+- [ ] OTA fork.183: PQS TW, Fachost seednet 黑五 (back from rollback), Boil HKT 99u, Boil Hinet 马年,
+      Tcscloud Seednet

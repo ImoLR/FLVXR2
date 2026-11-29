@@ -45,7 +45,7 @@ NODE_V4, NODE_V6 = "10.77.0.2", "2a0c:9:0:1::2"
 RTR_IN_V4, RTR_IN_V6 = "10.77.0.1", "2a0c:9:0:1::1"
 RTR_OUT_V4, RTR_OUT_V6 = "45.88.0.254", "2a0c:9:0:2::254"
 PAN_V4, PAN_V6 = "45.88.0.1", "2a0c:9:0:2::1"
-SNAT_OLD, SNAT_NEW = "45.88.0.10", "45.88.0.20"
+SNAT_OLD, SNAT_NEW, SNAT_3 = "45.88.0.10", "45.88.0.20", "45.88.0.30"
 PANEL_PORT, CF_PORT, IPSB_PORT = 26700, 26701, 80
 DOMAIN = "e2e-pqs-tw.imgamer.top"
 CF_TOKEN = "e2e-fake-token"
@@ -124,7 +124,7 @@ class Lab:
         nsx(NS_RTR, "ip", "addr", "add", RTR_IN_V4 + "/24", "dev", "fxpipr0")
         nsx(NS_RTR, "ip", "-6", "addr", "add", RTR_IN_V6 + "/64", "dev", "fxpipr0", "nodad")
         nsx(NS_RTR, "ip", "addr", "add", RTR_OUT_V4 + "/24", "dev", "fxpipr1")
-        for ip in (SNAT_OLD, SNAT_NEW):
+        for ip in (SNAT_OLD, SNAT_NEW, SNAT_3):
             nsx(NS_RTR, "ip", "addr", "add", ip + "/32", "dev", "fxpipr1")
         nsx(NS_RTR, "ip", "-6", "addr", "add", RTR_OUT_V6 + "/64", "dev", "fxpipr1", "nodad")
         nsx(NS_RTR, "ip", "link", "set", "fxpipr0", "up")
@@ -236,11 +236,11 @@ table inet e2ecount {{
         raise AssertionError("timeout waiting for " + what)
 
     # ---- agent ----
-    def run_agent(self, binary, tag):
+    def run_agent(self, binary, tag, family="ipv6_only"):
         d = self.scratch / f"agent-{tag}"
         d.mkdir(exist_ok=True)
         (d / "config.json").write_text(json.dumps({"addr": f"http://panel.e2e:{PANEL_PORT}", "secret": self.secret, "node_id": self.node_id,
-                                                   "panel_ip_family": "ipv6_only", "http": 0, "tls": 0, "socks": 0, "block_other": 0}))
+                                                   "panel_ip_family": family, "http": 0, "tls": 0, "socks": 0, "block_other": 0}))
         if not (d / "gost.json").exists():
             (d / "gost.json").write_text("{}")
         env = dict(os.environ, GOMAXPROCS="2", TMPDIR=str(self.scratch))
@@ -278,6 +278,43 @@ table inet e2ecount {{
         m = re.findall(r"WebSocket 连接建立成功 \([^)]*remote=(IPv[46])", self.agent_log(tag))
         return m[-1] if m else "?"
 
+    # ---- the PQS TW 11-29 04:03 race (plan 334 r2) ----
+    def silent_v4(self, binary, tag):
+        """WS over IPv4; the router silently drops the WS flow (the NAT forgot it) at the same
+        moment the egress IPv4 changes. The check sees the new IP first in ~75 % of runs and writes
+        the report into the dead WS; the next session must resend it."""
+        self.db("UPDATE node SET panel_ip_family = 'ipv4_only' WHERE id = ?", (self.node_id,), write=True)
+        self.snat(SNAT_NEW)
+        time.sleep(65)  # the panel drops any report within a minute of the previous one
+        agent = self.run_agent(binary, tag, family="ipv4_only")
+        self.wait("connect report", lambda: SNAT_NEW in self.agent_log(tag) and self.node_row()[0] == SNAT_NEW, timeout=90)
+        self.wait("record", lambda: self.cf_record() == SNAT_NEW, timeout=30)
+        assert self.ws_family(tag) == "IPv4", self.ws_family(tag)
+        out = nsx(NS_NODE, "ss", "-Htn", "state", "established", "dst", f"{PAN_V4}:{PANEL_PORT}").stdout.split()
+        port = [x for x in out if x.startswith(NODE_V4 + ":")][0].split(":")[1]
+        time.sleep(5)
+        t0 = time.time()
+        nsx(NS_RTR, "nft", "insert", "rule", "inet", "e2ecount", "synfwd", "tcp", "sport", port, "ip", "saddr", NODE_V4, "drop")
+        nsx(NS_RTR, "nft", "insert", "rule", "inet", "e2ecount", "synfwd", "tcp", "dport", port, "ip", "daddr", NODE_V4, "drop")
+        self.snat(SNAT_3)
+        ok = True
+        try:
+            self.wait("reported_ip_v4 follows", lambda: self.node_row()[0] == SNAT_3, timeout=240, step=0.5)
+            self.wait("record follows", lambda: self.cf_record() == SNAT_3, timeout=30, step=0.2)
+        except AssertionError:
+            ok = False
+        dt = round(time.time() - t0, 1)
+        log = [l for l in self.agent_log(tag).splitlines() if re.search(r"公网|WebSocket 连接建立成功|WebSocket连接已关闭", l)]
+        changed = next((i for i, l in enumerate(log) if "公网 IPv4 变化" in l and SNAT_3 in l), None)
+        closed = next((i for i, l in enumerate(log) if "WebSocket连接已关闭" in l), None)
+        race = changed is not None and closed is not None and changed < closed
+        res = {"ok": ok, "seconds": dt, "race_hit": race, "reported": self.node_row()[0], "cf": self.cf_record(),
+               "agent_lines": [re.sub(r"\?[^ ]*", "", l)[:160] for l in log[-6:]]}
+        self.stop(agent)
+        self.wait("node offline", lambda: self.node_row()[2] == 0, timeout=40)
+        nsx(NS_RTR, "nft", "flush", "chain", "inet", "e2ecount", "synfwd")
+        return res
+
     # ---- scenario ----
     def run(self):
         a = self.a
@@ -298,6 +335,16 @@ table inet e2ecount {{
         # IPv6 there; in this lab Happy Eyeballs picks IPv4, so pin it).
         self.db("UPDATE node SET panel_ip_family = 'ipv6_only' WHERE id = ?", (self.node_id,), write=True)
         self.log(f"node {self.node_id}: DDNS {DOMAIN} A source=reported keepAddress, 面板连接 IPv6 only")
+
+        if a.silent:
+            for i in range(a.silent):
+                for tag, binary in (("fix", a.agent),) + ((("old182", a.old182),) if a.old182 else ()):
+                    r = self.silent_v4(binary, f"{tag}{i}")
+                    self.result.setdefault("silent_v4", []).append({"agent": tag, **r})
+                    self.log(f"silent-v4 {tag} run {i}: {r}")
+            (self.scratch / "result.json").write_text(json.dumps(self.result, indent=2, ensure_ascii=False))
+            self.log("SILENT DONE")
+            return
 
         if a.base_agent:
             self.snat(SNAT_OLD)
@@ -386,6 +433,8 @@ def main():
     ap.add_argument("--idle", type=int, default=300)
     ap.add_argument("--base-wait", type=int, default=180)
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--silent", type=int, default=0, help="only the IPv4 silent-drop race, N runs per agent")
+    ap.add_argument("--old182", help="fork.182 agent for the silent-drop comparison")
     a = ap.parse_args()
     pathlib.Path(a.scratch).mkdir(parents=True, exist_ok=True)
     lab = Lab(a)
