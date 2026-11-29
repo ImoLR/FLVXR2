@@ -1,4 +1,4 @@
-# 337 — 规则告警全部发 Telegram（plan 330 第二轮，随 fork.184 发布）
+# 337 — 规则告警全部发 Telegram（plan 330 第二轮，随 fork.184 发布）— DONE (released + fleet rolled 11-30 02:01 TW)
 
 Branch `feature/3.0.27-landing-scan-flood` (worktree /root/projects/flvxx/flvxx-scan-flood) on top of plan 330.
 Run dir `/root/flvx-workers/runs/landing-scan-flood-r2/`. Coordinator 8cb34f99, Claude xhigh.
@@ -81,9 +81,9 @@ Rows 5–15 are exactly the rule reasons of the 服务器 card ⚠ helper (`vite
 - [x] Lab on a prod-DB copy (bot token + chats wiped, no network): real names, sample texts per alert type, pass time; gallery section
 - [x] Merge fork.183 (plan 334 r2) into the branch; CI green
 - [x] Release fork.184 (tag, CI, assets, sha256), panel backup + upgrade, prune backups
-- [ ] Agent OTA + Core restart: canary, idle nodes, business nodes in the 02:00–03:50 TW window; post-upgrade checks
-- [ ] Real TG test notice after the upgrade (done 14:27:33 TW, sent 1); 单目标洪水 生效中（仅告警）on every native landing
-- [ ] Ledger, memory, summary
+- [x] Agent OTA + Core restart: canary, idle nodes, business nodes in the 02:00–03:50 TW window; post-upgrade checks
+- [x] Real TG test notice after the upgrade (done 14:27:33 TW, sent 1); 单目标洪水 生效中（仅告警）on every native landing
+- [x] Ledger, memory, summary
 
 ## Results (build)
 - Commit 30257a77 (plan 337), merges of `feature/3.0.27-334-public-ip-whoami` @ c7a13784 (71987eda) and @ 1c1e9de7 (2900e09c).
@@ -122,4 +122,19 @@ Rows 5–15 are exactly the rule reasons of the 服务器 card ⚠ helper (`vite
 - Landing rules (dev box → temp SS nodes, same tests as 331): identical to 331 except test-target issues — www.bestvm.cloud
   (vendor control) times out from everywhere, apple.com.cn answered 429 once on 马年, Dmit T1 IPv4 to ports 6881–6889 is
   blocked by the provider network (host curl -4 fails, -6 works, no host nft rule) → the plain-HTTP BT control fails there.
+
+## Evening / night roll (coordinator idle rule 11-29 16:45: idle = 10-min traffic avg < 20 KB/s and no burst > 200 KB/s)
+- Panel moved on meanwhile (other workers, panel/App only, go-gost unchanged since fork.184): fork.185 14:48, fork.186 20:37,
+  fork.187 21:58, fork.188 00:46 TW → node/upgrade hands out the panel's version, so the late hosts run fork.185 / 187 / 188
+  agent builds of the same agent code.
+- PQS TW 17:05 (agent + Core), Boil HKT 99u 17:07 (Core), Mkcloud 深港ixp 1 17:11, Leikwanhost 沪台IPLC 17:15, vmsilo 沪日首发
+  17:18, Bestvm US 23:20 (agent + Core; MemAvailable 180 MB + 498 MB swap), Dmit Echo 23:22, Mkcloud 沪日ixp 440 11-30 02:01
+  (busy ~80–110 KB/s all evening → window). Traffic numbers per decision: `runs/landing-scan-flood-r2/OTA-LOG.txt`.
+- Every host: before/after host check (diagnose ×3, entry / landing RTT) + its speed paths → 0 regressions (dips re-tested:
+  noise). Final round 02:13: 20/20 paths ok (two upload dips re-tested back in range); rules 02:2x: same as 331 except the
+  known test-target issues (bestvm.cloud down, apple.com.cn 429, DMIT provider IPv4 block on 6881–6889).
+- Result: 29 agents on fork.184 code (Nobrand ×2 left alone, 火山 ×2 offline); all 10 native landings incl. AWS HK
+  禁止端口扫描 + 单目标洪水 生效中（仅告警）(Tcscloud 暂无节点); 0 open rule alerts. Temp audit objects deleted 02:2x; test tools
+  removed from the 5 client hosts; no prod-DB copy left.
+- Production evidence for restart handling: four later panel swaps (fork.185–188) sent nothing again.
 

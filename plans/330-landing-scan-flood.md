@@ -1,4 +1,4 @@
-# 330 — 「禁止端口扫描」 第 4 项「单目标洪水」（先仅告警一周）— BUILT (build only, waiting for the user's OK on the screens)
+# 330 — 「禁止端口扫描」 第 4 项「单目标洪水」（先仅告警一周）— RELEASED fork.184 (11-29 13:07 TW) + fleet OTA done 11-30 02:01 TW (仅告警 observe week started)
 
 Base: tag `3.0.27-fork.182` (branch started at fork.180, rebased onto fork.181, then onto fork.182 = plans 334/335 released meanwhile) · branch `feature/3.0.27-landing-scan-flood` · build only
 (release = **fork.184** together with plan 337: fork.183 was taken by plan 334 r2; user approved 330 on 2026-11-29 ~04:10 TW on condition that every rule alert also reaches TG → plan 337). Brief: `/root/flvx-workers/runs/landing-scan-flood/brief.md`
@@ -77,4 +77,7 @@ Core f1311cd, contract `/root/flvx-workers/contracts/landing-scan-guard-v1.md` �
   also reaches the admin on Telegram → plan 337 (`plans/337-rule-alerts-telegram.md`), same branch. 「关闭」 kept (coordinator).
 - fork.183 was taken by plan 334 r2 (public-IP resend hotfix, tag → c7a13784) → this release is **fork.184**; the branch
   merged `feature/3.0.27-334-public-ip-whoami` @ c7a13784 (carries 7547c7fa).
+- Released with plan 337 as fork.184 (panel 11-29 13:07 TW). All 10 native landings show 单目标洪水 生效中（仅告警） after the agent
+  OTA + one Core restart each (NexKR canary 13:31; last host Mkcloud 沪日ixp 440 11-30 02:01). Observe week runs until ~12-06;
+  then read 「最近 7 天最高」 and propose the threshold before switching to 直接禁用. Details: plans/337.
 
