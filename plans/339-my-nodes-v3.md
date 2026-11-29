@@ -187,3 +187,15 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
   gallery. Checks A 83/83, B 47/47. Gallery section 「第三轮」 at the top of :8791/my-nodes-v3/. Lab DB copy,
   prod snapshot, lab paneld and dists deleted afterwards. Code commit f549caf9, CI 46259349048 green (incl.
   Go Backend PostgreSQL Contract).
+
+## Round 4 result (build only, 2026-11-29 TW)
+
+- 21: 出口 = solid #8200db white (7.07:1 light/dark), 直连 = tinted purple + ring (#6e11b0 / dark #e9d4ff);
+  双向 / 单向 = `petrol` tone, tinted #007595 (/12) with #005f78 ink (5.7:1 measured on the framed card),
+  dark cyan-400/15 + #a2f4fd (9.3:1). rule-layers dot table got the `petrol` key.
+- 22: `.flvx-slot-pips` = column-reverse bar meter (10×3 px desktop, 8×3 px phone; 4–5 slots 2 px), white
+  bars inside the green button, green bars on the read-only 全部用户 tag; button 28 px on 390 / 360 px.
+- 23: `SLOT_STYLE` / `VITE_SLOT_STYLE` removed.
+- Gates: tsc clean, eslint 0 on the 4 changed TS files, `npm run build` OK. Lab (prod DB copy, netns, read-only
+  snapshot) checks 48/48; gallery 「第四轮」 at the top of :8791/my-nodes-v3/; lab copy deleted. Code commit
+  ee53ae0d, CI 46262257011 green (incl. Go Backend PostgreSQL Contract). No tag, no prod (release = fork.187).
