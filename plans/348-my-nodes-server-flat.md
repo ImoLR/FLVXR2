@@ -31,8 +31,8 @@ Out of scope: 服务器 page (/node), 转发 / 隧道 / 利群汇聚, node card 
 - [x] Gates: tsc, build, eslint on changed files
 - [x] Lab (prod-DB copy, netns, read-only prod snapshot overlay) + screenshots 之前/之后 ①–⑧ + checks
 - [x] Gallery /root/mmwx-preview/my-nodes-server-flat/
-- [ ] Commit, push, CI green
-- [ ] Ledger row 348, summary, delete lab DB copy
+- [x] Commit, push, CI green (code a7e0e849 → CI 46311837516 green: frontend, agent, backend, PG contract)
+- [x] Ledger row 348, summary, delete lab DB copy
 
 ## What changed
 
@@ -76,3 +76,10 @@ Out of scope: 服务器 page (/node), 转发 / 隧道 / 利群汇聚, node card 
   borderless, whole-row tap (traffic row) opens, accordion (opening Dmit T1 closes Boil HKT 99u), region frame identical
   to fork.188, focus glow ring on the row, no row overflow at 390 / 360 px, no page errors.
 - Gallery http://104.145.236.29:8791/my-nodes-server-flat/ (之前 fork.188 | 之后, ①–⑧).
+- CI 46311837516 (a7e0e849) green. Merge check vs the fork.189 branch (a6e5d7f9): `git merge-tree` clean, fork.189 did
+  not touch these three files.
+- Lab DB copy, prod snapshot, lab JWT secret and paneld binary deleted after the shots.
+
+## Status
+
+Built, not released (user 11-30: ship later with other changes). Not tagged, nothing written to prod, no OTA.
