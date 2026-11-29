@@ -249,13 +249,16 @@ function KidRow({
 
 /**
  * The child rows under one card. `forceOpen` = a focus target is folded
- * away (the fold opens by itself on arrival).
+ * away (the fold opens by itself on arrival). `folded` (plan 339 r2) = the
+ * card was tapped shut: only a 「展开 N 条」 row stays.
  */
 export function TreeKids({
   kids,
   glowKey,
   compact,
   forceOpen = false,
+  folded = false,
+  onUnfold,
   onGlowEnd,
   onLocateExit,
   tone = "forward",
@@ -264,6 +267,8 @@ export function TreeKids({
   glowKey: string;
   compact: boolean;
   forceOpen?: boolean;
+  folded?: boolean;
+  onUnfold?: () => void;
   onGlowEnd: () => void;
   onLocateExit?: (externalId: number) => void;
   tone?: "forward" | "external";
@@ -275,6 +280,25 @@ export function TreeKids({
     if (forceOpen) setAll(true);
   }, [forceOpen]);
   if (!kids.length) return null;
+  if (folded)
+    return (
+      <div
+        className={`flvx-mytree-kids${tone === "external" ? " flvx-mytree-kids-ext" : ""}`}
+        data-mytree-kids=""
+        data-mytree-kids-folded=""
+      >
+        <div className="flvx-mytree-kid flvx-mytree-kid-fold">
+          <button
+            className="flvx-mytree-fold inline-flex h-7 items-center gap-1 rounded-full px-3 text-xs font-semibold"
+            data-mytree-fold="folded"
+            type="button"
+            onClick={onUnfold}
+          >
+            {`展开 ${kids.length} 条`}
+          </button>
+        </div>
+      </div>
+    );
   // The 链式出口 row stays last and outside the fold.
   const pinned = kids.filter((kid) => kid.kind === "chain-exit");
   const foldable = kids.filter((kid) => kid.kind !== "chain-exit");

@@ -83,6 +83,7 @@ import {
   TreeGroupChevron,
   TreeGroupFooter,
   TreeGroupHeader,
+  isCardTap,
   treeGroupHeaderClass,
   treeGroupWrapperClass,
 } from "@/components/tree-group";
@@ -857,6 +858,34 @@ export default function LandingPage() {
   }, []);
 
   useEffect(() => () => window.clearTimeout(glowTimer.current), []);
+  // Plan 339 r2 (item 14): a desktop node card folds / unfolds its child rows
+  // on a tap anywhere on the card (open by default). An arrival on a row of a
+  // folded node opens that node again.
+  const [foldedNodes, setFoldedNodes] = useState<Set<number>>(new Set());
+  const toggleFold = (id: number) =>
+    setFoldedNodes((prev) => {
+      const next = new Set(prev);
+
+      if (!next.delete(id)) next.add(id);
+
+      return next;
+    });
+
+  useEffect(() => {
+    if (!glowKey) return;
+    setFoldedNodes((prev) => {
+      const hit = [...prev].find((id) =>
+        (kidsByNode.get(id) || []).some((kid) => kid.key === glowKey),
+      );
+
+      if (hit === undefined) return prev;
+      const next = new Set(prev);
+
+      next.delete(hit);
+
+      return next;
+    });
+  }, [glowKey, kidsByNode]);
   // The glow ends after its time or at the next click / tap anywhere.
   useEffect(() => {
     if (!glowKey) return;
@@ -1234,12 +1263,38 @@ export default function LandingPage() {
     const protocolTitle = node.protocolOpts
       ? `${landingProtocolLabel(node.protocol)} · ${landingProtocolSummary(node.protocol, node.protocolOpts)}`
       : landingProtocolLabel(node.protocol);
+    // Plan 339 r2: with child rows, the whole card folds / unfolds them.
+    const foldable = (kidsByNode.get(node.id) || []).length > 0;
+    const folded = foldedNodes.has(node.id);
+    const toggle = () => toggleFold(node.id);
 
     return (
       <Card
         data-landing-node-card
-        className={`flvx-mytree-node${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
+        aria-expanded={foldable ? !folded : undefined}
+        className={`flvx-mytree-node${foldable ? " cursor-pointer" : ""}${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
         data-landing-node-row={node.id}
+        data-open={foldable ? (folded ? "false" : "true") : undefined}
+        role={foldable ? "button" : undefined}
+        tabIndex={foldable ? 0 : undefined}
+        onClick={
+          foldable
+            ? (event) => {
+                if (isCardTap(event)) toggle();
+              }
+            : undefined
+        }
+        onKeyDown={
+          foldable
+            ? (event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  toggle();
+                }
+              }
+            : undefined
+        }
       >
         <CardBody className="gap-1.5 px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
@@ -1354,18 +1409,24 @@ export default function LandingPage() {
     const open = openRow === node.id;
     const toggle = () => setOpenRow(open ? 0 : node.id);
 
+    // Plan 339 r2 (item 14): a tap anywhere on the row (its open details
+    // too) toggles it; buttons / links inside keep their own action.
     return (
       <div
-        className={`rounded-lg border border-divider bg-content1${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
+        className={`cursor-pointer rounded-lg border border-divider bg-content1${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
         data-landing-node-row={node.id}
         data-open={open ? "true" : "false"}
+        role="presentation"
+        onClick={(event) => {
+          if (isCardTap(event)) toggle();
+        }}
       >
         <div
           aria-expanded={open}
-          className="flex min-h-[50px] cursor-pointer select-none items-center gap-2 pl-3 pr-2"
+          className="flex min-h-[50px] select-none items-center gap-2 pl-3 pr-2"
+          data-card-toggle=""
           role="button"
           tabIndex={0}
-          onClick={toggle}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
@@ -1464,10 +1525,12 @@ export default function LandingPage() {
     key: string,
     kids: TreeKid[],
     tone: "forward" | "external",
+    fold?: { folded: boolean; onUnfold: () => void },
   ) => (
     <TreeKids
       key={key}
       compact={h5}
+      folded={fold?.folded}
       forceOpen={
         Boolean(glowKey) &&
         kids.findIndex((kid) => kid.key === glowKey) >= KID_LIMIT
@@ -1479,13 +1542,24 @@ export default function LandingPage() {
         if (glowKey.startsWith("forward:")) endGlow();
       }}
       onLocateExit={tone === "forward" ? (id) => locateExternal(id) : undefined}
+      onUnfold={fold?.onUnfold}
     />
   );
   // One node = its card (desktop) / row (phone) + the child rows below it.
   const renderNodeItem = (node: LandingNode) => (
     <div className="min-w-0" data-mytree-node={node.id}>
       {h5 ? renderNodeRow(node) : renderNodeCard(node)}
-      {kidsOf(`kids-${node.id}`, kidsByNode.get(node.id) || [], "forward")}
+      {kidsOf(
+        `kids-${node.id}`,
+        kidsByNode.get(node.id) || [],
+        "forward",
+        h5
+          ? undefined
+          : {
+              folded: foldedNodes.has(node.id),
+              onUnfold: () => toggleFold(node.id),
+            },
+      )}
     </div>
   );
 
@@ -1740,6 +1814,7 @@ export default function LandingPage() {
           : {})}
       >
         <TreeGroupHeader
+          guardTaps
           className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
@@ -1901,6 +1976,7 @@ export default function LandingPage() {
       {...data}
     >
       <TreeGroupHeader
+        guardTaps
         className={`flvx-landing-region-head${collapsed ? "" : " flvx-landing-region-head-open"} flex items-center gap-2 px-2 py-1.5 md:px-3`}
         collapsed={collapsed}
         onToggle={onToggle}
@@ -2100,6 +2176,7 @@ export default function LandingPage() {
         data-mytree-external-group={key}
       >
         <TreeGroupHeader
+          guardTaps
           className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
