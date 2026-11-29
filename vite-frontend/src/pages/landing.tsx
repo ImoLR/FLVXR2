@@ -1663,7 +1663,7 @@ export default function LandingPage() {
             )}
             {/* Phones: a long name wraps instead of 「Boil …」 (360 px). */}
             <h2
-              className={`min-w-0 text-sm font-bold text-foreground ${h5 ? "line-clamp-3 leading-[18px] [overflow-wrap:anywhere]" : "truncate"}`}
+              className={`min-w-0 text-sm font-bold text-foreground ${h5 ? "line-clamp-3 leading-[18px] [overflow-wrap:anywhere] [word-break:keep-all]" : "truncate"}`}
               title={group.name}
             >
               {group.name}
