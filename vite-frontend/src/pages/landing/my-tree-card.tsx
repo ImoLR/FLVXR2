@@ -189,10 +189,12 @@ export function nodeSlots(
 
 export const slotsText = (slots: NodeSlots) => `${slots.used}/${slots.per}`;
 
-/** Option A (default): one pip per slot — filled = used, ring = still free, faint = held back by the total cap. Option B (lab build VITE_SLOT_STYLE=count): 「1/3」. */
-export const SLOT_STYLE: "pips" | "count" =
-  import.meta.env.VITE_SLOT_STYLE === "count" ? "count" : "pips";
-
+/**
+ * Round 4: the slots as a small vertical meter (battery look) — one short
+ * bar per slot, filled from the bottom = used, outline = still free, faint =
+ * held back by the total node cap. > 5 slots (or more used than allowed)
+ * keeps the number form 「0/10」.
+ */
 export function SlotPips({
   slots,
   tone,
@@ -201,7 +203,7 @@ export function SlotPips({
   /** on = inside the solid green button; soft = the read-only meter */
   tone: "on" | "soft";
 }) {
-  if (SLOT_STYLE === "count" || slots.per > 5 || slots.used > slots.per)
+  if (slots.per > 5 || slots.used > slots.per)
     return (
       <span
         className={cn(
@@ -217,7 +219,11 @@ export function SlotPips({
   return (
     <span
       aria-hidden
-      className={cn("flvx-slot-pips", tone === "soft" && "flvx-slot-pips-soft")}
+      className={cn(
+        "flvx-slot-pips",
+        slots.per > 3 && "flvx-slot-pips-dense",
+        tone === "soft" && "flvx-slot-pips-soft",
+      )}
       data-slot-pips={slotsText(slots)}
     >
       {Array.from({ length: slots.per }, (_, i) => (
@@ -657,7 +663,7 @@ export function ServerInfoChips({
       )}
       <Pill
         title={`计费：${flow} · 倍率 ${ratio}×（${flow === "双向" ? "上传和下载都计入流量" : "只计一个方向"}）`}
-        tone="purple"
+        tone="petrol"
       >
         {flow} · {ratio}×
       </Pill>

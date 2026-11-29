@@ -86,6 +86,21 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
       copy (rare states forced in the copy, labelled); gallery section 「第三轮」 (①–⑧ + r2 ↔ r3 crop);
       lab copy deleted; commit, push, CI green; summary /root/flvx-workers/runs/my-nodes-v3-r3/summary.md.
 
+### Round 4 (user 11-29 night TW: 「可以，差不多了」 — last polish, release approved after this round)
+
+- [x] 21. Swap chip colours: 出口 family (强制 IPv4 / IPv6 / 指定 IP / WARP / 代理) = solid purple #8200db,
+      white text (7.07:1 light + dark); 直连 = quiet tinted purple + ring (#6e11b0 ink, dark #e9d4ff);
+      双向 / 单向 · N× = new tone 「petrol」 = tinted #007595 family (#005f78 ink ≈ 5.7:1 on the card, dark
+      #a2f4fd on cyan-400/15 ≈ 9.3:1). 链式代理 orange / failed red unchanged. Same classes everywhere
+      (EgressPill: server card, node card override, phone node detail; ServerInfoChips: all views).
+- [x] 22. Slot pips → a vertical meter (battery look) at the right edge inside 「＋ 节点」: one short bar per
+      slot, column-reverse (filled from the bottom = used), outline = free, faint = held by the total cap;
+      ≤ 3 slots 10×3 px bars (phone 8×3), 4–5 slots 2 px bars; button stays 28 px. > 5 slots → 「n/m」.
+      Full = amber 「🔒 已满 3/3」 as round 3 (no column, keeps the width). 全部用户 read-only tag = same meter.
+- [x] 23. Option B removed (VITE_SLOT_STYLE flag + code); vertical meter is the only form.
+- [x] R4-G. Gates: tsc, eslint changed files, build; lab on a prod DB copy (checks 48/48), gallery section
+      「第四轮」; lab copy deleted; commit, push, CI green; summary /root/flvx-workers/runs/my-nodes-v3-r4/summary.md.
+
 ## Result (build only, 2026-11-29 TW)
 
 - Code: `my-tree-card.tsx` (4-row card parts: warnings + ⚠ popover, 「⋯」 menu, info chips, 出口 line),

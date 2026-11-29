@@ -1644,7 +1644,8 @@ export default function LandingPage() {
   // every server card (white on green-700 ≈ 5:1, WCAG AA), a clear level above
   // the node row's light round ＋. Phones say 「＋ 节点」, desktop 「＋ 创建
   // 节点」. Round 3: the button carries the owner's slots on this server
-  // (pips: filled = used, ring = free; > 5 slots or lab option B: 「1/3」).
+  // (round 4: a vertical bar meter, filled from the bottom = used; > 5 slots:
+  // 「1/6」).
   // Blocked is a deliberate state, not grey: 已满 = solid amber 「已满 3/3」 /
   // 「总数已满」; 已停用 / 已到期 / 共享暂停 / 扫描禁用 = rose 🔒 pill; a tap
   // gives the full reason instead of the dialog. 全部用户: another user's

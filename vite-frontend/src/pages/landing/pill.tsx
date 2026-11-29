@@ -17,9 +17,10 @@ import {
 // Palette (keep it the same everywhere on 落地):
 //   green  = online / 运行中 / 直连 / 剩余 > 7 天 / 长期有效
 //   slate  = offline / 已停用 / disabled / neutral info
-//   purple = 单向/双向 · 倍率, 规则 N, counts, 经规则转发, 妙妙屋共享
-//   teal   = other outbounds (rule actions); the 出口 chip itself is the
-//            petrol-cyan EgressPill (plan 339)
+//   purple = 规则 N, counts, 经规则转发, 妙妙屋共享; the 出口 chip itself is
+//            the solid purple EgressPill (plan 339 r4)
+//   petrol = 单向/双向 · 倍率 (plan 339 r4: took the old 出口 #007595 family)
+//   teal   = other outbounds (rule actions)
 //   pink   = 协议
 //   cyan   = FLVX 自有落地 (same accent as the monitor tab)
 //   amber  = warnings (≤ 7 天, 待升级, 同步中 …)
@@ -28,6 +29,7 @@ export type LandingTone =
   | "green"
   | "slate"
   | "purple"
+  | "petrol"
   | "teal"
   | "pink"
   | "cyan"
@@ -43,6 +45,9 @@ export const landingToneClass: Record<LandingTone, string> = {
     "bg-slate-500/15 text-slate-600 dark:bg-slate-400/20 dark:text-slate-300",
   purple:
     "bg-purple-500/15 text-purple-700 dark:bg-purple-400/20 dark:text-purple-300",
+  // #005f78 on #007595/12 ≈ 6.1:1; dark #a2f4fd on cyan-400/15 ≈ 10.7:1
+  petrol:
+    "bg-[#007595]/12 text-[#005f78] dark:bg-cyan-400/15 dark:text-cyan-200",
   teal: "bg-teal-500/15 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300",
   pink: "bg-pink-500/15 text-pink-700 dark:bg-pink-400/20 dark:text-pink-300",
   cyan: "bg-cyan-500/15 text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300",
@@ -116,19 +121,20 @@ export function Pill({
 }
 
 /**
- * Plan 339: the 出口 family (user: 「强制 IPv4」 not blue, still eye-catching,
- * distinct from green 在线/正常/创建, orange 链式代理, pink 协议, purple 双向,
- * amber 设置). One petrol-cyan family: every real choice (强制 IPv4 / 强制
- * IPv6 / WARP / 代理 / FLVX 落地) = solid #007595 (Tailwind v4 cyan-700) with
- * white text, ≈ 5.3:1 (WCAG AA) in light and dark mode; 直连 = the quiet
- * member (tinted, cyan-800 / cyan-200 ink); 封锁 = red. Plan 333 round 2 had
- * solid blue-600 here.
+ * Plan 339: the 出口 family (强制 IPv4 / 强制 IPv6 / 指定 IP / WARP / 代理 /
+ * FLVX 落地 / 直连), distinct from green 在线/正常/创建, orange 链式代理, pink
+ * 协议, amber 设置. Round 4 (user: the petrol 出口 「不好看，而且不够醒目」)
+ * swapped it with the 双向 chip: every real choice = solid purple #8200db
+ * (Tailwind v4 purple-700) with white text, 7.1:1 (WCAG AA) in light and dark
+ * mode, a clear level above the tinted 双向 chip (now petrol #007595 family);
+ * 直连 = the quiet member (tinted purple with a ring, #6e11b0 ink ≈ 7.3:1,
+ * dark #e9d4ff); 封锁 = red. Round 1–3 had solid #007595 here.
  */
 export const egressPillClass =
-  "bg-[#007595] text-white shadow-sm shadow-cyan-900/25 dark:bg-[#007595] dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-cyan-200/35";
+  "bg-[#8200db] text-white shadow-sm shadow-purple-900/25 dark:bg-[#8200db] dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-purple-200/35";
 
 export const egressQuietClass =
-  "bg-cyan-500/12 text-cyan-800 ring-1 ring-inset ring-cyan-600/20 dark:bg-cyan-400/12 dark:text-cyan-200 dark:ring-cyan-300/25";
+  "bg-purple-500/15 text-[#6e11b0] ring-1 ring-inset ring-purple-600/30 dark:bg-purple-400/20 dark:text-purple-200 dark:ring-purple-300/30";
 
 export type EgressKind = "strong" | "quiet" | "block";
 
