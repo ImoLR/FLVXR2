@@ -154,6 +154,8 @@ type Handler struct {
 	// message per minute) and the last written daily peak per node.
 	landingFloodNote  landingScanNotifier
 	landingFloodPeaks landingFloodPeakCache
+	// Plan 337: rule alerts → admin Telegram (state passes + 解除禁用 lines).
+	ruleAlertNote ruleAlertNotifier
 	// landingRates keeps the last two committed counters per landing node for the
 	// monitor's live rates (memory only); see landing_monitor_rates.go.
 	landingRatesOnce sync.Once

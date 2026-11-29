@@ -721,6 +721,7 @@ func (h *Handler) landingScanUnblock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[landing-scan] node=%d unblocked by=%q", n.ID, by)
+	h.notifyScanUnblock(n, by) // plan 337
 	h.reconcileLandingPolicy(time.Now())
 	h.syncLandingServer(n.LandingServerID)
 	if cur, err := h.repo.GetLandingNode(n.ID); err == nil && cur != nil {
@@ -748,10 +749,12 @@ func (h *Handler) landingScanEventUnblock(w http.ResponseWriter, r *http.Request
 	}
 	if n == nil {
 		log.Printf("[landing-scan] event=%d (node deleted) unblocked by=%q", req.ID, by)
+		h.notifyScanEventClosed(req.ID, by) // plan 337
 		response.WriteJSON(w, response.OK(map[string]any{"nodeId": 0}))
 		return
 	}
 	log.Printf("[landing-scan] node=%d unblocked by=%q (event %d)", n.ID, by, req.ID)
+	h.notifyScanUnblock(n, by) // plan 337
 	h.reconcileLandingPolicy(time.Now())
 	h.syncLandingServer(n.LandingServerID)
 	response.WriteJSON(w, response.OK(map[string]any{"nodeId": n.ID}))

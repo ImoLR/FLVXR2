@@ -42,6 +42,10 @@ export interface AdminAttention {
  * Exception (plan 290): Reality exposure (dest on Cloudflare, Reality nodes
  * without 防盗) shows on shared servers too — the FLVX admin decides where
  * its Reality nodes live.
+ *
+ * Plan 337: the RULE reasons below are mirrored in Go for the admin Telegram
+ * notices (go-backend/internal/http/handler/rule_alerts.go
+ * landingServerRuleReasons, same keys) — change both together.
  */
 export function serverAdminAttention(
   server: LandingServer,

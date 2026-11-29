@@ -414,6 +414,18 @@ func (r *Repository) LiftLandingScanEvent(eventID int64, by string, now time.Tim
 		Updates(map[string]any{"unblocked_at": now.UnixMilli(), "unblocked_by": by}).Error
 }
 
+// GetLandingScanEvent returns one scan record (nil = none).
+func (r *Repository) GetLandingScanEvent(id int64) (*model.LandingScanEvent, error) {
+	var ev model.LandingScanEvent
+	if err := r.db.First(&ev, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &ev, nil
+}
+
 // LandingScanUserBlock (plan 205) is the scan block that keeps a user from
 // creating landing nodes: one of their nodes is disabled by a scan, or a node
 // disabled by a scan was deleted before an admin lifted it (its open record).
