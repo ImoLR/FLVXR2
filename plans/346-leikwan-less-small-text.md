@@ -183,5 +183,5 @@ Same component / rule as 341 (`flow-strip.tsx`, page key `leikwan`; open on the 
   and the user view = lab paneld on a prod-DB copy inside `unshare -n` (ports 18991–18993). Normal user = wings,
   granted in the copy + 2 admin 利群 forwards re-owned in the copy (labelled 「概念」: no prod user has a 利群 grant).
   诊断 only in the lab (no agents → hops fail; the section ⓘ still show). Lab scripts: runs/leikwan-less-small-text/lab.
-- Not visible in any shot (state not present in data): H1 漂移 / H2 等待执行 / H3 未采用, A10 入口不支持, U1 / U3 on a
-  non-phone sub, X1 管道变更进度 (only from the 隧道 page with an old pipe), L9 换备线隧道 warning, G8 off-warning.
+- Not visible in any shot (state not present in data): H1 漂移 / H2 等待执行 / H3 未采用, A10 入口不支持, U1 (sub that follows the 主入口 while the phone is on 手机本地) on a
+  phone, X1 管道变更进度 (only from the 隧道 page with an old pipe), L9 换备线隧道 warning, G8 off-warning.
