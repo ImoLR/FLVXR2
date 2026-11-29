@@ -83,3 +83,7 @@ Task `app-phone-entry-one` (Claude xhigh worker, 11-29 night TW). Build + screen
   百度云广州 0, 火山广州 1 = 19047, untouched). The gallery caption says so.
 - Gallery http://104.145.236.29:8791/app-phone-entry-one/ — 「完整流程」 1–8 (125 % open, 100 % folded) first, then ①–⑦.
   Lab scripts: runs/app-phone-entry-one/lab/{flow344.cjs, mockflow.js, run-flow.sh, run-items.sh, sheet.cjs, mksheets.py, gallery.py}.
+
+## Released (11-30 00:46 TW)
+- [x] Released as panel 3.0.27-fork.188 (release doc plan 345, branch maintenance/3.0.27-fork.188-phone-entry) + App private
+  prerelease v1.0.11-panel (ImoLR/leikwan-local-bridge → e937557, APK sha256 0743a619…d60555b). Android build cache deleted.
