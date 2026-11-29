@@ -70,17 +70,33 @@ Rows 5–15 are exactly the rule reasons of the 服务器 card ⚠ helper (`vite
 
 ## Checklist
 - [x] Inventory table + non-rule list (above)
-- [ ] Model `rule_alert_state` + repository (load / save / prune) + forward query
-- [ ] Go mirror of the rule reasons (`landingServerRuleReasons`) + comment in admin-attention.tsx to keep both in sync
-- [ ] Collector (landing servers, CN-blocked forwards, 线路机不合规) + evaluate (transitions, hold, 1 h gap, recovery, prune)
-- [ ] Notifier + texts (merge, ≤ 10, first-run summary) + 解除禁用 lines
-- [ ] Loop wiring (jobs.go) + log lines
-- [ ] Tests (fake TG): transition once, repeat suppressed, recovery, restart no re-flood, merge / cap, flapping gap,
+- [x] Model `rule_alert_state` + repository (load / save / prune) + forward query
+- [x] Go mirror of the rule reasons (`landingServerRuleReasons`) + comment in admin-attention.tsx to keep both in sync
+- [x] Collector (landing servers, CN-blocked forwards, 线路机不合规) + evaluate (transitions, hold, 1 h gap, recovery, prune)
+- [x] Notifier + texts (merge, ≤ 10, first-run summary) + 解除禁用 lines
+- [x] Loop wiring (jobs.go) + log lines
+- [x] Tests (fake TG): transition once, repeat suppressed, recovery, restart no re-flood, merge / cap, flapping gap,
       deleted subject, first-run summary, unblock line, each reason from a view map
-- [ ] Gates: go build / vet / test (handler, contract SQLite + PG), frontend tsc / build (comment only)
-- [ ] Lab on a prod-DB copy (fake TG): real names, sample texts per alert type, pass time; gallery section
-- [ ] Merge fork.183 (plan 334 r2) into the branch; CI green
+- [x] Gates: go build / vet / test (all 30 packages incl. contract SQLite + PostgreSQL: ok), go-gost/x + go-gost build / vet / test; frontend = comment only (CI builds it)
+- [x] Lab on a prod-DB copy (bot token + chats wiped, no network): real names, sample texts per alert type, pass time; gallery section
+- [x] Merge fork.183 (plan 334 r2) into the branch; CI green
 - [ ] Release fork.184 (tag, CI, assets, sha256), panel backup + upgrade, prune backups
 - [ ] Agent OTA + Core restart: canary, idle nodes, business nodes in the 02:00–03:50 TW window; post-upgrade checks
 - [ ] Real TG test notice after the upgrade; 单目标洪水 生效中（仅告警）on every native landing
 - [ ] Ledger, memory, summary
+
+## Results (build)
+- Commit 30257a77 (plan 337), merges of `feature/3.0.27-334-public-ip-whoami` @ c7a13784 (71987eda) and @ 1c1e9de7 (2900e09c).
+- Tests: `TestPlanRuleAlertsTransitions` (first pass records, second = 首次汇总, no repeat while present, recovery after two
+  absent passes and only once, flapping waits the 1 h gap, one-pass blink silent, pending vanish silent, deleted subject
+  「已删除」, prune after a day), `TestRuleAlertMessage` (order, ≤ 10 items + rest counted, length cap under the Telegram
+  limit, 首次汇总 / recovery / event headers), `TestLandingServerRuleReasons` (23 view cases: every rule key; plain Core 待升级,
+  连接数按入站-only and shared-hold stay out), `TestRuleAlertsEndToEnd` (real SQLite: scan error told once, panel restart =
+  new handler sends nothing, recovery once, CN-paused + 线路机不合规 forwards merged, deleted server 「已删除」),
+  `TestRuleAlertsTelegram` (fake Telegram via tgtest: 解除禁用 line and a state alert reach the bound chat through SendNotice).
+- Lab (prod-DB copy 11-29 04:29 TW, fork.182 agents): 9 alerts today — every native landing 「节点程序版本过旧，单目标洪水未生效」
+  (= the first-run summary right after the panel swap). One collection pass 50–75 ms. All 20 simulated alert types produced
+  their message and their 「已恢复」; restart: 0 messages in 3 passes. Texts: gallery
+  http://104.145.236.29:8791/landing-scan-flood/ section L (`runs/landing-scan-flood-r2/lab/tg-samples.txt`).
+- Resource: one goroutine, one pass / 5 min (≈ 60 ms of DB reads the 服务器 page does anyway), writes only on transitions.
+

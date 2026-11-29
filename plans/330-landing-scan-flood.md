@@ -1,7 +1,7 @@
 # 330 — 「禁止端口扫描」 第 4 项「单目标洪水」（先仅告警一周）— BUILT (build only, waiting for the user's OK on the screens)
 
 Base: tag `3.0.27-fork.182` (branch started at fork.180, rebased onto fork.181, then onto fork.182 = plans 334/335 released meanwhile) · branch `feature/3.0.27-landing-scan-flood` · build only
-(release ≈ fork.183 after the user approves the screens). Brief: `/root/flvx-workers/runs/landing-scan-flood/brief.md`
+(release = **fork.184** together with plan 337: fork.183 was taken by plan 334 r2; user approved 330 on 2026-11-29 ~04:10 TW on condition that every rule alert also reaches TG → plan 337). Brief: `/root/flvx-workers/runs/landing-scan-flood/brief.md`
 (user 2026-11-28 ~22:15 TW 「可以，你把第一点做进去吧」). Core: mmwx `core-scan-flood` → Custom **v1.4.96** (not Latest),
 Core f1311cd, contract `/root/flvx-workers/contracts/landing-scan-guard-v1.md` §10 (`scan_guard.flood.v1`).
 
@@ -71,3 +71,10 @@ Core f1311cd, contract `/root/flvx-workers/contracts/landing-scan-guard-v1.md` �
   the changed files ok, build ok. The full-suite runs above were on the pre-rebase head.
 - Screens were taken on the fork.181 base: the only visible difference after the rebase is outside the flood block
   (plan 335: Tcscloud Seednet's v1 chip says 「暂无节点」 instead of 「等待同步」) — noted on the gallery page.
+
+### Round 2 (2026-11-29, worker landing-scan-flood-r2) — user approval + plan 337
+- User 11-29 ~04:10 TW: the 330 design (仅告警 a week, then block) is approved on condition that every rule alert / warning
+  also reaches the admin on Telegram → plan 337 (`plans/337-rule-alerts-telegram.md`), same branch. 「关闭」 kept (coordinator).
+- fork.183 was taken by plan 334 r2 (public-IP resend hotfix, tag → c7a13784) → this release is **fork.184**; the branch
+  merged `feature/3.0.27-334-public-ip-whoami` @ c7a13784 (carries 7547c7fa).
+
