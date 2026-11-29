@@ -165,3 +165,10 @@ side (/old-server-card/): 「服务器那个 UI 可以不用改，就是这样�
 - CI 46227628954 (feature branch @ d2ef886f): frontend, backend, PG contract, agent green. Lab DB copy, prod
   snapshot and lab secret deleted. Release: panel only, no DB migration, no OTA; waits for the user's OK on the
   round-2 shots (no fork number claimed).
+
+## Release — fork.185 (11-29 14:48 TW, task release-fork185-my-nodes-v2, plan 338)
+- [x] User 11-29 ~13:35 TW after the 「第二轮」 gallery: 「可以，这个没问题，安排发布」.
+- [x] Merged onto fork.184 (branch maintenance/3.0.27-fork.185-my-nodes-v2, merge 63660c17): no textual conflict;
+      `NodeStatusText` now says 「因单目标洪水已禁用」 for a plan 330 flood block.
+- [x] Released with plan 338 as tag 3.0.27-fork.185; prod panel swapped 14:48:35–14:48:43 TW; checks + prod UI read-only
+      check (admin / wings / clot88, desktop + phone): no 改名 anywhere, `/landing/node/rename` → 404. Details in plan 338.

@@ -58,8 +58,22 @@ Claude xhigh.
 - [x] Gallery /my-nodes-v2/ section 「fork.185」 (19 shots, lab/make-index185.py)
 - Known, not changed (333 round 2): on a phone the blocked 「不能创建 · 共享暂不可用」 label overflows its button (only on a
   paused/revoked share card)
-- [ ] Commit, push, tag 3.0.27-fork.185, CI + Images + Latest + 10 assets + gost sha256
-- [ ] Prod backup pre-fork185-*, swap (coordinated with landing-scan-flood-r2 OTA), prune to 2 backups
-- [ ] Light checks after the swap + feature check (admin, a normal user), /landing/node/rename 404
-- [ ] Prod data op: DB backup, delete ids 3 / 4 / 6 / 11 via the API, verify (clot88 grant gone, natives + 158 untouched)
-- [ ] Ledger 333 + 338 → 已发布, memories, worktrees removed
+- [x] Commit, push, tag 3.0.27-fork.185 → 46aba339; branch CI 46233897742 + Images 46233899032 green (frontend job no
+      hang), Latest, 10 assets (same set as fork.184), compose images `ghcr.io/imolr/flvxr2-svc-*:3.0.27-fork.185`,
+      PINNED_VERSION + REPO ImoLR/FLVXR2 in both scripts, gost amd64/arm64 sha256 ok
+- [x] Prod backup /opt/flvx-svc/rollback/pre-fork185-20261129T064834Z (compose + .env + validated DB + image tags +
+      rollback.sh → fork.184); swap 14:48:35–14:48:43 TW (work/deploy-185.sh) while worker landing-scan-flood-r2 sat in a
+      10-min wait (last OTA 14:16 TW, marker PANEL-SWAP-*); prune → kept pre-fork184 + pre-fork185
+- [x] Light checks: nodes / landing nodes / forwards identical (31/33 online before and after), 2 landing servers
+      revision +2 at startup (Dmit T1, Bestvm US — startup re-push, seen on earlier swaps), 单目标洪水 scanGuard states
+      identical, 利群 tables identical except heartbeat / counter columns, probe identical, 31 redeploys failed=0, no
+      panic / error in the logs, subs through CF 117/117 byte-identical (last_pull restored), 6 forwards diagnose + RTT
+      same as before (#660 spikes and clot88 #78 target unreachable — both before too); prod UI read-only check 15/15
+      (admin: 删除 only on 马年 / Dmit T1 / PQS TW / 99u; wings: 158 shown; clot88: old share still shown; no 改名),
+      `/landing/node/rename` 404, wings → server/delete 403
+- [x] Prod data op 14:55:21–14:55:24 TW (work/prod-delete.py; DB backup
+      pre-fork185-20261129T064834Z/gost.db.pre338-delete, quick_check ok): Boil Hinet 马年 (3), Dmit T1 (4, + clot88's
+      grant), PQS TW (6), Boil HKT 99u (11) deleted via the API; 158 row + its 2 grants unchanged, every native landing,
+      landing node and forward unchanged, scan events kept; clot88's 我的节点 shows only his own Dmit T1; prod UI check
+      after 15/15
+- [x] Ledger 333 + 338 → 已发布, memories, worktrees removed
