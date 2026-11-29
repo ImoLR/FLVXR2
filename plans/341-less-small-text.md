@@ -168,5 +168,7 @@ placeholders, ⚠ markers and texts already inside a popover are not counted.
 are reusable there as-is.
 
 ## Release
-Not released (build + screenshots only). When the user OKs the gallery: merge this branch with 339 (+ 340) into the next
-fork (fork.186), panel only, no DB column, no agent OTA.
+User OK 11-29 ~19:50 TW (「可以，没问题。这个你安排一下发布就可以了」). **Released in 3.0.27-fork.186** together with plan 340
+(not with 339 — 339 my-nodes-v3 goes out later as fork.187 on top of the fork.186 branch). Release doc: plan 342. Panel only, no
+DB column, no agent OTA; panel swap 11-29 20:37:13–20:37:20 TW. Prod read-only check: flow strip on 转发 (wings) and 隧道
+(admin), ⓘ open on 转发编辑 (wings) and 编辑隧道 74 (admin), no horizontal scroll at 1440 / 390 / 360.

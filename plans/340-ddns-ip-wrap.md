@@ -26,4 +26,4 @@ screen and can't be scrolled sideways.
 - [x] eslint (only 2 pre-existing prettier warnings) + `npm run build` OK.
 - [x] Verify new dist against read-only prod data: min-content 314 → 257 px, fits at 360 / 375 / 390 (screens in
       the session scratchpad: cmp-before-375.png vs cmp-after-375.png).
-- [ ] Release with the next FLVX batch (ledger row added).
+- [x] Release with the next FLVX batch (ledger row added). → released in **3.0.27-fork.186** with plan 341 (release doc plan 342), panel swap 11-29 20:37:13–20:37:20 TW; prod check: Leikwanhost 沪台IPLC 编辑 fits at 360 / 375 / 390 px.
