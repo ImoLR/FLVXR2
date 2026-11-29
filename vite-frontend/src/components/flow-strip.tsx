@@ -1,7 +1,8 @@
 // Plan 341: one slim picture instead of paragraphs — how a 转发 travels:
 // 你的设备 → 入口 → 隧道 → 落地. Blue = the 隧道 part (built by the admin), green = the 落地 (the
 // user's own node). Open on the first visit, collapsed after that; the user's own open / close
-// is remembered per page and account (localStorage, best effort).
+// is remembered per page and account (localStorage, best effort). Plan 346: the 利群汇聚 page
+// uses the same strip (teal = the 利群专线, like the page's own 利群 pills).
 import type { LucideIcon } from "lucide-react";
 
 import {
@@ -17,7 +18,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-type Tone = "device" | "tunnel" | "landing";
+type Tone = "device" | "tunnel" | "landing" | "line";
+type Page = "forward" | "tunnel" | "leikwan";
 
 interface FlowStep {
   icon: LucideIcon;
@@ -32,10 +34,12 @@ const toneClass: Record<Tone, string> = {
   tunnel: "bg-sky-500/15 text-sky-800 dark:bg-sky-400/15 dark:text-sky-200",
   landing:
     "bg-green-500/15 text-green-800 dark:bg-green-400/15 dark:text-green-200",
+  line: "bg-teal-500/15 text-teal-800 dark:bg-teal-400/15 dark:text-teal-200",
 };
 const wordClass: Record<Exclude<Tone, "device">, string> = {
   tunnel: "font-semibold text-sky-700 dark:text-sky-300",
   landing: "font-semibold text-green-700 dark:text-green-300",
+  line: "font-semibold text-teal-700 dark:text-teal-300",
 };
 
 const FORWARD_STEPS: FlowStep[] = [
@@ -51,16 +55,42 @@ const TUNNEL_STEPS: FlowStep[] = [
   { icon: LogOut, label: "出口", tone: "tunnel" },
   { icon: Server, label: "落地", sub: "用户的节点", tone: "landing" },
 ];
+const LEIKWAN_STEPS: FlowStep[] = [
+  { icon: Smartphone, label: "你的设备", tone: "device" },
+  { icon: LogIn, label: "入口机", sub: "你的主入口", tone: "line" },
+  { icon: Waypoints, label: "利群专线", sub: "端内", tone: "line" },
+  { icon: Server, label: "落地", sub: "你的节点", tone: "landing" },
+];
+const LEIKWAN_ADMIN_STEPS: FlowStep[] = [
+  { icon: Smartphone, label: "用户设备", tone: "device" },
+  { icon: LogIn, label: "入口机", sub: "主入口", tone: "line" },
+  { icon: Waypoints, label: "利群专线", sub: "端内", tone: "line" },
+  { icon: Server, label: "落地", sub: "用户的节点", tone: "landing" },
+];
 
 const Word = ({
   tone,
   children,
 }: {
-  tone: "tunnel" | "landing";
+  tone: Exclude<Tone, "device">;
   children: string;
 }) => <span className={wordClass[tone]}>{children}</span>;
 
-function sentence(page: "forward" | "tunnel", admin: boolean) {
+function sentence(page: Page, admin: boolean) {
+  // Plan 346: the second half is the old header line of 利群汇聚, word for word.
+  if (page === "leikwan")
+    return admin ? (
+      <>
+        <Word tone="line">利群专线</Word> = 你建的线路，授权给用户；
+        利群专线的转发、授权、入口机都在这一页，不进隧道页和转发页。
+      </>
+    ) : (
+      <>
+        <Word tone="line">利群专线</Word> =
+        管理员给你的线路；利群专线的转发在这里添加，接你自己的
+        <Word tone="landing">落地</Word>，跟「转发」页分开。
+      </>
+    );
   if (page === "tunnel")
     return (
       <>
@@ -110,13 +140,7 @@ function readStored(page: string): "open" | "closed" | null {
   }
 }
 
-export function FlowStrip({
-  page,
-  admin,
-}: {
-  page: "forward" | "tunnel";
-  admin: boolean;
-}) {
+export function FlowStrip({ page, admin }: { page: Page; admin: boolean }) {
   const [stored] = useState(() => readStored(page));
   const [open, setOpen] = useState(stored !== "closed");
 
@@ -140,7 +164,14 @@ export function FlowStrip({
       // best effort
     }
   };
-  const steps = page === "tunnel" ? TUNNEL_STEPS : FORWARD_STEPS;
+  const steps =
+    page === "leikwan"
+      ? admin
+        ? LEIKWAN_ADMIN_STEPS
+        : LEIKWAN_STEPS
+      : page === "tunnel"
+        ? TUNNEL_STEPS
+        : FORWARD_STEPS;
 
   if (!open)
     return (
@@ -153,7 +184,7 @@ export function FlowStrip({
           onClick={toggle}
         >
           <Info aria-hidden size={14} />
-          隧道和转发是什么？
+          {page === "leikwan" ? "利群汇聚是什么？" : "隧道和转发是什么？"}
           <ChevronDown aria-hidden size={14} />
         </button>
       </div>
@@ -161,7 +192,7 @@ export function FlowStrip({
 
   return (
     <section
-      aria-label="转发怎么走"
+      aria-label={page === "leikwan" ? "利群转发怎么走" : "转发怎么走"}
       className="flvx-flow-strip mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-default-200 bg-default-50/70 px-3 py-2 dark:border-default-200/60"
       data-flow-strip="open"
     >

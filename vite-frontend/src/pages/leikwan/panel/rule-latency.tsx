@@ -6,6 +6,7 @@ import type {
 import type { PhoneRuleView } from "@/pages/leikwan/panel/phone-entry";
 import type { PhoneForward } from "@/utils/app-bridge";
 
+import { HelpTip } from "@/components/help-tip";
 import { MsTag } from "@/components/latency-tag";
 import { Pill } from "@/pages/landing/pill";
 import { LkField } from "@/pages/leikwan/panel/layout-parts";
@@ -150,9 +151,10 @@ export function RuleLatencyField({
   return (
     <LkField label="到落地">
       <RuleLatencyTag phone={phone} rule={r} />
-      <span className="break-normal text-xs text-default-500">
+      {/* Plan 346: the breakdown behind a ⓘ (the tag keeps the number). */}
+      <HelpTip label="到落地">
         {`${local ? "本机" : "入口机"} → 利群专线出口 ${fineMs(l.totalMs)} ms（UDP · ${ageText(l.ageS)}）+ 专线出口 → 落地 ${fineMs(l.landMs)} ms（${l.approx ? "出口不回 ping，用连接延迟，可能偏高" : "落地机 ping，每分钟"}）`}
-      </span>
+      </HelpTip>
     </LkField>
   );
 }

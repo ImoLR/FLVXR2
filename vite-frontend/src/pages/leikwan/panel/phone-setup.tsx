@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Settings, Smartphone } from "lucide-react";
 
+import { HelpTip } from "@/components/help-tip";
 import { Pill } from "@/pages/landing/pill";
 import { PhoneFirstRun, PhoneSheet } from "@/pages/leikwan/panel/phone-cards";
 import {
@@ -581,11 +582,15 @@ export function PhoneGearSheet({
   const { act } = useAct();
   const [log, setLog] = useState<PhoneLog | null>(null);
   // Plan 344: auto-connect no longer depends on the entry (App 1.0.11-panel).
-  const autoNote = s?.autoConnect
-    ? s.battery.unrestricted
-      ? "打开 App 时、或在换主入口里选手机本地时，马上连接。"
-      : "电池没设成「无限制」，自动连接不会跑。"
+  // Plan 346: the how-it-works notes sit in a ⓘ; only the battery warning
+  // (auto connect will not run) stays visible.
+  const autoTip = s?.autoConnect
+    ? "打开 App 时、或在换主入口里选手机本地时，马上连接。"
     : "关着：要用手机本地时，在这里点「连接」。";
+  const autoWarn =
+    s?.autoConnect && !s.battery.unrestricted
+      ? "电池没设成「无限制」，自动连接不会跑。"
+      : "";
 
   return (
     <PhoneSheet
@@ -606,15 +611,22 @@ export function PhoneGearSheet({
     >
       <div className="divide-y divide-divider/60">
         <div className="space-y-1 pb-3" data-phone-gear-auto="">
-          <LabeledSwitch
-            isSelected={!!s?.autoConnect}
-            onValueChange={(on) =>
-              void act("auto", () => appStateCall("setAutoConnect", { on }))
-            }
-          >
-            打开 App 自动连接
-          </LabeledSwitch>
-          <p className="pl-11 text-xs leading-5 text-default-500">{autoNote}</p>
+          <div className="flex items-center gap-1">
+            <LabeledSwitch
+              isSelected={!!s?.autoConnect}
+              onValueChange={(on) =>
+                void act("auto", () => appStateCall("setAutoConnect", { on }))
+              }
+            >
+              打开 App 自动连接
+            </LabeledSwitch>
+            <HelpTip label="打开 App 自动连接">{autoTip}</HelpTip>
+          </div>
+          {autoWarn && (
+            <p className="pl-11 text-xs leading-5 text-default-500">
+              {autoWarn}
+            </p>
+          )}
         </div>
         <div className="py-3" data-phone-gear-warm="">
           {s?.warm.supported ? (

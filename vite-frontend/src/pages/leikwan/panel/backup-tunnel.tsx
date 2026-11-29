@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 import { rebuildLeiKwanLineBackups } from "@/api/leikwan-line";
+import { TipLabel, TipLines } from "@/components/help-tip";
 import { MsTag } from "@/components/latency-tag";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
@@ -249,9 +250,21 @@ export function BackupTunnelPicker({
         description={
           selected && !pill?.tunnels.some((t) => t.id === selected.id)
             ? `当前：${selected.name}（在别的线路分组里）`
-            : "任意隧道都可以；备线出口 = 转发的落地"
+            : undefined
         }
-        label="备线隧道"
+        label={
+          <TipLabel
+            text="备线隧道"
+            tip={
+              <TipLines
+                lines={[
+                  "任意隧道都可以；备线出口 = 转发的落地",
+                  "备线经主入口转发，用户地址不变。给用户开了备线时，面板在这条隧道上自动建一条到同一落地的备线（转发「備線·转发号」，归管理员）。",
+                ]}
+              />
+            }
+          />
+        }
         listboxVariant="grouped"
         placeholder="不建备线"
         selectedKeys={selectedKeys}
@@ -289,9 +302,6 @@ export function BackupTunnelPicker({
         ]}
       </Select>
       <BackupPathLines data={data} tunnel={selected} />
-      <p className="text-xs text-default-500">
-        备线经主入口转发，用户地址不变。给用户开了备线时，面板在这条隧道上自动建一条到同一落地的备线（转发「備線·转发号」，归管理员）。
-      </p>
     </div>
   );
 }

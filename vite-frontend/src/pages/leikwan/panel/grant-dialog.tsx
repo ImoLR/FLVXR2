@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
 import { previewLeiKwanGrant, saveLeiKwanGrant } from "@/api/leikwan-line";
+import { HelpTip, TipLabel, TipLines } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
   Modal,
@@ -118,6 +119,11 @@ function PreviewBlock({
         {preview.gainRules > 0 && (
           <Pill tone="teal">{preview.gainRules} 条多了功能</Pill>
         )}
+        {changed.length > 0 && (
+          <HelpTip label="换到新入口后">
+            按新入口的利群客户端和面板接管的设置算（跟主机同步用的是同一套规则）。
+          </HelpTip>
+        )}
       </div>
       {preview.notes.map((n) => (
         <p
@@ -175,11 +181,6 @@ function PreviewBlock({
           </li>
         ))}
       </ul>
-      {changed.length > 0 && (
-        <p className="text-[11px] text-default-400">
-          按新入口的利群客户端和面板接管的设置算（跟主机同步用的是同一套规则）。
-        </p>
-      )}
     </div>
   );
 }
@@ -512,9 +513,13 @@ export function LeiKwanGrantDialog({
             </div>
           )}
           <Select
-            description="从节点分组「利群入口」里选；离线的入口不能选"
             disabledKeys={disabledKeys}
-            label="主入口"
+            label={
+              <TipLabel
+                text="主入口"
+                tip="从节点分组「利群入口」里选；离线的入口不能选"
+              />
+            }
             listboxVariant="grouped"
             placeholder="选择主入口"
             selectedKeys={entry ? [entry] : []}
@@ -581,17 +586,17 @@ export function LeiKwanGrantDialog({
               </Pill>
               <ClientPill caps={phoneCaps(phoneCtx?.info || null)} />
               <CapPills phone caps={phoneCaps(phoneCtx?.info || null)} />
+              {/* Plan 346: the old violet note (the preview below repeats its
+                  first half as the server's own note). */}
+              {!phoneLocal && (
+                <HelpTip label="手机本地">
+                  只在这台手机上生效：面板里的主入口还是{" "}
+                  {g?.mainEntryName || "—"}
+                  ，电脑和别的设备照常走它。这台手机上的利群转发改走
+                  127.0.0.1:端口（复制链接；这时生成的订阅也是手机本地的）。
+                </HelpTip>
+              )}
             </div>
-          )}
-          {pickedPhone && !phoneLocal && (
-            <p
-              className="-mt-2 rounded-lg bg-violet-500/10 px-3 py-2 text-xs text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
-              data-phone-switch-note=""
-            >
-              只在这台手机上生效：面板里的主入口还是 {g?.mainEntryName || "—"}
-              ，电脑和别的设备照常走它。这台手机上的利群转发改走
-              127.0.0.1:端口（复制链接；这时生成的订阅也是手机本地的）。
-            </p>
           )}
           {/* Plan 344 (A3): 手机本地 not connected — one line + 「去连接」. */}
           {pickedPhone && !phoneUp && (
@@ -647,14 +652,23 @@ export function LeiKwanGrantDialog({
           )}
           {changedEntry && (
             <p className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
-              换主入口后，这个用户所有利群转发的地址都改成 {entryNode?.host}
-              :端口 （共 {g?.ruleCount || 0}{" "}
-              条）。利群那边不用改；用户刷新订阅或重新复制链接即可。
+              {g?.ruleCount || 0} 条利群转发的地址改成 {entryNode?.host}
+              :端口，用户刷新订阅或重新复制链接即可。
               {g?.ownerAdmin
                 ? "管理员的转发不受「只开主入口」限制：旧入口照常能连。"
                 : entryLock
-                  ? `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 24 小时），然后停用。`
+                  ? `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新订阅（最多 24 小时）。`
                   : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
+              <HelpTip className="-my-1 ml-0.5" label="换主入口">
+                <TipLines
+                  lines={[
+                    `换主入口后，这个用户所有利群转发的地址都改成 ${entryNode?.host || ""}:端口 （共 ${g?.ruleCount || 0} 条）。利群那边不用改；用户刷新订阅或重新复制链接即可。`,
+                    !g?.ownerAdmin &&
+                      entryLock &&
+                      `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 24 小时），然后停用。`,
+                  ]}
+                />
+              </HelpTip>
             </p>
           )}
           {(changedEntry || previewPhone) && (
@@ -665,30 +679,41 @@ export function LeiKwanGrantDialog({
             />
           )}
           <div className="rounded-xl border border-divider p-3">
-            <LabeledSwitch
-              isSelected={backupLine}
-              onValueChange={setBackupLine}
-            >
-              备线 {backupLine ? "开" : "关"}
-            </LabeledSwitch>
-            <p className="mt-1 text-xs text-default-500">
-              开：这个用户的每条利群转发都自动带一条备线（每条专线自己设的备线隧道，到同一落地）；日志快切时走它，经主入口转发，用户地址不变。
-              关：自动备线删掉（导入时链接的现有备线不动）。
-            </p>
+            <div className="flex items-center gap-1">
+              <LabeledSwitch
+                isSelected={backupLine}
+                onValueChange={setBackupLine}
+              >
+                备线 {backupLine ? "开" : "关"}
+              </LabeledSwitch>
+              <HelpTip label="备线">
+                <TipLines
+                  lines={[
+                    "开：这个用户的每条利群转发都自动带一条备线（每条专线自己设的备线隧道，到同一落地）；日志快切时走它，经主入口转发，用户地址不变。",
+                    "关：自动备线删掉（导入时链接的现有备线不动）。",
+                  ]}
+                />
+              </HelpTip>
+            </div>
+            {/* Plan 346: the consequence stays visible when it applies. */}
+            {!!g?.backupLine && !backupLine && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                关掉后保存会删掉自动备线
+              </p>
+            )}
           </div>
           {!entryTitle && (
-            <>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-default-500">
-                <QuotaPill quota={quota} />
-                名额是整个利群账号共用的；授权时不扣，添加转发时才扣。
-              </div>
-              <p className="text-xs text-default-500">
-                利群转发数和到期跟用户：利群转发数在用户编辑里设，不占总转发数；用户到期后不能再添加。
-              </p>
-              <p className="text-xs text-default-400">
-                备用入口：暂不做（以后再定）。
-              </p>
-            </>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <QuotaPill quota={quota} />
+              <HelpTip label="利群名额">
+                <TipLines
+                  lines={[
+                    "名额是整个利群账号共用的；授权时不扣，添加转发时才扣。",
+                    "利群转发数和到期跟用户：利群转发数在用户编辑里设，不占总转发数；用户到期后不能再添加。",
+                  ]}
+                />
+              </HelpTip>
+            </div>
           )}
         </ModalBody>
         <ModalFooter>

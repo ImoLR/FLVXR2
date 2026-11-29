@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
 import { saveLeiKwanLine } from "@/api/leikwan-line";
+import { HelpTip, TipLabel, TipLines } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Input } from "@/shadcn-bridge/heroui/input";
 import {
@@ -188,16 +189,17 @@ export function LeiKwanLineDialog({
             onChange={(e) => setName(e.target.value)}
           />
           <div className="space-y-1.5">
-            <span className="text-xs text-default-500">隧道类型</span>
+            <TipLabel
+              className="text-xs text-default-500"
+              text="隧道类型"
+              tip="端口转发 / 隧道转发 请用隧道页的「新增」"
+            />
             <div className="flex flex-wrap items-center gap-2">
               <Pill tone="slate">端口转发</Pill>
               <Pill tone="slate">隧道转发</Pill>
               <Pill className="ring-1 ring-teal-500/60" tone="teal">
                 ✓ 利群专线
               </Pill>
-              <span className="text-xs text-default-400">
-                端口转发 / 隧道转发 请用隧道页的「新增」
-              </span>
             </div>
           </div>
           <Select
@@ -233,17 +235,24 @@ export function LeiKwanLineDialog({
               <Pill tone="teal">
                 节点分组「{data?.setting.entryGroupName || "利群入口"}」
               </Pill>
-              <span className="text-default-600">用户的入口在授权时指定</span>
+              <HelpTip className="-ml-1" label="入口">
+                <TipLines
+                  lines={[
+                    "用户的入口在授权时指定",
+                    `这里没有入口可选，建隧道时不用管入口。所在隧道组：${data?.setting.groupName || "利群汇聚"}`,
+                  ]}
+                />
+              </HelpTip>
             </div>
-            <p className="mt-1 text-xs text-default-500">
-              这里没有入口可选，建隧道时不用管入口。所在隧道组：
-              {data?.setting.groupName || "利群汇聚"}
-            </p>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Select
-              description="单向：(上传+下载)×倍率；双向：(上传+下载)×倍率×2"
-              label="流量计算"
+              label={
+                <TipLabel
+                  text="流量计算"
+                  tip="单向：(上传+下载)×倍率；双向：(上传+下载)×倍率×2"
+                />
+              }
               selectedKeys={[flowMode]}
               variant="bordered"
               onSelectionChange={(keys) => {
@@ -256,8 +265,12 @@ export function LeiKwanLineDialog({
               <SelectItem key="2">双向计算（上传+下载）×2</SelectItem>
             </Select>
             <Input
-              description="利群流量统计开了的入口机，计进用户总流量时乘这个倍率"
-              label="流量倍率"
+              label={
+                <TipLabel
+                  text="流量倍率"
+                  tip="利群流量统计开了的入口机，计进用户总流量时乘这个倍率"
+                />
+              }
               max={100}
               min={0.01}
               placeholder="例如：0.5 或 1 或 2"
@@ -271,16 +284,16 @@ export function LeiKwanLineDialog({
 
           <div className="space-y-3 rounded-xl border border-divider p-3">
             <SectionTitle
-              hint="只有管理员可见；第一步只保存和显示，主机文件第二步由 agent 生成"
               right={<Pill tone="amber">默认值</Pill>}
+              tip="只有管理员可见；第一步只保存和显示，主机文件第二步由 agent 生成"
               title="利群加速"
             />
             <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
+              <div className="flex items-center gap-1 text-sm font-medium">
                 预热池
-                <span className="text-xs font-normal text-default-500">
+                <HelpTip label="预热池">
                   只在这条专线的转发用到的主入口上跑，不是组里每台都开
-                </span>
+                </HelpTip>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {numField(
@@ -317,9 +330,9 @@ export function LeiKwanLineDialog({
                 </LabeledSwitch>
                 <span className="flex items-center gap-1.5">
                   突发余量 <Pill tone="amber">{warm.burst || "测试中"}</Pill>
-                  <span className="text-xs text-default-400">
+                  <HelpTip className="-ml-1" label="突发余量">
                     百度云广州 A/B 中，结果出来再定
-                  </span>
+                  </HelpTip>
                 </span>
               </div>
             </div>
@@ -369,10 +382,15 @@ export function LeiKwanLineDialog({
               String(line.backupTunnelId || "") !== backupTunnelId &&
               (line.backupStats?.auto || 0) > 0 && (
                 <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
-                  新转发用新备线。已有的 {line.backupStats?.auto}{" "}
-                  条自动备线不会自己搬：保存后在列表点「按新备线重建」。
-                  {(line.backupStats?.linked || 0) > 0 &&
-                    `导入时链接的 ${line.backupStats?.linked} 条备线不动。`}
+                  已有 {line.backupStats?.auto}{" "}
+                  条自动备线不会自己搬：保存后点「按新备线重建」。
+                  <HelpTip className="-my-1 ml-0.5" label="换备线隧道">
+                    {`新转发用新备线。已有的 ${line.backupStats?.auto} 条自动备线不会自己搬：保存后在列表点「按新备线重建」。${
+                      (line.backupStats?.linked || 0) > 0
+                        ? `导入时链接的 ${line.backupStats?.linked} 条备线不动。`
+                        : ""
+                    }`}
+                  </HelpTip>
                 </p>
               )}
           </div>
@@ -380,7 +398,7 @@ export function LeiKwanLineDialog({
           {line && line.hostValues.length > 0 && (
             <div className="space-y-2">
               <SectionTitle
-                hint="只读：从入口机读到的，第一步不改主机"
+                tip="只读：从入口机读到的，第一步不改主机"
                 title="主机现值"
               />
               {line.hostValues.map((h) => (

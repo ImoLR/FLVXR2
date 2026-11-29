@@ -7,6 +7,7 @@ import type {
 } from "@/api/leikwan-line";
 
 import { useExpandOne } from "@/components/expand-row";
+import { HelpTip } from "@/components/help-tip";
 import { Pill } from "@/pages/landing/pill";
 import {
   LkCard,
@@ -309,12 +310,10 @@ export function PackageCard({ data }: { data: LeiKwanUsageView | null }) {
     <LkCard className="space-y-3 p-4" data-leikwan-usage="">
       <LkCardTitle
         chip={<UsageStatusPill compact status={data.usageStatus} />}
+        tip="利群后台的计费数，面板每 5 分钟读一次（只读）。时间都是台湾时间。"
         title="套餐流量"
       />
       <PackageBody data={data} />
-      <p className="text-xs leading-relaxed text-default-500">
-        利群后台的计费数，面板每 5 分钟读一次（只读）。时间都是台湾时间。
-      </p>
     </LkCard>
   );
 }
@@ -438,7 +437,11 @@ export function DevicesCard({ data }: { data: LeiKwanUsageView | null }) {
 
   return (
     <LkCard className="space-y-3 p-4" data-leikwan-devices="">
-      <LkCardTitle chip={devicesChip(data)} title="利群在线设备" />
+      <LkCardTitle
+        chip={devicesChip(data)}
+        tip={`只读。踢下线、恢复去利群后台。在线 = 最近 ${data.devices?.windowSec || 180} 秒报到过。`}
+        title="利群在线设备"
+      />
       <div className="space-y-1.5">
         {items.map((d) => (
           <div
@@ -483,15 +486,11 @@ export function DevicesCard({ data }: { data: LeiKwanUsageView | null }) {
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {data.devices && (
+      {data.devices && (
+        <div className="flex flex-wrap items-center gap-1.5">
           <UsageStatusPill compact status={data.devicesStatus} />
-        )}
-        <span className="text-xs leading-relaxed text-default-500">
-          只读。踢下线、恢复去利群后台。在线 = 最近{" "}
-          {data.devices?.windowSec || 180} 秒报到过。
-        </span>
-      </div>
+        </div>
+      )}
     </LkCard>
   );
 }
@@ -506,7 +505,10 @@ export function DevicesPhoneList({ data }: { data: LeiKwanUsageView | null }) {
   return (
     <div className="space-y-3 pt-2" data-leikwan-devices="h5">
       <div className="flex flex-wrap items-center gap-2 px-0.5">
-        <h3 className="text-[15px] font-semibold">利群在线设备</h3>
+        <span className="inline-flex items-center gap-1">
+          <h3 className="text-[15px] font-semibold">利群在线设备</h3>
+          <HelpTip label="利群在线设备">只读。踢下线、恢复去利群后台。</HelpTip>
+        </span>
         {devicesChip(data)}
         {data.devices && (
           <UsageStatusPill compact status={data.devicesStatus} />
@@ -560,9 +562,6 @@ export function DevicesPhoneList({ data }: { data: LeiKwanUsageView | null }) {
           还没读到设备列表
         </p>
       )}
-      <p className="px-1 text-xs text-default-500">
-        只读。踢下线、恢复去利群后台。
-      </p>
     </div>
   );
 }

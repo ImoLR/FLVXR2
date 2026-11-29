@@ -19,6 +19,7 @@ import {
   setLeiKwanHostTraffic,
   syncLeiKwanHost,
 } from "@/api/leikwan-line";
+import { HelpTip } from "@/components/help-tip";
 import { AttentionIcon } from "@/pages/landing/admin-attention";
 import { Pill } from "@/pages/landing/pill";
 import { KV, LabeledSwitch, OnOff } from "@/pages/leikwan/panel/shared";
@@ -431,8 +432,11 @@ export function HostManageBlock({
           </ul>
           {drift.length > 0 && (
             <p className="mt-1 text-default-600 dark:text-default-500">
-              漂移 =
-              有人在主机上手改了接管的文件；面板不会自动覆盖：看过差异后「按面板覆盖」，或「采用主机现值」把主机的值记进面板。
+              漂移 = 主机上的文件被人手改了，面板不会自动覆盖。
+              <HelpTip className="-my-1 ml-0.5" label="漂移">
+                漂移 =
+                有人在主机上手改了接管的文件；面板不会自动覆盖：看过差异后「按面板覆盖」，或「采用主机现值」把主机的值记进面板。
+              </HelpTip>
             </p>
           )}
         </div>
@@ -443,12 +447,11 @@ export function HostManageBlock({
             {nightOnly ? "等 02:00–06:00 窗口：" : "等待执行："}
           </span>
           {(m.pending || []).join("、")}
-          <span className="text-default-500">
-            {" "}
+          <HelpTip className="-my-1 ml-0.5" label="等待执行">
             {nightOnly
-              ? `（要重启日志快切或重新加载 nft，agent 只在${NIGHT_WINDOW}执行）`
-              : "（agent 下一轮检查时执行）"}
-          </span>
+              ? `要重启日志快切或重新加载 nft，agent 只在${NIGHT_WINDOW}执行`
+              : "agent 下一轮检查时执行"}
+          </HelpTip>
         </div>
       )}
       {m.trafficState?.error && (
@@ -523,8 +526,11 @@ export function HostManageBlock({
       </div>
       {!m.learned && m.reported && (
         <p className="text-xs text-default-500">
-          先「采用主机现值」：面板记下这台现在的值（语义差异
-          0），再打开「面板接管」。
+          先「采用主机现值」，再打开「面板接管」。
+          <HelpTip className="-my-1 ml-0.5" label="面板接管">
+            先「采用主机现值」：面板记下这台现在的值（语义差异
+            0），再打开「面板接管」。
+          </HelpTip>
         </p>
       )}
 
@@ -568,10 +574,12 @@ export function HostManageBlock({
             <Pill tone={diffCount === 0 ? "green" : "amber"}>
               {diffCount === 0 ? "语义差异 0" : `差异 ${diffCount} 项`}
             </Pill>
+            <HelpTip label="差异">
+              面板要写的值和主机现在的值逐个文件比（按语义，不比空格和顺序）。
+            </HelpTip>
           </ModalHeader>
           <ModalBody className="space-y-3 text-sm">
             <p className="text-xs text-default-500">
-              面板要写的值和主机现在的值逐个文件比（按语义，不比空格和顺序）。
               {m.manage
                 ? "已接管：有差异的文件 agent 会写成面板的值。"
                 : "还没接管：主机不会被改。"}
@@ -580,8 +588,11 @@ export function HostManageBlock({
             <HostDiffFiles diffs={diffs} nightOnly={nightOnly} />
             {overrides.length > 0 && (
               <div className="space-y-1">
-                <div className="text-xs font-medium">
-                  这台自己的值（和专线默认不同，采用主机现值时记下）
+                <div className="flex items-center gap-1 text-xs font-medium">
+                  这台自己的值
+                  <HelpTip label="这台自己的值">
+                    和专线默认不同，采用主机现值时记下
+                  </HelpTip>
                 </div>
                 <ul className="space-y-0.5 text-xs text-default-600">
                   {overrides.map(([fid, o]) => (

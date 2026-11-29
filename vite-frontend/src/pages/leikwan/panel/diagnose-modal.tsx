@@ -14,6 +14,7 @@ import { ChevronRight, Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { diagnoseLeiKwanRuleStream } from "@/api/diagnosis-stream";
+import { HelpTip } from "@/components/help-tip";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { getForwardDiagnosisQualityDisplay } from "@/pages/forward/diagnosis";
 import { Pill } from "@/pages/landing/pill";
@@ -371,12 +372,21 @@ function Section({
             {items.length}
           </Pill>
         )}
+        {/* Plan 346: the section's note behind a ⓘ (a collapsible header is
+            itself a button, so it keeps the line). */}
+        {!collapsible && (
+          <HelpTip className="font-normal" label={title}>
+            {desc}
+          </HelpTip>
+        )}
       </h3>
-      <span
-        className={`text-default-500 ${h5 ? "block text-[11px]" : "text-xs"}`}
-      >
-        {desc}
-      </span>
+      {collapsible && (
+        <span
+          className={`text-default-500 ${h5 ? "block text-[11px]" : "text-xs"}`}
+        >
+          {desc}
+        </span>
+      )}
     </>
   );
   const headerCls = h5
@@ -620,7 +630,9 @@ function PathStrip({
             {msText(summary.endToEndMs, summary.endToEndMaxMs)} ms
           </Pill>
         )}
-        <span>
+        {age > 120 && <span>{Math.round(age / 60)} 分钟前</span>}
+        {/* Plan 346: how 全程 / 端内 / 到落地 are counted, behind a ⓘ. */}
+        <HelpTip label="全程">
           {measured
             ? `全程 = ${local ? "手机" : "入口机"} → 专线出口，利群客户端实测`
             : `全程 = ${local ? "手机" : "入口机"} → 利群专线，利群客户端实测`}
@@ -628,7 +640,7 @@ function PathStrip({
           {measured
             ? "；端内 = 全程减入口段，到落地 = 入口段 + 端内 + 出口 → 落地"
             : "；专线 → 落地是全程减第一跳的估算"}
-        </span>
+        </HelpTip>
       </>
     );
 

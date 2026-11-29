@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 
 import { deleteLeiKwanAccount, saveLeiKwanAccount } from "@/api/leikwan";
 import { saveLeiKwanSetting } from "@/api/leikwan-line";
+import { HelpTip } from "@/components/help-tip";
 import { Pill } from "@/pages/landing/pill";
 import {
   LabeledSwitch,
@@ -144,7 +145,6 @@ export function LeiKwanSettingsModal({
         <ModalBody className="space-y-5" data-leikwan-settings="">
           <div className="space-y-2">
             <SectionTitle
-              hint="API Token 只用于面板请求利群 API，保存后只显示掩码"
               right={
                 !form && (
                   <Button
@@ -160,6 +160,7 @@ export function LeiKwanSettingsModal({
                   </Button>
                 )
               }
+              tip="API Token 只用于面板请求利群 API，保存后只显示掩码"
               title="账号 / Token"
             />
             {accounts.length === 0 && !form && (
@@ -245,11 +246,6 @@ export function LeiKwanSettingsModal({
                 />
                 <Input
                   autoComplete="new-password"
-                  description={
-                    form.id
-                      ? "已保存的 Token 不会返回；留空保留原值。"
-                      : "Token 仅用于面板请求利群 API，保存后只显示掩码。"
-                  }
                   label="API Token"
                   placeholder={
                     form.id ? "••••••••（留空不变）" : "输入 API Token"
@@ -285,7 +281,7 @@ export function LeiKwanSettingsModal({
             <>
               <div className="space-y-2">
                 <SectionTitle
-                  hint="全局一套，只读；每条专线只有开关和切回复查"
+                  tip="全局一套，只读；每条专线只有开关和切回复查"
                   title="日志快切 · 触发条件"
                 />
                 <TriggerList triggers={data.triggers} />
@@ -295,7 +291,10 @@ export function LeiKwanSettingsModal({
                 </p>
               </div>
               <div className="space-y-2">
-                <SectionTitle title="其他全局设置" />
+                <SectionTitle
+                  tip={`每台入口机自己的首包合并值在「入口机」里看；加入口机 = 在服务器页把节点拉进分组「${data.setting.entryGroupName || "利群入口"}」。`}
+                  title="其他全局设置"
+                />
                 <div className="flex flex-wrap gap-1.5">
                   <Pill tone="teal">
                     入口机分组「{data.setting.entryGroupName || "利群入口"}」
@@ -311,25 +310,25 @@ export function LeiKwanSettingsModal({
                     只开主入口 {entryLock ? "开" : "关"}
                   </Pill>
                 </div>
-                <p className="text-xs text-default-500">
-                  每台入口机自己的首包合并值在「入口机」里看；加入口机 =
-                  在服务器页把节点拉进分组「
-                  {data.setting.entryGroupName || "利群入口"}」。
-                </p>
                 <div
                   className="rounded-xl border border-divider p-3"
                   data-leikwan-entry-lock=""
                 >
-                  <LabeledSwitch
-                    isDisabled={lockSaving}
-                    isSelected={entryLock}
-                    onValueChange={(v) => void saveLock(v)}
-                  >
-                    只开主入口
-                  </LabeledSwitch>
+                  <div className="flex items-center gap-1">
+                    <LabeledSwitch
+                      isDisabled={lockSaving}
+                      isSelected={entryLock}
+                      onValueChange={(v) => void saveLock(v)}
+                    >
+                      只开主入口
+                    </LabeledSwitch>
+                    <HelpTip label="只开主入口">
+                      打开后，利群转发只在转发主人的主入口机上能连；换主入口后旧入口保留到刷新订阅或
+                      24 小时。个别转发可在转发行设成「所有入口可用」。
+                    </HelpTip>
+                  </div>
                   <p className="mt-1 text-xs text-default-500">
-                    打开后，利群转发只在转发主人的主入口机上能连；换主入口后旧入口保留到刷新订阅或
-                    24 小时。个别转发可在转发行设成「所有入口可用」。
+                    打开后，利群转发只在转发主人的主入口机上能连。
                   </p>
                 </div>
               </div>

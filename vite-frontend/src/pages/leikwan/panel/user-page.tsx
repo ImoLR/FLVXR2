@@ -11,6 +11,8 @@ import {
   refreshLeiKwanNav,
 } from "@/api/leikwan-line";
 import { useExpandOne } from "@/components/expand-row";
+import { FlowStrip } from "@/components/flow-strip";
+import { HelpTip, TipLines } from "@/components/help-tip";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Pill } from "@/pages/landing/pill";
@@ -187,6 +189,12 @@ export function LeiKwanUserView() {
     />
   );
   const subNote = "推荐用订阅：换入口时刷新订阅即可，不用改地址";
+  // Plan 346: the account note + the 订阅 tip behind one ⓘ after the chips.
+  const chipsTip = (
+    <HelpTip label="利群转发">
+      <TipLines lines={["转发数、流量、到期跟账号走", subNote]} />
+    </HelpTip>
+  );
   // Plan 280: 利群转发数 — 已用 x / N next to 添加转发, greyed at the limit.
   const ruleLimit = data?.ruleLimit;
   const limitFull = !!ruleLimit?.full;
@@ -284,9 +292,12 @@ export function LeiKwanUserView() {
   if (h5)
     return (
       <div className="space-y-3" data-leikwan-user="h5">
+        <FlowStrip admin={false} page="leikwan" />
         <LkCard className="space-y-1.5 p-3">
-          <div className="flex flex-wrap gap-1.5">{grantChips}</div>
-          <p className="text-xs text-default-500">转发数、流量、到期跟账号走</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {grantChips}
+            {chipsTip}
+          </div>
         </LkCard>
         <GraceNotice data={data} />
         <div className="space-y-1">
@@ -298,7 +309,6 @@ export function LeiKwanUserView() {
           >
             生成订阅
           </Button>
-          <p className="px-1 text-xs text-default-500">{subNote}</p>
         </div>
         <div className="space-y-1">
           <Button
@@ -450,15 +460,11 @@ export function LeiKwanUserView() {
         <div className="min-w-0 space-y-2.5">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-2xl font-bold">利群汇聚</h1>
-            <span className="text-sm text-default-500">
-              利群专线的转发在这里添加，跟「转发」页分开
-            </span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {grantChips}
-            <Pill tone="slate">转发数、流量、到期跟账号走</Pill>
+            {chipsTip}
           </div>
-          <p className="text-xs text-default-500">{subNote}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -497,11 +503,13 @@ export function LeiKwanUserView() {
           {ruleLimit?.error}
         </p>
       )}
+      {/* Plan 346: one picture instead of the header line (341's strip). */}
+      <FlowStrip admin={false} page="leikwan" />
       <GraceNotice data={data} />
       <LkCard className="space-y-3 p-4" data-leikwan-lines="">
         <LkCardTitle
           chip={<Pill tone="teal">{lines.length} 条</Pill>}
-          hint="点一条，只看这条专线的转发"
+          tip="点一条，只看这条专线的转发"
           title="可用专线"
         />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -547,11 +555,7 @@ export function LeiKwanUserView() {
         <div className="border-b border-divider px-4 py-3.5">
           <LkCardTitle
             chip={<Pill tone="purple">{visibleCount} 条</Pill>}
-            right={
-              <span className="text-xs text-default-500">
-                入口 = 你的主入口 IP : 利群端口；断线时自动走备线，地址不变
-              </span>
-            }
+            tip="入口 = 你的主入口 IP : 利群端口；断线时自动走备线，地址不变"
             title="我的利群转发"
           />
         </div>

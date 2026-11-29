@@ -6,6 +6,7 @@ import type {
 } from "@/api/leikwan-line";
 
 import { triggerSourceTone } from "@/api/leikwan-line";
+import { HelpTip } from "@/components/help-tip";
 import { Pill, type LandingTone } from "@/pages/landing/pill";
 import { Switch } from "@/shadcn-bridge/heroui/switch";
 
@@ -82,16 +83,22 @@ export function KV({
 export function SectionTitle({
   title,
   hint,
+  tip,
   right,
 }: {
   title: string;
   hint?: ReactNode;
+  /** Plan 346: nice-to-know text behind a ⓘ after the title. */
+  tip?: ReactNode;
   right?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h3 className="flex items-center gap-1 text-sm font-semibold">
+          {title}
+          {tip && <HelpTip label={title}>{tip}</HelpTip>}
+        </h3>
         {hint && <p className="mt-0.5 text-xs text-default-500">{hint}</p>}
       </div>
       {right}

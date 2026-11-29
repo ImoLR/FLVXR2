@@ -37,6 +37,8 @@ import {
   getLeiKwanUsage,
 } from "@/api/leikwan-line";
 import { useExpandOne } from "@/components/expand-row";
+import { FlowStrip } from "@/components/flow-strip";
+import { HelpTip, TipLines } from "@/components/help-tip";
 import { useGroupScrollSettle } from "@/hooks/use-group-scroll-settle";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -378,6 +380,25 @@ function EntryCopyButton({ rule }: { rule: LeiKwanRule }) {
     </button>
   );
 }
+
+// Plan 346: the 授权 / 入口机 notes (desktop card footers + H5 tab lines),
+// word for word, behind one ⓘ each (same text on desktop and H5).
+const GRANT_TIP = (
+  <TipLines
+    lines={[
+      "转发数、流量、到期跟用户自己的走；授权只选主入口和备线开关。",
+      "授权后，用户侧边栏才出现「利群汇聚」。",
+    ]}
+  />
+);
+const HOSTS_TIP = (
+  <TipLines
+    lines={[
+      "点一台看主机快照：厂商版本、更新锁、日志快切、首包合并，还有面板接管。",
+      "加入口机 = 在服务器页把节点拉进这个组",
+    ]}
+  />
+);
 
 // Plan 276 (F13): the 入口地址 column fits a 15-character IPv4 + port unbroken.
 const RULE_GRID =
@@ -1261,9 +1282,6 @@ export function LeiKwanAdminView() {
           <div className="min-w-0 space-y-2.5">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h1 className="text-2xl font-bold">利群汇聚</h1>
-              <span className="text-sm text-default-500">
-                利群专线的转发、授权、入口机都在这一页，不进隧道页和转发页
-              </span>
             </div>
             <div className="flex flex-wrap gap-1.5">{headerChips}</div>
           </div>
@@ -1300,6 +1318,8 @@ export function LeiKwanAdminView() {
             </Button>
           </div>
         </header>
+        {/* Plan 346: one picture instead of the header line (341's strip). */}
+        <FlowStrip admin page="leikwan" />
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_288px]">
           <LkCard className="min-w-0 overflow-hidden" data-leikwan-tree="">
             <div className="border-b border-divider px-4 py-3.5">
@@ -1372,6 +1392,7 @@ export function LeiKwanAdminView() {
                     授权用户
                   </Button>
                 }
+                tip={GRANT_TIP}
                 title="授权"
               />
               {grantRows}
@@ -1380,9 +1401,6 @@ export function LeiKwanAdminView() {
                   还没有授权
                 </p>
               )}
-              <p className="text-xs leading-relaxed text-default-500">
-                转发数、流量、到期跟用户自己的走；授权只选主入口和备线开关。
-              </p>
             </LkCard>
             <LkCard className="space-y-3 p-4" data-leikwan-hosts="">
               <LkCardTitle
@@ -1394,6 +1412,7 @@ export function LeiKwanAdminView() {
                     {entryLevel && <AttentionIcon level={entryLevel} />}
                   </>
                 }
+                tip={HOSTS_TIP}
                 title="入口机"
               />
               {(hosts?.attention || 0) > 0 && (
@@ -1432,9 +1451,6 @@ export function LeiKwanAdminView() {
                   分组里还没有节点：在服务器页把节点拉进这个组
                 </p>
               )}
-              <p className="text-xs leading-relaxed text-default-500">
-                点一台看主机快照：厂商版本、更新锁、日志快切、首包合并，还有面板接管。
-              </p>
             </LkCard>
             <DevicesCard data={usage} />
             {pipeCard}
@@ -1533,23 +1549,16 @@ function AdminRuleCard({
           </span>
         </LkField>
       )}
-      {pv
-        ? pv.limits.length > 0 && (
-            <LkField label="说明">
-              <span className="text-xs text-default-500">
-                {phoneLimitsNote(pv)}
-              </span>
-            </LkField>
-          )
-        : (r.entryLimits || []).length > 0 && (
-            <LkField label="说明">
-              <span className="text-xs text-default-500">{limitsNote(r)}</span>
-            </LkField>
-          )}
       <LkField label="标签">
         <AdminBackupChip rule={r} />
         {pv ? <PhoneWarmChip view={pv} /> : <WarmChip rule={r} />}
         <EntryLimitPills limits={pv ? pv.limits : r.entryLimits} />
+        {/* Plan 346: the old 「说明」 line, behind a ⓘ after its pill. */}
+        {(pv ? pv.limits.length > 0 : (r.entryLimits || []).length > 0) && (
+          <HelpTip label="入口不支持">
+            {pv ? phoneLimitsNote(pv) : limitsNote(r)}
+          </HelpTip>
+        )}
         <EntryClosedPill rule={r} />
         <Pill tone={r.landing.kind === "manual" ? "slate" : "pink"}>
           {r.landing.kind === "manual"
@@ -1666,6 +1675,7 @@ function AdminPhone({
 
   return (
     <div className="space-y-3" data-leikwan-admin="h5">
+      <FlowStrip admin page="leikwan" />
       <div className="flex flex-wrap gap-1.5">{headerChips}</div>
       <PackagePhoneBlock
         data={usage}
@@ -1831,15 +1841,18 @@ function AdminPhone({
 
       {tab === "grants" && (
         <div className="space-y-3">
-          <Button
-            className="h-11 w-full"
-            color="success"
-            startContent={<Plus size={16} />}
-            variant="flat"
-            onPress={onNewGrant}
-          >
-            授权用户
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              className="h-11 min-w-0 flex-1"
+              color="success"
+              startContent={<Plus size={16} />}
+              variant="flat"
+              onPress={onNewGrant}
+            >
+              授权用户
+            </Button>
+            <HelpTip label="授权">{GRANT_TIP}</HelpTip>
+          </div>
           {grants.map((g) => (
             <LkExpandCard
               key={g.id}
@@ -1943,9 +1956,6 @@ function AdminPhone({
               还没有授权
             </p>
           )}
-          <p className="px-1 text-xs text-default-500">
-            授权后，用户侧边栏才出现「利群汇聚」。
-          </p>
         </div>
       )}
 
@@ -1955,9 +1965,7 @@ function AdminPhone({
             <Pill tone="teal">
               分组「{hosts?.entryGroupName || "利群入口"}」
             </Pill>
-            <span className="text-xs text-default-500">
-              加入口机 = 在服务器页把节点拉进这个组
-            </span>
+            <HelpTip label="入口机">{HOSTS_TIP}</HelpTip>
           </div>
           {phoneCtx && (
             <PhoneHostRow

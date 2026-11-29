@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { getNodeList } from "@/api";
 import { checkLeiKwanPipe } from "@/api/leikwan";
+import { HelpTip } from "@/components/help-tip";
 import { Alert } from "@/shadcn-bridge/heroui/alert";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Chip } from "@/shadcn-bridge/heroui/chip";
@@ -92,7 +93,15 @@ export function LeiKwanProgressModal({
       }}
     >
       <ModalContent>
-        <ModalHeader>管道变更进度</ModalHeader>
+        <ModalHeader className="flex items-center gap-1">
+          管道变更进度
+          {/* Plan 346: the how-it-checks note behind a ⓘ. */}
+          <HelpTip label="管道变更进度">
+            仅在此窗口打开时检查，最长 60 秒。检查由入口节点的 Agent
+            发起，不会再次请求利群平台；关闭窗口即停止。端到端检查需要入口 Agent
+            为 fork.45 或更新版本。
+          </HelpTip>
+        </ModalHeader>
         <ModalBody className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <span>1. 平台已保存</span>
@@ -166,11 +175,6 @@ export function LeiKwanProgressModal({
             </p>
           </div>
           {error && <Alert color="warning" description={error} />}
-          <p className="text-xs text-default-500">
-            仅在此窗口打开时检查，最长 60 秒。检查由入口节点的 Agent
-            发起，不会再次请求利群平台；关闭窗口即停止。端到端检查需要入口 Agent
-            为 fork.45 或更新版本。
-          </p>
           {!checking && result?.entries?.length && !result.endToEnd?.success ? (
             <Alert
               color="warning"

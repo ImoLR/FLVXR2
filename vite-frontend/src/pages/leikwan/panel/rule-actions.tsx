@@ -17,6 +17,7 @@ import {
 } from "@/api/leikwan-line";
 import { landingProtocolLabel } from "@/api/landing";
 import { shortProtocol } from "@/components/expand-row";
+import { HelpTip, TipLabel, TipLines } from "@/components/help-tip";
 import { copyToClipboard } from "@/pages/landing/link-card";
 import { Pill } from "@/pages/landing/pill";
 import { showLeiKwanAddressToast } from "@/pages/leikwan/panel/address-toast";
@@ -549,7 +550,12 @@ export function useLeiKwanRuleActions({
         onClose={() => setSwap(null)}
       >
         <ModalContent>
-          <ModalHeader>换落地 · {swap?.name}</ModalHeader>
+          <ModalHeader className="flex items-center gap-1">
+            换落地 · {swap?.name}
+            <HelpTip label="换落地">
+              入口地址不变；利群那边的目标和备线目标一起改到新落地。
+            </HelpTip>
+          </ModalHeader>
           <ModalBody className="space-y-3 text-sm">
             {swap && swap.pendingLanding && (
               <div className="space-y-1.5 rounded-xl bg-default-100/60 p-3 dark:bg-default-50/40">
@@ -579,9 +585,6 @@ export function useLeiKwanRuleActions({
             )}
             <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
               换落地后旧链接（旧密钥）立刻失效；备线一起换；换完点「复制链接」拿新链接更新客户端。
-            </p>
-            <p className="text-xs text-default-500">
-              入口地址不变；利群那边的目标和备线目标一起改到新落地。
             </p>
           </ModalBody>
           <ModalFooter>
@@ -811,6 +814,16 @@ function LeiKwanRuleDialog({
   const full =
     !!opts && opts.quota.limit > 0 && opts.quota.active >= opts.quota.limit;
   const externals = opts?.externals || [];
+  // Plan 346: the 落地 notes (word for word) behind one ⓘ on its label.
+  const landingTip = [
+    landing.startsWith("ext:") &&
+      "外部节点做落地：利群转发到这个节点的地址，链接里的服务器换成你的利群入口地址，其他不变。",
+    !!opts &&
+      opts.landings.length === 0 &&
+      "还没有自己的落地节点：先到「我的节点」页新建一个 SS2022 节点（自己的密钥，别的转发用不了）。",
+    mode === "landing" &&
+      "换落地会改利群那边的目标；面板自动建的备线跟着换到新落地。入口地址不变。",
+  ].filter((x): x is string => !!x);
   const save = async () => {
     const manual = landing === "manual";
     // Plan 272: 「外部节点」 options are keyed ext:<id>.
@@ -916,7 +929,13 @@ function LeiKwanRuleDialog({
             disabledKeys={externals
               .filter((x) => !x.supported)
               .map((x) => `ext:${x.id}`)}
-            label="落地"
+            label={
+              landingTip.length ? (
+                <TipLabel text="落地" tip={<TipLines lines={landingTip} />} />
+              ) : (
+                "落地"
+              )
+            }
             placeholder="选择我的落地节点"
             selectedKeys={landing ? [landing] : []}
             variant="bordered"
@@ -965,11 +984,6 @@ function LeiKwanRuleDialog({
                 : []),
             ]}
           </Select>
-          {landing.startsWith("ext:") && (
-            <p className="-mt-2 text-xs text-default-500">
-              外部节点做落地：利群转发到这个节点的地址，链接里的服务器换成你的利群入口地址，其他不变。
-            </p>
-          )}
           {landing === "manual" && admin && (
             <div className="grid grid-cols-3 gap-2">
               <Input
@@ -992,8 +1006,7 @@ function LeiKwanRuleDialog({
           )}
           {opts && opts.landings.length === 0 && (
             <p className="-mt-2 text-xs text-default-500">
-              还没有自己的落地节点：先到「我的节点」页新建一个 SS2022
-              节点（自己的密钥，别的转发用不了）。
+              还没有自己的落地节点：先到「我的节点」页新建一个 SS2022 节点。
             </p>
           )}
           {mode === "create" && (
@@ -1003,9 +1016,9 @@ function LeiKwanRuleDialog({
                 {opts?.grant ? (
                   <span>
                     主 <b>{opts.grant.mainEntryName}</b>
-                    <span className="text-xs text-default-500">
-                      （授权时指定）
-                    </span>
+                    <HelpTip className="-my-1 ml-1" label="入口">
+                      授权时指定
+                    </HelpTip>
                   </span>
                 ) : (
                   <span className="text-default-400">—</span>
@@ -1039,11 +1052,6 @@ function LeiKwanRuleDialog({
                 </p>
               )}
             </div>
-          )}
-          {mode === "landing" && (
-            <p className="text-xs text-default-500">
-              换落地会改利群那边的目标；面板自动建的备线跟着换到新落地。入口地址不变。
-            </p>
           )}
         </ModalBody>
         <ModalFooter>

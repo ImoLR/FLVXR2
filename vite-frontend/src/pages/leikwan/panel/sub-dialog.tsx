@@ -13,6 +13,7 @@ import {
   subLinkURL,
   type SubFormat,
 } from "@/api/sub-link";
+import { HelpTip, TipLines } from "@/components/help-tip";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { copyToClipboard } from "@/pages/landing/link-card";
 import { Pill } from "@/pages/landing/pill";
@@ -238,9 +239,11 @@ export function LeiKwanSubDialog({
                   data-sub-entry-choice="local"
                 >
                   <p>
-                    这台手机的入口是<b>手机本地</b>。这条订阅跟主入口（
-                    {mainName}
-                    ），用它的设备（比如电脑）照常走 {mainName}。
+                    这台手机走<b>手机本地</b>，这条订阅跟主入口 {mainName}。
+                    <HelpTip className="-my-1 ml-0.5" label="手机本地">
+                      这台手机的入口是手机本地。这条订阅跟主入口（{mainName}
+                      ），用它的设备（比如电脑）照常走 {mainName}。
+                    </HelpTip>
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -275,9 +278,12 @@ export function LeiKwanSubDialog({
                   data-sub-entry-choice="main"
                 >
                   <p>
-                    这是<b>手机本地</b>订阅：利群节点的地址是
-                    127.0.0.1:端口，要在开着利群客户端的设备上用（比如装了 App
-                    的手机）。
+                    这是<b>手机本地</b>订阅：要在开着利群客户端的设备上用。
+                    <HelpTip className="-my-1 ml-0.5" label="手机本地订阅">
+                      这是手机本地订阅：利群节点的地址是
+                      127.0.0.1:端口，要在开着利群客户端的设备上用（比如装了 App
+                      的手机）。
+                    </HelpTip>
                   </p>
                   <Button
                     color="secondary"
@@ -327,21 +333,33 @@ export function LeiKwanSubDialog({
               <div className="flex justify-center">
                 <OfflineQRCode minSize={h5 ? 176 : 208} value={url} />
               </div>
-              <p className="text-center text-xs text-default-500">
-                {sub.note || "推荐用订阅：换入口时刷新订阅即可，不用改地址"}
+              {/* Plan 346: one short line (format + last pull), the notes in a ⓘ. */}
+              <p
+                className="flex items-center justify-center gap-0.5 text-center text-xs text-default-500"
+                data-sub-meta=""
+              >
+                <span>
+                  {format === "auto"
+                    ? "自动识别格式"
+                    : `格式：${subFormatLabel[format] || format}`}
+                  {sub.lastPullAt
+                    ? ` · 最近拉取 ${subAgo(sub.lastPullAt)}`
+                    : ""}
+                </span>
+                <HelpTip label="订阅">
+                  <TipLines
+                    lines={[
+                      sub.note ||
+                        "推荐用订阅：换入口时刷新订阅即可，不用改地址",
+                      format === "auto"
+                        ? "客户端自动识别格式（Clash / Surge / sing-box / v2rayN …）"
+                        : `格式：${subFormatLabel[format] || format}（在「详细设置」里改）`,
+                      !own &&
+                        `这是「${owner?.userName || ""}」的订阅：详细设置要用户自己在「订阅」页改。`,
+                    ]}
+                  />
+                </HelpTip>
               </p>
-              <p className="text-center text-xs text-default-400">
-                {format === "auto"
-                  ? "客户端自动识别格式（Clash / Surge / sing-box / v2rayN …）"
-                  : `格式：${subFormatLabel[format] || format}（在「详细设置」里改）`}
-                {sub.lastPullAt ? ` · 最近拉取 ${subAgo(sub.lastPullAt)}` : ""}
-              </p>
-              {!own && (
-                <p className="text-center text-xs text-default-400">
-                  这是「{owner?.userName}
-                  」的订阅：详细设置要用户自己在「订阅」页改。
-                </p>
-              )}
             </>
           )}
         </ModalBody>

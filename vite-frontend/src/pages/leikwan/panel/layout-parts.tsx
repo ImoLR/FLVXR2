@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { ChevronRight, Minus, Plus } from "lucide-react";
 
+import { HelpTip } from "@/components/help-tip";
+
 // Plan 270: small layout pieces of the 利群汇聚 page (approved design
 // /leikwan-redesign/): the white card, the H5 tab pills and the H5 ＋/− card
 // row (blue ＋ closed, red − open, details under a dashed line; one open per
@@ -29,17 +31,24 @@ export function LkCardTitle({
   title,
   chip,
   hint,
+  tip,
   right,
 }: {
   title: string;
   chip?: ReactNode;
   hint?: ReactNode;
+  /** Plan 346: nice-to-know text behind a ⓘ right after the title. */
+  tip?: ReactNode;
   right?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
+        {/* Plan 346: the ⓘ sticks to the title (never wraps away from it). */}
+        <span className="inline-flex items-center gap-1">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {tip && <HelpTip label={title}>{tip}</HelpTip>}
+        </span>
         {chip}
         {hint && <span className="text-xs text-default-500">{hint}</span>}
       </div>
