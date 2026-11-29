@@ -35,8 +35,9 @@ Claude xhigh.
   「只能删除妙妙屋共享服务器」「这台共享服务器在跑业务，不能删除」「妙妙屋那边的共享还在（未收回），不能删除」
   「服务器上还有落地节点，先删除节点」「仍有链式转发用到这台服务器」「落地服务器不存在」「请确认删除」.
 - Admin server list: `deletable: true` + `deleteGrants {users, groups}` only on eligible rows; users never get the keys.
-- UI (add-only): red flat 「删除」 next to 设置 / 共享详情 on eligible shared rows only (server group header + empty-server
-  card); confirm dialog 「删除共享服务器」 names the server, the grants (N 个用户、M 个用户组), the per-server limits, and
+- UI (add-only): red flat 「删除」 on eligible shared rows only — on the empty-server card it sits on its own line under
+  the button row (the row itself unchanged; 4 buttons in one row clipped the blocked 创建 button on a phone), in a server
+  group header next to 设置 / 共享详情 (never reached in practice: a deletable server has no node); confirm dialog 「删除共享服务器」 names the server, the grants (N 个用户、M 个用户组), the per-server limits, and
   what stays (流量统计和扫描记录). Every other row unchanged.
 
 ## Checklist
@@ -47,9 +48,16 @@ Claude xhigh.
 - [x] Contract test `TestLandingSharedDeleteContract` (SQLite + PG): eligible delete ok (grants/quota/alert gone, scan
       event kept, 158 grant of the same user kept), node left refused, live share refused, protected 158 refused (live
       and revoked), native refused, unknown id, no confirm, non-admin 403, stale revoked list does not re-create
-- [ ] Gates: go vet, go test SQLite ./..., PG handler/repo/contract `-p 1`, npm build
-- [ ] Lab on a prod-DB copy (network-isolated): 我的节点 for test-v2 + clot88 + admin, delete in the lab, 330/337 pieces
-- [ ] Gallery /my-nodes-v2/ section 「fork.185」
+- [x] Gates: go vet ok; go test SQLite ./... 30/30 ok; PG (127.0.0.1:15471) handler ok 422 s, repo ok 518 s, contract ok
+      648 s (first run hit the default 10 min `go test` timeout → rerun with `-timeout 60m`); npm build (tsc + vite) ok;
+      eslint clean on changed files
+- [x] Lab on a prod-DB copy (`unshare -n`, lab/run.sh): test-v2 made through the lab APIs, shots185.cjs 19/19 before +
+      7/7 after; clot88 saw the offline old Dmit T1 share before and not after; 删除 only on 马年 / Dmit T1 / PQS TW / 99u,
+      none on 158 or any other row; UI delete of Dmit T1 + API delete of the other 3 ok; clot88 403; 158 / native / gone
+      refused; 禁止端口扫描 row shows 单目标洪水; admin ⚠ markers render; lab DB: 4 rows + clot88 grant gone, scan events kept
+- [x] Gallery /my-nodes-v2/ section 「fork.185」 (19 shots, lab/make-index185.py)
+- Known, not changed (333 round 2): on a phone the blocked 「不能创建 · 共享暂不可用」 label overflows its button (only on a
+  paused/revoked share card)
 - [ ] Commit, push, tag 3.0.27-fork.185, CI + Images + Latest + 10 assets + gost sha256
 - [ ] Prod backup pre-fork185-*, swap (coordinated with landing-scan-flood-r2 OTA), prune to 2 backups
 - [ ] Light checks after the swap + feature check (admin, a normal user), /landing/node/rename 404

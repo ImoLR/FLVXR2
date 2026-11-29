@@ -1831,13 +1831,16 @@ export default function LandingPage() {
                 onPress={() => setSharedDetails(server)}
               />
             )}
-            {admin && (
+          </div>
+          {/* Plan 338: own line (the button row above stays as it was). */}
+          {admin && server.deletable && (
+            <div className="-mt-1 flex justify-end">
               <SharedDeleteButton
                 server={server}
                 onPress={() => setSharedDeleting(server)}
               />
-            )}
-          </div>
+            </div>
+          )}
         </CardBody>
       </Card>
     );
