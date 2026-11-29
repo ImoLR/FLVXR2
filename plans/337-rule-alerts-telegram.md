@@ -80,9 +80,9 @@ Rows 5–15 are exactly the rule reasons of the 服务器 card ⚠ helper (`vite
 - [x] Gates: go build / vet / test (all 30 packages incl. contract SQLite + PostgreSQL: ok), go-gost/x + go-gost build / vet / test; frontend = comment only (CI builds it)
 - [x] Lab on a prod-DB copy (bot token + chats wiped, no network): real names, sample texts per alert type, pass time; gallery section
 - [x] Merge fork.183 (plan 334 r2) into the branch; CI green
-- [ ] Release fork.184 (tag, CI, assets, sha256), panel backup + upgrade, prune backups
+- [x] Release fork.184 (tag, CI, assets, sha256), panel backup + upgrade, prune backups
 - [ ] Agent OTA + Core restart: canary, idle nodes, business nodes in the 02:00–03:50 TW window; post-upgrade checks
-- [ ] Real TG test notice after the upgrade; 单目标洪水 生效中（仅告警）on every native landing
+- [ ] Real TG test notice after the upgrade (done 14:27:33 TW, sent 1); 单目标洪水 生效中（仅告警）on every native landing
 - [ ] Ledger, memory, summary
 
 ## Results (build)
@@ -99,4 +99,27 @@ Rows 5–15 are exactly the rule reasons of the 服务器 card ⚠ helper (`vite
   their message and their 「已恢复」; restart: 0 messages in 3 passes. Texts: gallery
   http://104.145.236.29:8791/landing-scan-flood/ section L (`runs/landing-scan-flood-r2/lab/tg-samples.txt`).
 - Resource: one goroutine, one pass / 5 min (≈ 60 ms of DB reads the 服务器 page does anyway), writes only on transitions.
+
+## Release + roll (2026-11-29 TW)
+- Tag `3.0.27-fork.184` → 1c852c10 (branch `maintenance/3.0.27-fork.184-rule-alerts-tg`), 12:49; Images 46226448690 green;
+  Latest, 10 assets (same set as fork.183), compose images + PINNED_VERSION fork.184, gost sha256 ok.
+- Panel swap 13:07:18–13:07:26 (fork.182 → fork.184), rollback `/opt/flvx-svc/rollback/pre-fork184-20261129T050718Z/`
+  (→ fork.182). Before/after: nodes, landing servers, landing nodes, forwards identical; 31 redeploys failed=0; landing
+  revisions unchanged except Fachost +2 (known startup re-push). First pass 13:10 recorded 9 alerts; 13:15:20 sent the
+  首次汇总 (9 × 「节点程序版本过旧，单目标洪水未生效」); recoveries 13:40 (3) and 13:55 (4) + a true new alert for Boil HKT 99u
+  (Core restart deferred, live 利群 line). Real bot test 14:27:33 sent 1.
+- 13:09 the admin (UI) enabled AWS HK as native landing server 19 and upgraded its agent to fork.184 (not this worker); it came
+  up with 禁止端口扫描 + 单目标洪水 生效中（仅告警）.
+- Day OTA (idle hosts, per-host backup /root/flvxx-backup-<ts>-pre-fork184/restore-agent.sh): NexKR canary 13:31 + Core
+  restart; Tcscloud Seednet, Boil Hinet 马年, Dmit T1, Bestvm JP B, Fachost seednet 黑五 agent + Core restart (5 s each, all
+  生效中（仅告警）, Tcscloud 暂无节点); Boil HKT 99u agent only; Bestvm TW, Lightlayer TW, Vmsilo TW, Mkcloud 深港ixp 2, Bestvm HK
+  STD, Datawave TW 1, vmsilo 沪港, Bestvm sg 年付, 百度云广州, Datawave HK 2, Bestvm HK 年付, Dmit Nathan, vmsilo 沪美, 阿里广州
+  agent only. Before/after host checks (diagnose ×3, entry / landing RTT): 0 regressions. Speed (20 paths, see below):
+  4 upload dips on the first after-run, all back on re-test (Dmit T1 gigabit upload 554–773 vs 810 Mbps = noise).
+- Speed method change: the 331 temp forwards to speed.cloudflare.com:443 now fail on every 屏蔽 TLS tunnel (entry closes the
+  ClientHello, rc 35) — could not reproduce how 331 passed TLS there. Those 13 temp forwards now target region-matched temp
+  SS landing nodes (SS passes 屏蔽 TLS, like user traffic) and the client speaks SS through xray. Numbers stay in the 331 range.
+- Landing rules (dev box → temp SS nodes, same tests as 331): identical to 331 except test-target issues — www.bestvm.cloud
+  (vendor control) times out from everywhere, apple.com.cn answered 429 once on 马年, Dmit T1 IPv4 to ports 6881–6889 is
+  blocked by the provider network (host curl -4 fails, -6 works, no host nft rule) → the plain-HTTP BT control fails there.
 
