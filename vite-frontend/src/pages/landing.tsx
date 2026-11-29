@@ -19,6 +19,10 @@ import {
   SharedDetailsDialog,
 } from "./landing/server-card";
 import { LandingLinkCard } from "./landing/link-card";
+import {
+  SharedDeleteButton,
+  SharedDeleteDialog,
+} from "./landing/shared-delete";
 import { EgressPill, LandingTone, Pill } from "./landing/pill";
 import {
   NODE_PROBLEMS,
@@ -518,6 +522,10 @@ export default function LandingPage() {
   const [rulesFor, setRulesFor] = useState<LandingNode | null>(null);
   const [chainFor, setChainFor] = useState<LandingNode | null>(null);
   const [externalsOpen, setExternalsOpen] = useState(false);
+  // Plan 338: the shared server whose 「删除」 confirm is open.
+  const [sharedDeleting, setSharedDeleting] = useState<LandingServer | null>(
+    null,
+  );
   const [sharedDetails, setSharedDetails] = useState<LandingServer | null>(
     null,
   );
@@ -1594,6 +1602,12 @@ export default function LandingPage() {
             onPress={() => setSharedDetails(server)}
           />
         )}
+        {admin && (
+          <SharedDeleteButton
+            server={server}
+            onPress={() => setSharedDeleting(server)}
+          />
+        )}
         <ServerInfoButton admin={admin} server={server} />
       </div>
     );
@@ -1815,6 +1829,12 @@ export default function LandingPage() {
               <SharedDetailsButton
                 server={server}
                 onPress={() => setSharedDetails(server)}
+              />
+            )}
+            {admin && (
+              <SharedDeleteButton
+                server={server}
+                onPress={() => setSharedDeleting(server)}
               />
             )}
           </div>
@@ -2382,6 +2402,13 @@ export default function LandingPage() {
           server={sharedDetails}
           onClose={() => setSharedDetails(null)}
         />
+        {admin && (
+          <SharedDeleteDialog
+            server={sharedDeleting}
+            onClose={() => setSharedDeleting(null)}
+            onDeleted={() => void load()}
+          />
+        )}
         {settings && (
           <ServerSettings
             key={settings.id}

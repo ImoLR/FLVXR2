@@ -26,6 +26,7 @@ func (h *Handler) registerLanding(mux *http.ServeMux) {
 	h.registerLandingScan(mux)
 	h.registerLandingReality(mux)
 	h.registerLandingRegion(mux)
+	h.registerLandingSharedDelete(mux)
 	for path, fn := range map[string]http.HandlerFunc{"integration/get": h.landingIntegrationGet, "integration/save": h.landingIntegrationSave, "integration/test": h.landingIntegrationTest, "integration/sync": h.landingIntegrationSync, "server/enable": h.landingServerEnable, "server/list": h.landingServerList, "server/save": h.landingServerSave, "node/list": h.landingNodeList, "node/create": h.limitMutation(mutationLanding, h.landingNodeCreate), "node/update": h.limitMutation(mutationLanding, h.landingNodeUpdate), "node/delete": h.limitMutation(mutationLanding, h.landingNodeDelete), "node/links": h.landingNodeLinks, "user/get": h.landingUserGet, "user/save": h.landingUserSave, "settings/get": h.landingSettingsGet, "settings/save": h.landingSettingsSave, "node/transfer": h.limitMutation(mutationLanding, h.landingNodeTransfer), "monitor": h.landingMonitor, "monitor/ips": h.landingMonitorIPs, "node/rules/get": h.landingNodeRulesGet, "node/rules/save": h.limitMutation(mutationLanding, h.landingNodeRulesSave), "preset/list": h.landingPresetList} {
 		mux.HandleFunc("/api/v1/landing/"+path, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
@@ -267,6 +268,13 @@ func (h *Handler) landingServerViewWith(s model.LandingServer, admin bool, catal
 	}
 	if s.Source == "shared" {
 		v["sharedNotice"] = sharedCoreNotice(&s, st.enabled)
+		// Plan 338: a revoked, unused share may be deleted (admin 「删除」).
+		if h.landingSharedDeletable(s) {
+			v["deletable"] = true
+			if users, groups, err := h.repo.LandingServerGrantCounts(s.ID); err == nil {
+				v["deleteGrants"] = map[string]int64{"users": users, "groups": groups}
+			}
+		}
 	}
 	// Plan 333: rules that send part of the traffic to another outbound than
 	// egressLabel (admin hint; the label itself stays the default outbound).

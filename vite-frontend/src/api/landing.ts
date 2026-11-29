@@ -187,6 +187,10 @@ export const testLandingIntegration = (data: {
 export const syncLandingIntegration = () =>
   Network.post<LandingIntegration>("/landing/integration/sync", {});
 export interface LandingServer {
+  /** Plan 338 (admin): a revoked, unused 妙妙屋 share may be deleted; the
+   * grants the delete removes. */
+  deletable?: boolean;
+  deleteGrants?: { users: number; groups: number };
   /** Plan 316 屏蔽本机厂商官网 (admin): vendor in force ("" = none), its name
    * and names, the global switch, SNI support, the choices (shares pick one).
    * Plan 318: no suggestion; a native server follows its node's vendors
@@ -570,6 +574,15 @@ export const updateLandingServerRegion = (data: {
     regionAuto: string;
     regionOverride: string;
   }>("/landing/server/region", data);
+// Plan 338: admin-only delete of a revoked, unused 妙妙屋 shared server.
+export const deleteSharedLandingServer = (id: number) =>
+  Network.post<{
+    id: number;
+    name: string;
+    userGrants: number;
+    groupGrants: number;
+    quotas: number;
+  }>("/landing/server/delete", { id, confirm: true });
 export const enableLandingServer = (nodeId: number) =>
   Network.post<LandingServer>("/landing/server/enable", { nodeId });
 export const saveLandingServer = (

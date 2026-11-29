@@ -378,6 +378,12 @@ func applySharedShareTx(tx *gorm.DB, c landingcustom.Share, now int64) error {
 	if err != nil && !fresh {
 		return err
 	}
+	// Plan 338: a share that is already revoked never creates a row (an
+	// admin may have deleted the over row; a stale list must not bring it
+	// back).
+	if fresh && c.Status == "revoked" {
+		return nil
+	}
 	host := c.Hosts.Domain
 	if host == "" {
 		host = c.Hosts.IPv4
