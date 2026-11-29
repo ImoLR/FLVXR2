@@ -5,6 +5,7 @@ import {
   ExternalNode,
   externalList,
 } from "@/api/landing-external";
+import { TipLabel, TipLines } from "@/components/help-tip";
 import { AddExternalDialog } from "@/pages/landing/chain-proxy";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
@@ -124,21 +125,31 @@ export function ExternalTargetPicker({
   return (
     <div className="space-y-2" data-external-target>
       <Select
+        aria-label="我的外部节点"
         classNames={{
           base: "min-w-0 max-w-full",
           trigger: "max-w-full [&>span]:whitespace-normal",
           listbox: "static min-w-0 max-w-full !max-h-60",
         }}
-        description={
-          chain
-            ? "经隧道出口连接你的节点；只显示这条转发所属用户的外部节点"
-            : "只显示这条转发所属用户的外部节点"
-        }
         disabledKeys={items
           .filter((node) => reasonOf(node))
           .map((node) => String(node.id))}
         isDisabled={loading}
-        label="我的外部节点"
+        label={
+          <TipLabel
+            text="我的外部节点"
+            tip={
+              <TipLines
+                lines={[
+                  chain && "经隧道出口连接你的节点。",
+                  "只显示这条转发所属用户的外部节点。",
+                  !chain &&
+                    "这是端口转发：流量原样转到你的节点，路由设置管不到。复制链接 / 订阅里的地址会自动换成入口地址。",
+                ]}
+              />
+            }
+          />
+        }
         listboxVariant="grouped"
         placeholder={
           loading
@@ -182,7 +193,6 @@ export function ExternalTargetPicker({
             {selected.host.includes(":") ? `[${selected.host}]` : selected.host}
             :{selected.port}
           </span>
-          <span className="text-xs text-default-400">跟随外部节点，不能改</span>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -203,8 +213,7 @@ export function ExternalTargetPicker({
       </div>
       {!chain && (
         <p className="text-xs text-default-500" data-external-hint>
-          这是端口转发：流量原样转到你的节点，设置路由管不到。复制链接 /
-          订阅里的地址会自动换成入口地址。
+          端口转发：流量原样转到你的节点，路由设置管不到
         </p>
       )}
       {adding && (

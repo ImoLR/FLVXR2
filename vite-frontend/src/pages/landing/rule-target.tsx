@@ -17,10 +17,12 @@ import {
 import { ChainInbound } from "@/api/line-chain";
 import {
   ChainInboundPicker,
+  ChainSaveNote,
   ChainTargetInput,
 } from "@/pages/landing/chain-target";
 import { CreateLandingNodeDialog } from "@/pages/landing/create-node";
 import { ExternalTargetPicker } from "@/pages/landing/external-target";
+import { TipLabel, TipLines } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
   Select,
@@ -163,13 +165,23 @@ export function RuleLandingTarget({
       className={`min-w-0 w-full max-w-full space-y-3 break-words [overflow-wrap:anywhere]${lineMachine ? " flvx-landing-text" : ""}`}
     >
       <Select
-        description={
-          lineMachine
-            ? "线路机隧道只能转发到 VLESS Reality Vision 或 AnyTLS 落地，或经隧道出口连接你自己的节点"
-            : undefined
-        }
+        aria-label="落地（目标）"
         disabledKeys={lineMachine && !line?.chainAvailable ? ["chain"] : []}
-        label="目标类型"
+        // Plan 341: the target IS the 落地 — say so in the label.
+        label={
+          <TipLabel
+            text="落地（目标）"
+            tip={
+              <TipLines
+                lines={[
+                  "落地 = 流量最后出去的那台节点。可以手动填写地址，选你在面板里的节点，或选你自己的外部节点。",
+                  lineMachine &&
+                    "线路机隧道只能转发到 VLESS Reality Vision 或 AnyTLS 落地，或经隧道出口连接你自己的节点。",
+                ]}
+              />
+            }
+          />
+        }
         selectedKeys={[mode]}
         triggerOverlay={<OnboardingAnchor hint={targetHint} />}
         variant="bordered"
@@ -215,17 +227,30 @@ export function RuleLandingTarget({
       {mode === "node" && (
         <>
           <Select
+            aria-label="我的面板节点"
             classNames={{
               base: "min-w-0 max-w-full",
               trigger: "max-w-full [&>span]:whitespace-normal",
               listbox: "static min-w-0 max-w-full !max-h-52",
             }}
-            description="只能选择转发所属用户自己的节点"
             disabledKeys={nodes
               .filter(disabledReason)
               .map((node) => String(node.id))}
             isDisabled={loading}
-            label="我的面板节点"
+            label={
+              <TipLabel
+                text="我的面板节点"
+                tip={
+                  <TipLines
+                    lines={[
+                      "只能选择转发所属用户自己的节点。",
+                      "删除转发不会删除落地节点；一个节点可以同时直连，也可以被多条转发使用。",
+                      "本人落地不重复计入用户总流量，按隧道与落地较贵的费率计费。此转发只使用一个落地目标。",
+                    ]}
+                  />
+                }
+              />
+            }
             listboxVariant="grouped"
             placeholder={loading ? "正在加载…" : "请选择落地节点"}
             selectedKeys={
@@ -287,8 +312,7 @@ export function RuleLandingTarget({
             ＋ 新建落地节点
           </Button>
           <p className="text-xs text-default-500">
-            删除转发不会删除落地节点；一个节点可同时直连和被多条转发使用。
-            本人落地不重复计入用户总流量，按隧道与落地较贵的费率计费。此转发只使用一个落地目标。
+            按隧道和落地中较贵的倍率计费
           </p>
         </>
       )}
@@ -317,7 +341,7 @@ export function RuleLandingTarget({
       )}
       {mode === "chain" && chainSummary && !value.chainExternalId && !externalFull && (
         <p className="text-xs text-default-500" data-chain-current>
-          当前节点：{chainSummary}（不选就保持当前节点，转发链接不变）
+          当前节点：{chainSummary}（不选则不变）
         </p>
       )}
       {mode === "chain" && chainError && !(externalFull && !value.chainExternalId) && (
@@ -332,9 +356,7 @@ export function RuleLandingTarget({
         />
       )}
       {mode === "chain" && !(externalFull && !value.chainExternalId) && (
-        <p className="text-xs text-default-500">
-          保存后会在隧道出口为你准备专属节点（首次可能需要几十秒），完成后在转发行点「复制链接」导入客户端。按普通转发计费。
-        </p>
+        <ChainSaveNote />
       )}
       {creating && (
         <CreateLandingNodeDialog

@@ -37,9 +37,7 @@ export function EntryIpPicker({ nodes, value, onChange }: EntryIpPickerProps) {
       className="rounded-lg border border-default-200 px-3 py-2 space-y-2"
       data-testid="entry-ip-picker"
     >
-      <div className="text-xs font-medium text-default-600">
-        选择入口 IP（勾选后写入上面的入口地址）
-      </div>
+      <div className="text-xs font-medium text-default-600">选择入口 IP</div>
       {groups.map(({ node, options }) => (
         <div
           key={node.id ?? node.name}

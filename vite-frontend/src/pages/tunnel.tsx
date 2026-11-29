@@ -47,6 +47,8 @@ import { LeiKwanProgressModal } from "@/pages/leikwan/progress-modal";
 import { SearchBar } from "@/components/search-bar";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { AnimatedPage } from "@/components/animated-page";
+import { FlowStrip } from "@/components/flow-strip";
+import { TipLabel, TipLines } from "@/components/help-tip";
 import { BatchActionResultModal } from "@/components/batch-action-result-modal";
 import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
 import { Button } from "@/shadcn-bridge/heroui/button";
@@ -1418,10 +1420,16 @@ export default function TunnelPage() {
         return (
           <div key={target.nodeId} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Select
+            aria-label={`连接 IP 类型 · ${targetNode?.name || target.nodeId}`}
             description={unmarked
               ? `上一跳未标记 ${family === "v4" ? "IPv4" : "IPv6"} 出站，请确认其可通过 ${family === "v4" ? "IPv4" : "IPv6"} 出网`
-              : "上一跳连接此节点使用的地址"}
-            label={`连接 IP 类型 · ${targetNode?.name || target.nodeId}`}
+              : undefined}
+            label={
+              <TipLabel
+                text={`连接 IP 类型 · ${targetNode?.name || target.nodeId}`}
+                tip="上一跳连接此节点使用的地址。"
+              />
+            }
             selectedKeys={[family || "auto"]}
             size="sm"
             variant="bordered"
@@ -1468,8 +1476,13 @@ export default function TunnelPage() {
             };
             const input = (
             <Input
-              description="填写 IPv4 或 IPv6 地址，将覆盖连接 IP 类型；端口保持不变"
-              label="自定义连接 IP（可选）"
+              aria-label="自定义连接 IP（可选）"
+              label={
+                <TipLabel
+                  text="自定义连接 IP（可选）"
+                  tip="填写 IPv4 或 IPv6 地址，将覆盖连接 IP 类型；端口保持不变。"
+                />
+              }
               maxLength={45}
               placeholder="例如：192.0.2.10 或 2001:db8::10"
               size="sm"
@@ -4031,6 +4044,8 @@ export default function TunnelPage() {
 
   return (
     <AnimatedPage className="px-3 lg:px-6 py-8">
+      {/* Plan 341: 用户设备 → 入口 → 中转 → 出口 → 落地, in one line. */}
+      <FlowStrip admin={isAdmin} page="tunnel" />
       <div className="flex flex-row flex-wrap items-center mb-6 gap-3">
         <div className="flex items-center gap-2">
           <SearchBar
@@ -4483,7 +4498,7 @@ export default function TunnelPage() {
                 <p className="text-small text-default-500">
                   {
                     isEdit
-                      ? "修改节点配置会中断现有连接，隧道类型不可修改"
+                      ? "改节点会中断现有连接"
                       : "" /* "创建新的隧道配置" */
                   }
                 </p>
@@ -4516,8 +4531,13 @@ export default function TunnelPage() {
                       {editingPipe && (
                         <Alert
                           color="primary"
-                          description="入口可选择多台运行利群客户端的 VPS。第一跳（无转发链时为出口）须为单个落地节点；入口通过本机利群监听端口连接。可将落地节点设为第一跳，再添加后续转发链和出口。保存会同步平台目标并重建连接。"
-                          title={`利群管道 #${editingPipe.forwardId} · ${editingPipe.routeLabel}`}
+                          description="保存会同步平台目标并重建连接"
+                          title={
+                            <TipLabel
+                              text={`利群管道 #${editingPipe.forwardId} · ${editingPipe.routeLabel}`}
+                              tip="入口可选择多台运行利群客户端的 VPS。第一跳（无转发链时为出口）须为单个落地节点；入口通过本机利群监听端口连接。可将落地节点设为第一跳，再添加后续转发链和出口。保存会同步平台目标并重建连接。"
+                            />
+                          }
                         />
                       )}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4582,9 +4602,6 @@ export default function TunnelPage() {
                       ))}
                     </Select>
                     <Select
-                      description={
-                        isEdit ? "编辑时无法修改隧道类型" : undefined
-                      }
                       errorMessage={errors.type}
                           isDisabled={isEdit || !!editingPipe}
                       isInvalid={!!errors.type}
@@ -4606,10 +4623,15 @@ export default function TunnelPage() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Select
-                      description="单向：(上传+下载)×倍率；双向：(上传+下载)×倍率×2"
+                      aria-label="流量计算"
                       errorMessage={errors.flow}
                       isInvalid={!!errors.flow}
-                      label="流量计算"
+                      label={
+                        <TipLabel
+                          text="流量计算"
+                          tip="单向：(上传+下载)×倍率；双向：(上传+下载)×倍率×2"
+                        />
+                      }
                       placeholder="请选择流量计算方式"
                       selectedKeys={[form.flow.toString()]}
                       variant="bordered"
@@ -4650,8 +4672,13 @@ export default function TunnelPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Select
                       isSearchable
-                      description="用户选隧道时按这个地区分组；不影响实际线路"
-                      label="显示地区"
+                      aria-label="显示地区"
+                      label={
+                        <TipLabel
+                          text="显示地区"
+                          tip="用户选隧道时按这个地区分组；不影响实际线路。"
+                        />
+                      }
                       searchPlaceholder="搜索地区名称或代码"
                       selectedKeys={[
                         form.regionOverride || REGION_OVERRIDE_AUTO,
@@ -4694,12 +4721,11 @@ export default function TunnelPage() {
                             }
                           >
                             <div className="min-w-0">
-                              <div className="text-sm font-semibold text-foreground">
-                                预热池
-                              </div>
-                              <p className="text-xs text-default-500">
-                                有转发时提前备好到下一跳的连接，新连接首包更快（端口转发预热到每条转发的目标）。切换不会重新下发线路
-                              </p>
+                              <TipLabel
+                                className="text-sm font-semibold text-foreground"
+                                text="预热池"
+                                tip="有转发时提前备好到下一跳的连接，新连接首包更快（端口转发预热到每条转发的目标）。切换不会重新下发线路。"
+                              />
                             </div>
                             <Switch
                               aria-label="预热池"
@@ -4716,12 +4742,16 @@ export default function TunnelPage() {
                         )}
                   </div>
                   <Divider />
-                  <h3 className="text-lg font-semibold">入口配置</h3>
-                  {editingPipe && (
-                    <p className="text-xs text-default-500">
-                      已检测到运行利群客户端的节点优先显示。也可手动选择尚未上报的节点。
-                    </p>
-                  )}
+                  <h3 className="text-lg font-semibold">
+                    {editingPipe ? (
+                      <TipLabel
+                        text="入口配置"
+                        tip="已检测到运行利群客户端的节点优先显示。也可手动选择尚未上报的节点。"
+                      />
+                    ) : (
+                      "入口配置"
+                    )}
+                  </h3>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
                     {/* 节点选择 - 移动端100%，桌面端100% */}
                     <div className="col-span-1 md:col-span-4">
@@ -5137,12 +5167,12 @@ export default function TunnelPage() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
                                   {/* 传输层协议选择 - 50% */}
                                   <Select
+                                    aria-label="传输层协议"
                                     classNames={{
                                       label: "text-xs",
                                       value: "text-sm",
                                     }}
-                                    description="不懂的就默认，不要选！"
-                                    label="传输层协议"
+                                    label={<TipLabel text="传输层协议" tip="不懂的就默认，不要选！" />}
                                     placeholder="选择传输层协议"
                                     selectedKeys={[protocol]}
                                     size="sm"
@@ -5173,7 +5203,7 @@ export default function TunnelPage() {
                                       label: "text-xs",
                                       value: "text-sm",
                                     }}
-                                    label="负载策略"
+                                    label={<TipLabel text="负载策略" tip={BEST_PATH_HINT} />}
                                     placeholder="选择策略"
                                     selectedKeys={[strategy]}
                                     size="sm"
@@ -5197,25 +5227,22 @@ export default function TunnelPage() {
                                     <SelectItem key="rand">随机</SelectItem>
                                   </Select>
                                 </div>
-                                {strategy === "best" && (
-                                  <p
-                                    className="mt-1 text-xs text-default-500"
-                                    data-best-path-hint="hop"
-                                  >
-                                    {BEST_PATH_HINT}
-                                  </p>
-                                )}
                                 {/* 连接 IP 和连接端口 - 转发链节点 */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-3">
                                   <Input
-                                    description="指定当前级被上一级连接的端口，多节点可用逗号分隔，按选择节点顺序匹配，留空按节点端口范围自动分配"
+                                    aria-label="连接端口"
                                     errorMessage={
                                       errors[`chainNodes_${groupIndex}_port`]
                                     }
                                     isInvalid={
                                       !!errors[`chainNodes_${groupIndex}_port`]
                                     }
-                                    label="连接端口"
+                                    label={
+                                      <TipLabel
+                                        text="连接端口"
+                                        tip="指定当前级被上一级连接的端口，多节点可用逗号分隔，按选择节点顺序匹配，留空按节点端口范围自动分配。"
+                                      />
+                                    }
                                     placeholder="例：11111,22222"
                                     size="sm"
                                     type="text"
@@ -5331,9 +5358,6 @@ export default function TunnelPage() {
                             >
                               添加一跳
                             </Button>
-                            <p className="text-sm text-default-500 mt-4">
-                              还没有转发链 点击按钮开始添加
-                            </p>
                           </div>
                         )}
                       </div>
@@ -5484,14 +5508,14 @@ export default function TunnelPage() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-3">
                               {/* 传输层协议选择 - 50% */}
                               <Select
+                                aria-label="传输层协议"
                                 classNames={{
                                   label: "text-xs",
                                   value: "text-sm",
                                 }}
-                                description="不懂的就默认，不要选！"
                                 errorMessage={errors.protocol}
                                 isInvalid={!!errors.protocol}
-                                label="传输层协议"
+                                label={<TipLabel text="传输层协议" tip="不懂的就默认，不要选！" />}
                                 placeholder="选择传输层协议"
                                 selectedKeys={[
                                   (() => {
@@ -5562,7 +5586,7 @@ export default function TunnelPage() {
                                   label: "text-xs",
                                   value: "text-sm",
                                 }}
-                                label="负载策略"
+                                label={<TipLabel text="负载策略" tip={BEST_PATH_HINT} />}
                                 placeholder="选择策略"
                                 selectedKeys={[
                                   (() => {
@@ -5625,15 +5649,6 @@ export default function TunnelPage() {
                                 <SelectItem key="rand">随机</SelectItem>
                               </Select>
                             </div>
-                            {(!form.outNodeId?.length ||
-                              form.outNodeId[0].strategy === "best") && (
-                              <p
-                                className="mt-1 text-xs text-default-500"
-                                data-best-path-hint="exit"
-                              >
-                                {BEST_PATH_HINT}
-                              </p>
-                            )}
                             {!editingPipe &&
                               (!form.outNodeId?.length ||
                                 form.outNodeId[0].strategy === "best") && (
@@ -5644,17 +5659,18 @@ export default function TunnelPage() {
                                   }
                                 >
                                   <div className="min-w-0">
-                                    <div className="text-sm font-semibold text-foreground">
-                                      转发最优
-                                    </div>
-                                    <p className="text-xs text-default-500">
-                                      开启后，转发会把出口到落地的延迟也算进最优选路
-                                      {(form.outNodeId?.filter(
-                                        (n) => n.nodeId > 0,
-                                      ).length ?? 0) < 2
-                                        ? "（出口至少 2 个节点时生效）"
-                                        : ""}
-                                    </p>
+                                    <TipLabel
+                                      className="text-sm font-semibold text-foreground"
+                                      text="转发最优"
+                                      tip="开启后，转发会把出口到落地的延迟也算进最优选路（出口至少 2 个节点时生效）。"
+                                    />
+                                    {(form.outNodeId?.filter(
+                                      (n) => n.nodeId > 0,
+                                    ).length ?? 0) < 2 && (
+                                      <p className="text-xs text-default-500">
+                                        出口至少 2 个节点时生效
+                                      </p>
+                                    )}
                                   </div>
                                   <Switch
                                     aria-label="转发最优"
@@ -5672,8 +5688,13 @@ export default function TunnelPage() {
                             {/* 连接端口和连接 IP 类型 - 出口节点 */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-3">
                               <Input
-                                description="指定出口节点被上一级连接的端口，多节点可用逗号分隔，按选择节点顺序匹配，留空按节点端口范围自动分配"
-                                label="连接端口"
+                                aria-label="连接端口"
+                                label={
+                                  <TipLabel
+                                    text="连接端口"
+                                    tip="指定出口节点被上一级连接的端口，多节点可用逗号分隔，按选择节点顺序匹配，留空按节点端口范围自动分配。"
+                                  />
+                                }
                                 placeholder="例：33333,55555"
                                 size="sm"
                                 type="text"
@@ -5731,7 +5752,18 @@ export default function TunnelPage() {
                 </div>
                 <div className="mt-4">
                   <div className="text-md text-foreground font-medium font-semibold mb-2">
-                    协议过滤
+                    <TipLabel
+                      text="协议过滤"
+                      tip={
+                        <TipLines
+                          lines={[
+                            "屏蔽协议会在入口节点生效，用于拦截对应协议的流量。",
+                            "「屏蔽其它协议」：仅放行第 1 行未勾选的协议，其余全部拦截。",
+                            "仅对 GOST 模式生效；屏蔽 TLS 同时屏蔽 UDP 上的 QUIC（hy2 / TUIC / HTTP3 等）；SS 等 UDP 不受影响。nftables 模式转发不会过滤，普通用户转发只能用 Gost 模式。",
+                          ]}
+                        />
+                      }
+                    />
                   </div>
                   <div className="bg-default-50 dark:bg-default-100 p-3 rounded-md border border-default-200 dark:border-default-100/30">
                     <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -5772,14 +5804,9 @@ export default function TunnelPage() {
                       >
                         屏蔽其它协议
                       </Checkbox>
-                      <div className="text-xs text-default-400 mt-1">
-                        仅放行第 1 行未勾选的协议，其余全部拦截
-                      </div>
                     </div>
                     <div className="text-xs text-warning-600 dark:text-warning-400 mt-2">
-                      仅对 GOST 模式生效；屏蔽 TLS 同时屏蔽 UDP 上的 QUIC（hy2 /
-                      TUIC / HTTP3 等）；SS 等 UDP 不受影响。nftables
-                      模式转发不会过滤，普通用户转发只能用 Gost 模式。
+                      仅 Gost 模式生效；屏蔽 TLS 也会挡 QUIC（hy2 / TUIC / HTTP3）
                     </div>
                         {filterAffected.length > 0 && (
                           <div
@@ -5810,12 +5837,6 @@ export default function TunnelPage() {
                         )}
                   </div>
                 </div>
-                <Alert
-                  className="mt-4"
-                  color="danger"
-                  description="屏蔽协议会在入口节点生效，用于拦截对应协议的流量。"
-                  variant="flat"
-                />
                   </>
                 )}
               </ModalBody>

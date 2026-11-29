@@ -7,6 +7,7 @@ import {
   ChainParseResult,
   parseChainLink,
 } from "@/api/line-chain";
+import { HelpTip, TipLabel } from "@/components/help-tip";
 import { Chip } from "@/shadcn-bridge/heroui/chip";
 import { Textarea } from "@/shadcn-bridge/heroui/input";
 
@@ -27,6 +28,18 @@ const INBOUND_OPTIONS: {
   { key: "anytls", label: "AnyTLS", tone: "purple" },
 ];
 
+/** Plan 341: what happens after saving a 线路机 chain — one line + ⓘ. */
+export function ChainSaveNote() {
+  return (
+    <p className="flex items-start gap-1 text-xs text-default-500">
+      <span>保存后（首次约几十秒）在转发行点「复制链接」导入客户端</span>
+      <HelpTip label="保存后">
+        保存后会在隧道出口为你准备专属节点（首次可能需要几十秒），完成后在转发行点「复制链接」导入客户端。按普通转发计费。
+      </HelpTip>
+    </p>
+  );
+}
+
 export function ChainInboundPicker({
   value,
   current,
@@ -43,7 +56,11 @@ export function ChainInboundPicker({
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="shrink-0 text-sm text-default-500">连接协议</span>
+        <TipLabel
+          className="shrink-0 text-sm text-default-500"
+          text="连接协议"
+          tip="Surge 等不支持 VLESS 的客户端请选 AnyTLS。"
+        />
         <div
           aria-label="连接协议"
           className="flex flex-wrap gap-1.5"
@@ -82,9 +99,6 @@ export function ChainInboundPicker({
           })}
         </div>
       </div>
-      <p className="text-xs text-default-500">
-        Surge 等不支持 VLESS 的客户端请选 AnyTLS
-      </p>
       {anytlsReason && current !== "anytls" && (
         <p className="text-xs text-default-500">
           AnyTLS 暂不可用：{anytlsReason}
@@ -92,7 +106,7 @@ export function ChainInboundPicker({
       )}
       {current && value !== current && (
         <p className="text-xs font-medium text-warning-600 dark:text-warning-400">
-          更换协议后你的转发链接会变化，保存后请重新「复制链接」导入客户端
+          换协议后链接会变，保存后请重新「复制链接」
         </p>
       )}
     </div>
@@ -164,14 +178,18 @@ export function ChainTargetInput({
         </div>
       )}
       <Textarea
+        aria-label="我的节点链接"
         description={
-          currentSummary
-            ? "如需更换节点，粘贴新的链接；留空保持当前节点，你的转发链接不变"
-            : "支持 ss://（含 SS2022）、vless://（含 VLESS Encryption）、vmess://、trojan://、hysteria2://、socks5://、http(s)://"
+          currentSummary ? "留空 = 保持当前节点，链接不变" : undefined
         }
         errorMessage={error}
         isInvalid={!!error}
-        label="我的节点链接"
+        label={
+          <TipLabel
+            text="我的节点链接"
+            tip="支持 ss://（含 SS2022）、vless://（含 VLESS Encryption）、vmess://、trojan://、hysteria2://、socks5://、http(s)://"
+          />
+        }
         maxRows={4}
         minRows={2}
         placeholder="粘贴你自己的节点链接，例如 ss://… 或 vless://…"
@@ -197,14 +215,12 @@ export function ChainTargetInput({
           )}
           {parsed.udp && (
             <span className="w-full text-xs text-default-500">
-              UDP 协议的节点无法预先检测连通性，保存后请用客户端实际测试
+              UDP 节点无法预先检测，保存后请用客户端实测
             </span>
           )}
         </div>
       )}
-      <p className="text-xs text-default-500">
-        保存后会在隧道出口为你准备专属节点（首次可能需要几十秒），完成后在转发行点「复制链接」导入客户端。按普通转发计费。
-      </p>
+      <ChainSaveNote />
     </div>
   );
 }

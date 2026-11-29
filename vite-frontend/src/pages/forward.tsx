@@ -142,6 +142,8 @@ import {
 } from "@/pages/forward/import-format";
 import { buildForwardOrder, FORWARD_ORDER_KEY } from "@/pages/forward/order";
 import { PageLoadingState } from "@/components/page-state";
+import { FlowStrip } from "@/components/flow-strip";
+import { HelpTip, TipLabel, TipLines } from "@/components/help-tip";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   TreeGroupChevron,
@@ -885,6 +887,8 @@ const ForwardCNBlockedWarning = ({ forward }: { forward: Forward }) => {
 // Plan 164: helper text under the 「已确认合规」 tick in the rule dialog.
 const LINE_ACK_HELP =
   "目标是手填地址，面板无法判断协议；勾选表示管理员已确认它是 VLESS Reality Vision。只有管理员能看到；目标或隧道改了会自动取消。";
+// Plan 341: the one line that stays visible; the full text sits behind the ⓘ.
+const LINE_ACK_SHORT = "确认手填目标是 VLESS Reality Vision；改目标或隧道会自动取消";
 // Plan 164: a rule reached from 「线路机不合规 N 条」 flashes for about 2 s —
 // cell background (table rows) or an outline ring (cards), so nothing moves.
 const flashForwardElement = (el: HTMLElement) => {
@@ -5768,6 +5772,8 @@ export default function ForwardPage() {
 
   return (
     <AnimatedPage className="px-3 lg:px-6 py-8">
+      {/* Plan 341: 你的设备 → 入口 → 隧道 → 落地, in one line. */}
+      <FlowStrip admin={isAdmin} page="forward" />
       {/* 页面头部 */}
       <div className="flex items-center mb-6 gap-3 max-md:flex-wrap">
         <div className="flex items-center gap-2 max-md:flex-wrap max-md:min-w-0 max-md:w-full">
@@ -6701,9 +6707,6 @@ export default function ForwardPage() {
                 <h2 className="text-xl font-bold">
                   {isCopy ? "复制转发" : isEdit ? "编辑转发" : "添加转发"}
                 </h2>
-                <p className="text-small text-default-500">
-                  {isEdit ? "修改现有转发" : "添加新的转发"}
-                </p>
               </ModalHeader>
               <ModalBody>
                 <div className="space-y-4 pb-4">
@@ -6723,8 +6726,8 @@ export default function ForwardPage() {
                     <Input
                       description={
                         currentTunnelPortRange
-                          ? `指定入口端口，留空自动分配 (允许范围: ${currentTunnelPortRange.min}-${currentTunnelPortRange.max})`
-                          : "指定入口端口，留空则从节点可用端口中自动分配"
+                          ? `可用 ${currentTunnelPortRange.min}–${currentTunnelPortRange.max}`
+                          : undefined
                       }
                       errorMessage={errors.inPort}
                       isInvalid={!!errors.inPort}
@@ -6779,29 +6782,46 @@ export default function ForwardPage() {
                     {/* 选择隧道 */}
                     {form.mode !== "wg_path" && (
                     <Select
+                      aria-label="选择隧道"
                       // Plan 282: non-admins have no 转发模式 select, so the
                       // tunnel picker takes the whole row.
                       classNames={isAdmin ? { listbox: "md:w-[calc(200%+0.5rem)]" } : { base: "md:col-span-2" }}
                       description={
-                        <>
-                          {isEdit
-                            ? "更改隧道将释放原端口并在新隧道分配端口"
-                            : "根据地区、倍率和备注选择隧道"}
-                          {entryBindHint && (
-                            <span
-                              className={`mt-0.5 block ${entryBindHint.bound ? "text-success-600 dark:text-success-400" : "text-default-500"}`}
-                              data-testid="entry-bind-hint"
-                            >
-                              {entryBindHint.bound
-                                ? `只在入口 ${entryBindHint.label} 上开放`
-                                : "当前在全部入口开放，选择分组里的隧道可改为只开该入口"}
-                            </span>
-                          )}
-                        </>
+                        isEdit || entryBindHint?.bound ? (
+                          <>
+                            {isEdit && "换隧道会重新分配入口端口"}
+                            {entryBindHint?.bound && (
+                              <span
+                                className={`${isEdit ? "mt-0.5 " : ""}block text-success-600 dark:text-success-400`}
+                                data-testid="entry-bind-hint"
+                              >
+                                {`只在入口 ${entryBindHint.label} 上开放`}
+                              </span>
+                            )}
+                          </>
+                        ) : undefined
                       }
                       errorMessage={errors.tunnelId}
                       isInvalid={!!errors.tunnelId}
-                      label="选择隧道"
+                      label={
+                        <TipLabel
+                          text="选择隧道"
+                          tip={
+                            <TipLines
+                              lines={[
+                                isAdmin
+                                  ? "隧道 = 入口到出口的线路（你建好并授权给用户）。按地区、倍率和备注挑选。"
+                                  : "隧道 = 管理员给你的线路（入口 → 出口）。按地区、倍率和备注挑选。",
+                                isEdit &&
+                                  "更改隧道会释放原入口端口，并在新隧道上分配端口。",
+                                entryBindHint &&
+                                  !entryBindHint.bound &&
+                                  "当前在全部入口开放；选择分组里的隧道可改为只开该入口。",
+                              ]}
+                            />
+                          }
+                        />
+                      }
                       listboxVariant="grouped"
                       placeholder="请选择关联的隧道"
                       selectedKeys={
@@ -6851,15 +6871,28 @@ export default function ForwardPage() {
                     {/* 转发模式选择 — plan 282: admins only; NFtables only for the admin's own rules */}
                     {isAdmin && (
                     <Select
+                      aria-label="转发模式"
                       description={
-                        !nftAllowedForOwner
-                          ? "NFtables 模式仅管理员自己的转发可用；普通用户的转发只能用 Gost 模式（协议过滤只在 Gost 模式生效）"
-                          : form.mode === "nftables"
-                          ? "内核转发，不能在 IPv4 和 IPv6 之间转换；入口和目标类型不一致时会自动改用 gost；协议过滤不生效"
-                          : "WG 隧道用于承载出入口和内网转发"
+                        nftAllowedForOwner && form.mode === "nftables"
+                          ? "协议过滤不生效，不跨 IPv4 / IPv6"
+                          : undefined
                       }
                       disabledKeys={nftAllowedForOwner ? undefined : ["nftables"]}
-                      label="转发模式"
+                      label={
+                        <TipLabel
+                          text="转发模式"
+                          tip={
+                            <TipLines
+                              lines={[
+                                "NFtables = 内核转发：不能在 IPv4 和 IPv6 之间转换，入口和目标类型不一致时会自动改用 gost；协议过滤不生效。",
+                                !nftAllowedForOwner &&
+                                  "NFtables 模式仅管理员自己的转发可用；普通用户的转发只能用 Gost 模式（协议过滤只在 Gost 模式生效）。",
+                                "WG 隧道用于承载出入口和内网转发。",
+                              ]}
+                            />
+                          }
+                        />
+                      }
                       selectedKeys={[form.mode]}
                       variant="bordered"
                       onSelectionChange={(keys) => {
@@ -6998,10 +7031,15 @@ export default function ForwardPage() {
                     {form.mode !== "wg_path" && <RuleLandingTarget chainCurrentInbound={editingChain ? (editingChain.inboundProtocol === "anytls" ? "anytls" : "vless_reality_vision") : undefined} chainError={form.targetMode === "chain" ? errors.remoteAddr : undefined} chainSummary={editingChain?.summary} line={selectedLineTunnel} value={form} userId={form.userId || tokenUserId || 0} onChange={(target) => { setForm((prev) => ({ ...prev, ...target })); setErrors((prev) => ({ ...prev, remoteAddr: "" })); setChainError(""); }} />}
                     {form.mode !== "wg_path" && form.targetMode && form.targetMode !== "manual" && form.targetMode !== "chain" && errors.remoteAddr && <p className="text-sm text-danger">{errors.remoteAddr}</p>}
                     {(!form.targetMode || form.targetMode === "manual" || form.mode === "wg_path") && <Textarea
-                      description="格式: IP:端口 或 域名:端口，支持多个地址（每行一个）"
+                      aria-label="落地地址"
                       errorMessage={errors.remoteAddr}
                       isInvalid={!!errors.remoteAddr}
-                      label="落地地址"
+                      label={
+                        <TipLabel
+                          text="落地地址"
+                          tip="格式：IP:端口 或 域名:端口；可以填多个地址，每行一个。"
+                        />
+                      }
                       maxRows={6}
                       minRows={3}
                       placeholder="请输入落地地址，多个地址用换行分隔，例如:&#10;8.8.8.8:10000&#10;[2001:db8::10]:10086&#10;test.example.com:10010"
@@ -7035,14 +7073,14 @@ export default function ForwardPage() {
                             >
                               已确认合规
                             </Checkbox>
-                            <p className="mt-1 text-xs leading-snug text-default-500">
-                              {LINE_ACK_HELP}
+                            <p className="mt-1 flex items-start gap-1 text-xs leading-snug text-default-500">
+                              <span>{LINE_ACK_SHORT}</span>
+                              <HelpTip label="已确认合规">{LINE_ACK_HELP}</HelpTip>
                             </p>
                           </div>
                         )}
                     {(!form.targetMode || form.targetMode === "manual" || form.mode === "wg_path") && getAddressCount(form.remoteAddr) > 1 && (
                       <Select
-                        description="多个落地地址的负载均衡策略"
                         label="负载策略"
                         placeholder="请选择负载均衡策略"
                         selectedKeys={[form.strategy]}
@@ -7125,11 +7163,6 @@ export default function ForwardPage() {
                           />
                           {/* 监听ip */}
                           <Select
-                            description={
-                              isCurrentTunnelMultiEntrance
-                                ? "多入口隧道不支持自定义监听IP，使用各节点默认IP"
-                                : "从入口节点IP中选择，留空使用默认"
-                            }
                             isDisabled={
                               !form.tunnelId ||
                               currentTunnelIpOptions.length === 0 ||
@@ -7231,7 +7264,7 @@ export default function ForwardPage() {
                     )}
                     {chainRunning && (
                       <p className="text-xs text-default-500">
-                        可以关闭弹窗，系统会在后台继续，完成后转发会出现在列表中。
+                        可以关闭弹窗，后台会继续完成
                       </p>
                     )}
                     {!chainRunning && chainError && (
@@ -8688,9 +8721,13 @@ function ConnectionLimitField({
 
   return (
     <div className="space-y-2">
-      <span className="text-sm font-medium text-foreground">连接数限制</span>
+      <TipLabel
+        className="text-sm font-medium text-foreground"
+        text="连接数限制"
+        tip="gost 与 nftables 都生效；留空 = 不限制。"
+      />
       <Input
-        description="gost 与 nftables 均适用；留空表示不限制"
+        aria-label="连接数限制"
         placeholder="不限制"
         type="number"
         value={value > 0 ? value.toString() : ""}
@@ -8729,11 +8766,13 @@ function ClientIPLimitField({
 
   return (
     <div className="space-y-2">
-      <span className="text-sm font-medium text-foreground">
-        接入IP数限制
-      </span>
+      <TipLabel
+        className="text-sm font-medium text-foreground"
+        text="接入IP数限制"
+        tip="gost 与 nftables 都生效（nftables 约每秒更新）；留空 = 不限制。"
+      />
       <Input
-        description="gost 与 nftables 均适用；nftables 约每秒更新；留空表示不限制"
+        aria-label="接入IP数限制"
         placeholder="不限制"
         type="number"
         value={value > 0 ? value.toString() : ""}
@@ -8772,11 +8811,14 @@ function TrafficLimitField({
 
   return (
     <div className="space-y-2">
-      <span className="text-sm font-medium text-foreground">
-        流量控制（双向）
-      </span>
+      <TipLabel
+        className="text-sm font-medium text-foreground"
+        text="流量控制（双向）"
+        tip="按双向计算：(上传+下载)×倍率×2；留空 = 不限制。"
+      />
       <Input
-        description="按双向计算：(上传+下载)×倍率×2；留空表示不限制，单位：GB"
+        aria-label="流量控制（双向）"
+        description="单位 GB"
         placeholder="不限制"
         type="number"
         value={value > 0 ? value.toString() : ""}
@@ -8798,8 +8840,7 @@ function ExpiryTimeField({
     <div className="space-y-2">
       <DatePicker
         showMonthAndYearPickers
-        description="留空表示永不过期"
-        label="有效期"
+        label={<TipLabel text="有效期" tip="留空 = 永不过期。" />}
         value={timestampToCalendarDate(value)}
         onChange={(date) => {
           onChange(calendarDateToTimestamp(date));
