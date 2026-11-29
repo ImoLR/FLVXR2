@@ -104,7 +104,56 @@ Build + screenshots only (no release, no tag, no prod writes, no OTA).
 - [x] Plan section + restore landing.tsx / tree-group.tsx / globals.css to fork.188 (34d6f364)
 - [x] Code: no left accent bar on 我的节点 server / 外部节点 boxes; divider text gone; outline variant switch (A/B)
 - [x] Gates: tsc, build, eslint + prettier on changed files
-- [ ] Lab (prod-DB copy, netns, read-only prod snapshot overlay): fork.188 | round 1 | round 2 A | B shots + checks
-- [ ] Gallery 「第二轮」 section on top of /root/mmwx-preview/my-nodes-server-flat/
-- [ ] Commit, push, CI green
-- [ ] Delete lab DB copy; summary
+- [x] Lab (prod-DB copy, netns, read-only prod snapshot overlay): fork.188 | round 1 | round 2 A | B shots + checks
+- [x] Gallery 「第二轮」 section on top of /root/mmwx-preview/my-nodes-server-flat/
+- [x] Commit, push, CI green (code 3eda8dba → CI 46315674035 green: frontend, agent, backend, PG contract)
+- [x] Delete lab DB copy; summary
+
+## Round 2 — what changed
+
+- `pages/landing.tsx`, `components/tree-group.tsx`, `styles/globals.css` restored to fork.188 (34d6f364) — round 1's
+  `flvx-mytree-flat*` classes, the hairline variant (`SERVER_SEPARATOR`, `data-mytree-sep` / `data-mytree-item`), the
+  `"flat"` footer variant and the desktop 15 px server name are gone. Back: card `rounded-lg border bg-content1` (luminous
+  glass card), closed header `bg-default-100/50 hover:bg-default-200/50` (hover tint; empty server without hover as before),
+  open = teal border `rgba(13,148,136,.5)` / dark `rgba(45,212,191,.42)`, sticky solid header `#effaf8` / dark `#0f2830`
+  (pins below the region / user header as in fork.188), tinted 「收起 · 名称」 footer, teal line from under the chevron.
+- New `flvx-mytree-box` on every server box (with / without nodes) and on both 外部节点 groups (全部用户 under a user and
+  只看我的 「我的外部节点」): `.flvx-rule-group.flvx-mytree-box.flvx-rule-group-open::before { display: none }` = no 3 px
+  accent bar (teal `#14b8a6` / `#2dd4bf`, indigo `#6366f1` / `#818cf8` on 外部节点). Rules / 隧道 groups keep theirs.
+- `.flvx-mytree-box .flvx-landing-tree-one { --flvx-tree-gap: 12px }`: a node's trunk reaches up exactly the grid gap, so the
+  translucent line no longer shows the darker 4 px overlap fork.188 had between two node cards.
+- 「以下服务器还没有节点」 divider removed: `serverItems(withNodes, empty, level, label = "")` draws a divider only when a
+  label is given; servers with nodes stay first, empty servers follow. The 全部用户 list of servers outside every user frame
+  keeps its label 「以下服务器没有用户节点 · N 台」 (it is the only thing saying why those servers sit outside the user frames).
+- `SERVER_OUTLINE = "thin"` → `data-mytree-outline` on `[data-mytree]`; `"none"` = variant B
+  (`[data-mytree-outline="none"] .flvx-mytree-box.border { border-width: 0 }`: fill, green open header / footer, shadow stay).
+
+## Round 2 — decisions
+
+- A (thin outline kept = fork.188 minus the thick bar) shipped and recommended. B removes the outline: closed servers look
+  almost the same (the outline is faint), but the open server loses its green frame — in light mode the green fill runs into
+  the region tint and the header / footer separator lines end in the open. Switch = `SERVER_OUTLINE = "none"`.
+- 外部节点 groups keep their fork.188 indigo (not green) — it marks external vs own nodes (plan 339); same treatment as a server
+  otherwise (no thick bar). 只看我的 「我的外部节点」 also loses the bar so every box on the page looks the same.
+- 「绿色标题」 = fork.188's green header bar (title text stays the normal foreground colour as in fork.188).
+- Server name back to 14 px on desktop (round 1's 15 px only existed because the box was gone).
+
+## Round 2 — tests
+
+- tsc 0; `npm run build` ok; eslint 0 (landing.tsx, tree-group.tsx); prettier clean on both TSX files and on the new CSS block
+  (globals.css as a whole has the same older prettier warnings as fork.188).
+- Lab (runs/my-nodes-server-flat-r2/lab: branch paneld on a prod-DB copy in `unshare -n -m`, read-only prod snapshot overlay
+  (list calls only), three static fronts: fork.188 dist / round 1 dist / round 2 dist; B = attribute flip on round 2):
+  80 shots, **197/197 checks**: A = fork.188 computed look of every server / 外部节点 box (border, fill, header, sticky top,
+  footer, pill, line, leaf count) except the accent bar (`display: none`, fork.188 `block` 3 px); region / user frame identical
+  to fork.188; no 「以下服务器还没有节点」 (fork.188 control had it); open header sticky and pins at the same offset as fork.188;
+  closed header hover tint same as fork.188 (desktop); B = border 0 on every box with fill / header / footer / line = A;
+  no row overflow at 390 / 360 px; no page errors. Pixel zoom: fork.188's darker line overlap between node cards gone.
+- Gallery http://104.145.236.29:8791/my-nodes-server-flat/ — 「第二轮」 on top (fork.188 | 第一轮 | 第二轮 A | 第二轮 B),
+  round 1 page kept below (also index-r1.html).
+- Merge check vs the fork.189 branch (a6e5d7f9): `git merge-tree` clean; fork.189 did not touch these three files.
+- Lab DB copy, prod snapshot, lab JWT secret and paneld binary deleted after the shots.
+
+## Round 2 — status
+
+Built, not released (ships later with a batch). Not tagged, nothing written to prod, no OTA.
