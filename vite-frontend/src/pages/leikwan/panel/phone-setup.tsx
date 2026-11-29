@@ -3,11 +3,16 @@ import type { PhoneForward, PhoneLog, PhoneState } from "@/utils/app-bridge";
 import type { ReactNode } from "react";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Settings, Smartphone } from "lucide-react";
 
 import { Pill } from "@/pages/landing/pill";
 import { PhoneFirstRun, PhoneSheet } from "@/pages/leikwan/panel/phone-cards";
 import {
+  PHONE_HOST,
+  PHONE_NAME,
+  PhoneDot,
+  PhoneInfo,
+  fmtTime,
   phoneConnected,
   phoneRunning,
   run,
@@ -17,6 +22,13 @@ import {
 import { dropLeiKwan } from "@/pages/leikwan/panel/rule-actions";
 import { LabeledSwitch, fmtBytes } from "@/pages/leikwan/panel/shared";
 import { Button } from "@/shadcn-bridge/heroui/button";
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+} from "@/shadcn-bridge/heroui/modal";
 import { appCall, appStateCall } from "@/utils/app-bridge";
 
 // Plan 315 r3 (user 11-26: 「信息量太大了，不够简洁，没有层次感」): 授权 → 我的入口
@@ -36,6 +48,10 @@ import { appCall, appStateCall } from "@/utils/app-bridge";
 // the cards leave. 连接 with no account and / or the battery not 「无限制」 →
 // one quick-fix sheet naming what is missing (填商家账号; 去设置 + 仍然连接
 // only when the account is there).
+// Plan 344 (user 11-29): all of this moved from 授权 → 我的入口 into
+// 入口机 → 手机本地 (PhoneEntryDetails: desktop drawer, H5 「＋」 row), and it no
+// longer depends on the chosen entry — connecting is the phone's own state,
+// the entry only says which address this phone's forwards use.
 
 /** The old App's connect steps (BridgeService stages, panel flavor words). */
 const STEPS = ["读取账号", "连接商家", "等待商家授权", "启动入口"];
@@ -272,8 +288,8 @@ function PhoneStatus({ s, rules }: { s: PhoneState; rules: LeiKwanRule[] }) {
 }
 
 /**
- * Plan 315 r3: everything under the 我的入口 dropdown while this phone's entry
- * is 手机本地 (the three layers).
+ * Plan 315 r3: the three layers (first-run cards, connect bar, status).
+ * Plan 344: inside 入口机 → 手机本地, whatever this phone's entry is.
  */
 export function PhoneSetupPanel({
   rules,
@@ -318,7 +334,7 @@ export function PhoneSetupPanel({
     }
   }, [fix, waitBattery, s?.battery.unrestricted, s?.credentials.set]);
 
-  if (!ctx?.local) return null;
+  if (!ctx) return null;
   if (!s)
     return (
       <p className="text-xs text-default-500" data-phone-state="loading">
@@ -552,7 +568,7 @@ function barState(s: PhoneState): {
   }
 }
 
-/** The gear of 我的入口 (手机本地): 自动连接, 预热池, 运行日志, 商家账号, 换面板地址. */
+/** The gear of 入口机 → 手机本地: 自动连接, 预热池, 运行日志, 商家账号, 换面板地址. */
 export function PhoneGearSheet({
   open,
   onClose,
@@ -564,11 +580,12 @@ export function PhoneGearSheet({
   const s = ctx?.state || null;
   const { act } = useAct();
   const [log, setLog] = useState<PhoneLog | null>(null);
+  // Plan 344: auto-connect no longer depends on the entry (App 1.0.11-panel).
   const autoNote = s?.autoConnect
     ? s.battery.unrestricted
-      ? "打开 App、或在上面选手机本地时，马上连接。"
+      ? "打开 App 时、或在换主入口里选手机本地时，马上连接。"
       : "电池没设成「无限制」，自动连接不会跑。"
-    : "关着：选了手机本地以后，自己点「连接」。";
+    : "关着：要用手机本地时，在这里点「连接」。";
 
   return (
     <PhoneSheet
@@ -701,5 +718,95 @@ export function PhoneGearSheet({
         </div>
       </div>
     </PhoneSheet>
+  );
+}
+
+/**
+ * Plan 344: 入口机 → 手机本地 details — the connect parts that used to sit in
+ * 授权 → 我的入口 (first-run cards, connect bar, status, the gear) on top of
+ * the entry's information (PhoneInfo). Desktop: in PhoneDrawer; H5: inside
+ * the 「＋」 row.
+ */
+export function PhoneEntryDetails({ compact = false }: { compact?: boolean }) {
+  const ctx = usePhoneCtx();
+  const [gear, setGear] = useState(false);
+
+  if (!ctx) return null;
+  const s = ctx.state;
+  const running = phoneRunning(s);
+
+  return (
+    <div className="space-y-3" data-phone-entry-details="">
+      <div className="flex min-h-8 items-center gap-1.5 text-xs text-default-500">
+        <span className="font-mono">{PHONE_HOST}</span>
+        {s?.startedAt && running && (
+          <span className="min-w-0 truncate">
+            {fmtTime(s.startedAt)} 起 台湾
+          </span>
+        )}
+        <span className="flex-1" />
+        <button
+          aria-label="手机本地设置"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
+          data-phone-gear=""
+          type="button"
+          onClick={() => setGear(true)}
+        >
+          <Settings size={16} />
+        </button>
+      </div>
+      <PhoneSetupPanel
+        rules={ctx.rules || []}
+        usage={ctx.usage}
+        onSub={ctx.onSub}
+      />
+      <PhoneInfo compact={compact} />
+      <PhoneGearSheet open={gear} onClose={() => setGear(false)} />
+    </div>
+  );
+}
+
+/** Desktop: 入口机 → 手机本地 opens this modal (H5 uses the 「＋」 row). */
+export function PhoneDrawer({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const ctx = usePhoneCtx();
+  const s = ctx?.state || null;
+
+  return (
+    <Modal
+      classNames={{ base: "!w-[calc(100%-24px)] sm:max-w-2xl rounded-2xl" }}
+      isOpen={open}
+      placement="center"
+      scrollBehavior="inside"
+      size="2xl"
+      onClose={onClose}
+    >
+      <ModalContent data-leikwan-phone-drawer="">
+        <ModalHeader>
+          <span className="flex items-center gap-2">
+            <PhoneDot s={s} />
+            {PHONE_NAME}
+            <Smartphone
+              className="text-violet-600 dark:text-violet-300"
+              size={15}
+            />
+            {ctx?.local && <Pill tone="teal">当前入口</Pill>}
+          </span>
+        </ModalHeader>
+        <ModalBody>
+          <PhoneEntryDetails />
+        </ModalBody>
+        <ModalFooter>
+          <Button color="danger" variant="flat" onPress={onClose}>
+            关闭
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   );
 }

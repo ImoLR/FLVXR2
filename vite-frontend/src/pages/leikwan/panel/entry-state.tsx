@@ -68,10 +68,11 @@ export function OfflinePill({
 }
 
 // Plan 301: 首包过滤 stays on the hosts but is never shown (no pill, no 「无」).
+// Plan 344 (user 11-29): 手机备线 (the old 利群原版 App's host ports) is retired —
+// no pill anywhere; 手机本地's 备线 is part of its 日志快切.
 const CAP_ITEMS: { key: keyof LeiKwanEntryCaps; label: string }[] = [
   { key: "warm", label: "预热池" },
   { key: "triggers", label: "快切触发" },
-  { key: "phone", label: "手机备线" },
 ];
 
 /** Plan 301: 手机本地's own list (it runs 日志快切 only from 1.0.10-panel). */
@@ -79,7 +80,6 @@ const PHONE_CAP_ITEMS: { key: keyof LeiKwanEntryCaps; label: string }[] = [
   { key: "warm", label: "预热池" },
   { key: "logswitch", label: "日志快切" },
   { key: "triggers", label: "快切触发" },
-  { key: "phone", label: "备线" },
 ];
 
 /** Keys of entry limits that are never rendered (plan 301). */
@@ -91,7 +91,7 @@ export function CapPills({
   phone = false,
 }: {
   caps?: LeiKwanEntryCaps;
-  /** 手机本地 (plan 301: + 日志快切, 备线 = the phone dials it itself) */
+  /** 手机本地 (plan 301: + 日志快切) */
   phone?: boolean;
 }) {
   if (!caps) return null;

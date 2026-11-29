@@ -27,7 +27,7 @@ import {
 } from "@/shadcn-bridge/heroui/modal";
 
 // Plan 270: one 利群入口 host — the read-only host snapshot (厂商版本, 更新锁,
-// 前端通道, 日志快切, 首包合并, 手机备线 …) and every plan-269 面板接管 control
+// 前端通道, 日志快切, 首包合并 …) and every plan-269 面板接管 control
 // (接管 switch, diff view, drift ⚠, 流量统计, host reports). Desktop opens it
 // from the 2×2 tile in a modal; H5 shows it inside the ＋/− row.
 
@@ -152,19 +152,19 @@ export function HostDetails({
               {s.coalesce || "—"}
             </Pill>
           </KV>
-          <KV label="手机备线" labelClassName={kvw}>
-            {s.phoneBackup && s.phoneBackup.length > 0 ? (
+          {/* Plan 344: 手机备线 is retired (no App dials it) — the row stays
+              only while a host still carries the old nft file, never a gap. */}
+          {s.phoneBackup && s.phoneBackup.length > 0 && (
+            <KV label="手机备线" labelClassName={kvw}>
               <Pill
                 wrap
-                title={s.phoneBackup.map((p) => p.note).join(" · ")}
+                title={`主机上还留着旧的手机备线文件（${s.phoneBackup.map((p) => p.note).join(" · ")}）；面板和 App 都不再用它`}
                 tone="slate"
               >
-                {s.phoneBackup.map((p) => p.port).join(" · ")}
+                旧端口（不再使用） {s.phoneBackup.map((p) => p.port).join(" · ")}
               </Pill>
-            ) : (
-              "—"
-            )}
-          </KV>
+            </KV>
+          )}
           <KV label="转发" labelClassName={kvw}>
             <span className="text-xs">{s.forwardsReady || "—"}</span>
           </KV>

@@ -31,6 +31,8 @@ import {
   PHONE_KEY,
   PHONE_NAME,
   phoneCaps,
+  phoneKeep,
+  phoneRunning,
   phoneSummary,
   usePhoneCtx,
 } from "@/pages/leikwan/panel/phone-entry";
@@ -53,6 +55,11 @@ import { setPhoneEntry } from "@/utils/app-bridge";
 // server — the server 主入口 stays for the user's other devices. Picking the
 // server 主入口 again only clears the phone choice; another server entry is
 // the normal flow above (and clears the phone choice too).
+// Plan 344 (user 11-29): this dialog is the ONLY entry picker (the 授权
+// 「我的入口」 card is gone); 手机本地 is one ordinary option. Picked while not
+// connected: one line + 「去连接」 (save, then 入口机 → 手机本地), or 「保存后
+// 自动连接」 with 自动连接 on. Leaving 手机本地 never disconnects it (App
+// 1.0.11-panel "keep") — the notes / toasts say so while it is connected.
 
 export type LeiKwanGrantDialogMode = "grant" | "entry";
 
@@ -194,6 +201,7 @@ export function LeiKwanGrantDialog({
   presetEntry,
   phone = false,
   presetPhone = false,
+  onGoConnect,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -218,6 +226,8 @@ export function LeiKwanGrantDialog({
   phone?: boolean;
   /** Plan 297: 手机本地 drawer 「设为入口…」 preselects it */
   presetPhone?: boolean;
+  /** Plan 344: 「去连接」 → 入口机 → 手机本地 (App) */
+  onGoConnect?: () => void;
 }) {
   const [userId, setUserId] = useState("");
   const [entry, setEntry] = useState("");
@@ -233,6 +243,10 @@ export function LeiKwanGrantDialog({
   const phoneCtx = usePhoneCtx();
   const phoneOn = phone && !!phoneCtx;
   const phoneLocal = phoneOn && !!phoneCtx?.local;
+  // Plan 344: 手机本地 up (or coming up) on this phone; the App keeps it.
+  const phoneUp = phoneOn && phoneRunning(phoneCtx?.state || null);
+  const keep = phoneOn && phoneKeep(phoneCtx?.info);
+  const keepNote = "手机本地保持连接，要断开去 入口机 → 手机本地";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -328,7 +342,7 @@ export function LeiKwanGrantDialog({
 
   // Plan 297: 手机本地 picked, or back from it to the server 主入口 — the
   // App keeps the choice; the grant is written only for a 备线 change.
-  const savePhone = async () => {
+  const savePhone = async (go = false) => {
     if (!g) return;
     setSaving(true);
     if (backupLine !== g.backupLine) {
@@ -354,15 +368,17 @@ export function LeiKwanGrantDialog({
       return;
     }
     setSaving(false);
-    if (!phoneSwitch) toast.success("授权已保存");
-    else if (pickedPhone)
+    if (!phoneSwitch) {
+      if (!go || backupLine !== g.backupLine) toast.success("授权已保存");
+    } else if (pickedPhone)
       toast.success("这台手机的入口换成手机本地（面板里的主入口不变）");
     else
       toast.success(
-        `这台手机换回 ${g.mainEntryName || "主入口"}（面板不用改）`,
+        `这台手机换回 ${g.mainEntryName || "主入口"}（面板不用改）${keep && phoneUp ? `；${keepNote}` : ""}`,
       );
     onSaved();
     onClose();
+    if (go) onGoConnect?.();
   };
 
   const save = async () => {
@@ -392,11 +408,14 @@ export function LeiKwanGrantDialog({
 
       return;
     }
+    // Plan 344: leaving 手机本地 keeps it connected (App "keep").
+    const kept = phoneLocal && keep && phoneUp ? `；${keepNote}` : "";
+
     if (res.data?.movedRules)
       toast.success(
-        `已保存：${res.data.movedRules} 条利群转发的地址改到 ${entryNode?.name}`,
+        `已保存：${res.data.movedRules} 条利群转发的地址改到 ${entryNode?.name}${kept}`,
       );
-    else toast.success("授权已保存");
+    else toast.success(`授权已保存${kept}`);
     (res.data?.warnings || []).forEach((w) => toast.error(w));
     // Plan 297: another server entry from 手机本地 also clears the phone choice.
     if (phoneLocal) await setPhoneEntry("server").catch(() => undefined);
@@ -572,23 +591,52 @@ export function LeiKwanGrantDialog({
               只在这台手机上生效：面板里的主入口还是 {g?.mainEntryName || "—"}
               ，电脑和别的设备照常走它。这台手机上的利群转发改走
               127.0.0.1:端口（复制链接；这时生成的订阅也是手机本地的）。
-              {phoneCtx?.state?.autoConnect
-                ? "「打开 App 自动连接」开着：保存后马上连接。"
-                : "保存后在 授权 → 我的入口 里点「连接」。"}
             </p>
+          )}
+          {/* Plan 344 (A3): 手机本地 not connected — one line + 「去连接」. */}
+          {pickedPhone && !phoneUp && (
+            <div
+              className="-mt-2 flex items-center gap-2 rounded-lg bg-default-100 px-3 py-1.5 text-xs text-default-600 dark:bg-default-100/60"
+              data-phone-connect-note={
+                phoneCtx?.state?.autoConnect ? "auto" : "manual"
+              }
+            >
+              <span className="min-w-0 flex-1">
+                {phoneCtx?.state?.autoConnect
+                  ? "手机本地还没连接：「打开 App 自动连接」开着，保存后马上连接。"
+                  : "手机本地还没连接。"}
+              </span>
+              {!phoneCtx?.state?.autoConnect && onGoConnect && (
+                <Button
+                  className="h-7 shrink-0 rounded-full bg-teal-500/15 px-3 text-xs font-semibold text-teal-700 hover:bg-teal-500/25 dark:bg-teal-400/15 dark:text-teal-300"
+                  color="success"
+                  data-phone-go-connect=""
+                  isDisabled={saving}
+                  size="sm"
+                  variant="flat"
+                  onPress={() => void savePhone(true)}
+                >
+                  去连接
+                </Button>
+              )}
+            </div>
           )}
           {phoneSwitch && !pickedPhone && (
             <p
               className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
               data-phone-switch-note="back"
             >
-              这台手机换回 {g?.mainEntryName || "主入口"}
-              ：面板不用改，手机本地会断开。
+              这台手机换回 {g?.mainEntryName || "主入口"}：面板不用改。
+              {!phoneUp ? "" : keep ? `${keepNote}。` : "手机本地会断开。"}
             </p>
           )}
           {phoneLocal && changedEntry && (
-            <p className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
-              这台手机也换回服务器入口，手机本地会断开。
+            <p
+              className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
+              data-phone-switch-note="server"
+            >
+              这台手机也换到这个服务器入口。
+              {!phoneUp ? "" : keep ? `${keepNote}。` : "手机本地会断开。"}
             </p>
           )}
           {entryOffline && !changedEntry && (

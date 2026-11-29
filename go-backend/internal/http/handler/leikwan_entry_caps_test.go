@@ -147,16 +147,18 @@ func TestLeiKwanEntryCaps(t *testing.T) {
 	entries := h.leiKwanEntryNodes(7)
 	infos := h.leiKwanEntryInfos(entries)
 	sh := infos[61].caps
-	if !sh.Known || sh.Client != "稳定版" || sh.Warm || sh.SSFilter || sh.Triggers || sh.Phone || !sh.Logswitch {
+	if !sh.Known || sh.Client != "稳定版" || sh.Warm || sh.SSFilter || sh.Triggers || !sh.Logswitch {
 		t.Fatalf("火山上海 caps %+v", sh)
 	}
-	if strings.Join(sh.Missing, ",") != "预热池,快切触发,手机备线" { // plan 301: 首包过滤 never listed
+	// plan 301: 首包过滤 never listed; plan 344: 手机备线 retired (never listed).
+	if strings.Join(sh.Missing, ",") != "预热池,快切触发" {
 		t.Fatalf("火山上海 missing %v", sh.Missing)
 	}
 	if w := sh.why(lkFileWarm); w != "入口 火山上海 的利群客户端是稳定版，没有预热池" {
 		t.Fatalf("why %q", w)
 	}
-	if ali := infos[60].caps; !ali.Warm || ali.Phone || strings.Join(ali.Missing, ",") != "手机备线" {
+	// Plan 344: 阿里广州 has no 手机备线 ports and that is no longer a gap.
+	if ali := infos[60].caps; !ali.Warm || len(ali.Missing) != 0 {
 		t.Fatalf("阿里广州 caps %+v", ali)
 	}
 	if bd := infos[58].caps; len(bd.Missing) != 0 || !bd.Online {
@@ -186,8 +188,8 @@ func lkChange(r lkSwitchRule, key string) *lkSwitchChange {
 
 func TestLeiKwanGrantPreview(t *testing.T) {
 	h, _ := lkCapsFixture(t)
-	// 百度云广州 → 火山上海 (stable): 预热 / 快切触发 / 手机备线 lost (plan 301:
-	// 首包过滤 is not compared / listed).
+	// 百度云广州 → 火山上海 (stable): 预热 / 快切触发 lost (plan 301: 首包过滤
+	// is not compared / listed; plan 344: 手机备线 is retired, never compared).
 	out, err := h.leiKwanGrantPreview(1, 61)
 	if err != nil {
 		t.Fatal(err)
@@ -201,10 +203,11 @@ func TestLeiKwanGrantPreview(t *testing.T) {
 	if warm == nil || !warm.Lost || warm.From != "预热 10" || warm.To != "不预热" || warm.Why != "入口 火山上海 的利群客户端是稳定版，没有预热池" {
 		t.Fatalf("263 warm %+v", warm)
 	}
-	for _, key := range []string{lkFileTriggers, lkFilePhone} {
-		if c := lkChange(r263, key); c == nil || !c.Lost {
-			t.Fatalf("263 %s %+v (changes %+v)", key, c, r263.Changes)
-		}
+	if c := lkChange(r263, lkFileTriggers); c == nil || !c.Lost {
+		t.Fatalf("263 triggers %+v (changes %+v)", c, r263.Changes)
+	}
+	if c := lkChange(r263, lkFilePhone); c != nil {
+		t.Fatalf("263 lists 手机备线 %+v", c)
 	}
 	if c := lkChange(r263, lkFileSSFilter); c != nil {
 		t.Fatalf("263 lists 首包过滤 %+v", c)
@@ -213,6 +216,9 @@ func TestLeiKwanGrantPreview(t *testing.T) {
 		for _, c := range x.Changes {
 			if strings.Contains(c.Label+c.From+c.To+c.Why, "首包过滤") {
 				t.Fatalf("preview names 首包过滤: %+v", c)
+			}
+			if strings.Contains(c.Label+c.From+c.To+c.Why, "手机备线") {
+				t.Fatalf("preview names 手机备线: %+v", c)
 			}
 		}
 		if strings.Contains(strings.Join(x.Kept, ","), "首包过滤") {
@@ -235,17 +241,26 @@ func TestLeiKwanGrantPreview(t *testing.T) {
 		t.Fatalf("notes %v", notes)
 	}
 
-	// 百度云广州 → 阿里广州: only 手机备线 lost on 263 / 264 (warm pinned on 阿里广州).
+	// 百度云广州 → 阿里广州: plan 344 — the only difference used to be 手机备线
+	// (百度云广州's old nft ports); retired, so 「功能不变」 (warm pinned on 阿里广州).
 	out, err = h.leiKwanGrantPreview(1, 60)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rules = out["rules"].([]lkSwitchRule)
 	for _, fid := range []int64{263, 264} {
-		x := lkFindRule(t, rules, fid)
-		if len(x.Changes) != 1 || x.Changes[0].Key != lkFilePhone || !x.Changes[0].Lost || x.Changes[0].Why != "入口 阿里广州 上没有这条转发的手机备线端口" {
+		if x := lkFindRule(t, rules, fid); len(x.Changes) != 0 {
 			t.Fatalf("%d → 阿里广州: %+v", fid, x.Changes)
 		}
+	}
+	for _, x := range rules {
+		if c := lkChange(x, lkFilePhone); c != nil {
+			t.Fatalf("%d → 阿里广州 lists 手机备线 %+v", x.ForwardID, c)
+		}
+	}
+	// 540's only change is its 百度云广州-pinned 预热 10 (a real difference).
+	if c := lkChange(lkFindRule(t, rules, 540), lkFileWarm); out["lostRules"].(int) != 1 || c == nil || c.From != "预热 10" {
+		t.Fatalf("→ 阿里广州 lost %v (540 %+v)", out["lostRules"], lkFindRule(t, rules, 540).Changes)
 	}
 	if notes := out["notes"].([]string); len(notes) != 0 {
 		t.Fatalf("online target notes %v", notes)
@@ -283,14 +298,14 @@ func TestLeiKwanRuleEntryLimits(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := keys(1); got != "warm,triggers,phone" {
+	if got := keys(1); got != "warm,triggers" { // plan 344: no 手机备线
 		t.Fatalf("263 limits %q %+v", got, c.limits[1])
 	}
 	if got := keys(7); got != "triggers" {
 		t.Fatalf("540 limits %q", got)
 	}
 	v := h.leiKwanRuleView(rules[0], c, true)
-	if l, _ := v["entryLimits"].([]lkCapLimit); len(l) != 3 || l[0].Why != "主入口 火山上海 的利群客户端是稳定版，没有预热池" {
+	if l, _ := v["entryLimits"].([]lkCapLimit); len(l) != 2 || l[0].Why != "主入口 火山上海 的利群客户端是稳定版，没有预热池" {
 		t.Fatalf("view limits %+v", v["entryLimits"])
 	}
 	if e := v["entry"].(map[string]interface{}); e["online"] != false || e["offlineSince"] == nil {
@@ -377,11 +392,11 @@ func TestLeiKwanPhonePlan(t *testing.T) {
 
 	// Caps: 1.0.9-panel (no features) vs 1.0.10-panel.
 	old := lkPhoneCaps(lkPhoneReq{App: "1.0.9"})
-	if strings.Join(old.caps.Missing, ",") != "日志快切,快切触发,手机备线" || old.caps.Logswitch {
+	if strings.Join(old.caps.Missing, ",") != "日志快切,快切触发" || old.caps.Logswitch {
 		t.Fatalf("1.0.9 caps %+v", old.caps)
 	}
 	full := lkPhoneCaps(lkPhoneReq{App: "1.0.10", Warm: true, Features: []string{"warm", "logswitch", "triggers", "backup", "plan", "diag", "tcpPing"}})
-	if len(full.caps.Missing) != 0 || !full.caps.Logswitch || !full.caps.Triggers || !full.caps.Phone || !full.phoneDirect {
+	if len(full.caps.Missing) != 0 || !full.caps.Logswitch || !full.caps.Triggers {
 		t.Fatalf("1.0.10 caps %+v", full.caps)
 	}
 	rules, _ := r.ListLeiKwanRules(0)
@@ -392,7 +407,8 @@ func TestLeiKwanPhonePlan(t *testing.T) {
 			t.Fatalf("1.0.10 rule %d limits %+v", id, l)
 		}
 	}
-	// Preview → 手机本地 with 1.0.10: 263 keeps 日志快切 / 快切触发 / 备线 (手机直连), nothing lost.
+	// Preview → 手机本地 with 1.0.10: 263 keeps 日志快切 / 快切触发, nothing lost
+	// (plan 344: no 手机备线 line either way).
 	out, err := h.leiKwanGrantPreviewPhone(1, lkPhoneReq{App: "1.0.10", Warm: true, Features: []string{"logswitch", "triggers", "backup"}})
 	if err != nil {
 		t.Fatal(err)
@@ -402,13 +418,13 @@ func TestLeiKwanPhonePlan(t *testing.T) {
 	}
 	r263 := lkFindRule(t, out["rules"].([]lkSwitchRule), 263)
 	kept := strings.Join(r263.Kept, ",")
-	if !strings.Contains(kept, "日志快切 开") || !strings.Contains(r263.Changes[0].To+kept, "手机直连备线") {
+	if !strings.Contains(kept, "日志快切 开") || lkChange(r263, lkFilePhone) != nil || strings.Contains(kept, "备线") {
 		t.Fatalf("263 preview %+v", r263)
 	}
-	// 1.0.9: 日志快切 lost, no 首包过滤 line (this profile has no 手机备线 ports).
+	// 1.0.9: 日志快切 lost, no 首包过滤 / 手机备线 line.
 	out, _ = h.leiKwanGrantPreviewPhone(1, lkPhoneReq{App: "1.0.9", Warm: true})
 	r263 = lkFindRule(t, out["rules"].([]lkSwitchRule), 263)
-	if lkChange(r263, lkFileLogswitch) == nil || lkChange(r263, lkFileSSFilter) != nil {
+	if lkChange(r263, lkFileLogswitch) == nil || lkChange(r263, lkFileSSFilter) != nil || lkChange(r263, lkFilePhone) != nil {
 		t.Fatalf("1.0.9 preview %+v", r263.Changes)
 	}
 }

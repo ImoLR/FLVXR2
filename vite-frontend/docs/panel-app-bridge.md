@@ -83,9 +83,13 @@ says why). (`battery` is no longer returned: the battery gate applies to the aut
   The server 主入口 keeps serving the user's other devices; the web page always shows the server 主入口.
 - `setEntry("local")`: saves it; if 「打开 App 自动连接」 is on, connects at once under the auto-connect rules (account
   saved, battery 无限制 — otherwise `autoConnectBlocked` says why). If it is off, the page shows 「连接」.
-- `setEntry("server")`: saves it and disconnects 手机本地 (it is no longer the entry).
+- `setEntry("server")`: saves it and disconnects 手机本地 (it is no longer the entry). **1.0.11-panel (plan 344,
+  feature `keep`): only saves it — 手机本地 stays connected; only `disconnect` (the panel's 「断开」) disconnects.**
 - App start (and coming back to the App while the last auto-connect was blocked): auto-connect runs only when the entry
-  is `local`, auto-connect is on, the account is saved and the battery is 无限制.
+  is `local`, auto-connect is on, the account is saved and the battery is 无限制. **1.0.11-panel: whatever the entry is**
+  (auto-connect on + account + battery 无限制).
+- Plan 344 (panel): connecting / 断开 / the first-run cards / the gear live in 入口机 → 手机本地 (its 「＋」 details);
+  授权 has no 「我的入口」 card — the grant row's 换主入口 dialog is the only entry picker.
 - Manual `connect` never waits for the battery: the connect panel's battery block turns red instead.
 
 ## Types
@@ -168,6 +172,7 @@ version (`v: 1`); new calls are announced in `AppInfo.features` (1.0.9-panel has
 
 ```ts
 interface AppInfo { …; features?: string[] }   // 1.0.10-panel: ["warm","logswitch","triggers","backup","plan","diag","tcpPing"]
+                                                // 1.0.11-panel: + "keep" (plan 344: setEntry("server") keeps 手机本地 connected)
 
 interface PhonePlan {
   v: 1;

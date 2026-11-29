@@ -3,6 +3,7 @@ import type {
   LeiKwanEntryLimit,
   LeiKwanPhoneReq,
   LeiKwanRule,
+  LeiKwanUsageView,
 } from "@/api/leikwan-line";
 import type { ReactNode } from "react";
 import type { AppInfo, PhoneForward, PhoneState } from "@/utils/app-bridge";
@@ -16,14 +17,6 @@ import { CapPills, ClientPill } from "@/pages/leikwan/panel/entry-state";
 import { LkDot, LkExpandCard } from "@/pages/leikwan/panel/layout-parts";
 import { copyText } from "@/pages/leikwan/panel/rule-actions";
 import { KV } from "@/pages/leikwan/panel/shared";
-import { Button } from "@/shadcn-bridge/heroui/button";
-import {
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-} from "@/shadcn-bridge/heroui/modal";
 import { getLeiKwanPhonePlan } from "@/api/leikwan-line";
 import {
   appCall,
@@ -52,6 +45,12 @@ import {
 // this page hands it (setPlan, values of the reference 利群入口). AppInfo
 // .features says so → full caps. 首包过滤 is never shown. Every forward row
 // follows the chosen entry; the 入口机 row has one status pill.
+// Plan 344 (user 11-29): 手机本地 is one ordinary entry. 授权 has no own card
+// any more: the ONLY entry picker is the grant row's 换主入口 dialog, and
+// connecting / 断开 / first-run cards / the gear live in 入口机 → 手机本地
+// (its 「＋」 details, phone-setup.tsx PhoneEntryDetails), like a server
+// entry's details. Picking another entry never disconnects 手机本地 (App
+// 1.0.11-panel, feature "keep"); only its 「断开」 does. 手机备线 is retired.
 
 export const PHONE_KEY = "phone";
 export const PHONE_NAME = "手机本地";
@@ -81,10 +80,16 @@ export function phoneCaps(info: AppInfo | null): LeiKwanEntryCaps {
     ssFilter: false,
     logswitch: full,
     triggers: full,
-    phone: full,
-    missing: full ? [] : ["日志快切", "快切触发", "手机备线"],
+    missing: full ? [] : ["日志快切", "快切触发"],
   };
 }
+
+/**
+ * Plan 344: the App keeps 手机本地 connected when another entry is picked
+ * (1.0.11-panel); older Apps still disconnect on setEntry("server").
+ */
+export const phoneKeep = (info: AppInfo | null | undefined) =>
+  appHas(info, "keep");
 
 /**
  * Plan 301: the one status pill of the 手机本地 入口机 row / tile — 「就绪」
@@ -148,7 +153,7 @@ export function phoneSummary(s: PhoneState | null): {
   return { tone: "slate", text: "未连接", dot: "off" };
 }
 
-function PhoneDot({ s }: { s: PhoneState | null }) {
+export function PhoneDot({ s }: { s: PhoneState | null }) {
   const d = phoneSummary(s).dot;
 
   if (d === "wait")
@@ -173,8 +178,13 @@ export interface PhoneCtx {
   /** what the backend needs (grant/preview, rule/list) */
   req: LeiKwanPhoneReq;
   openDrawer: () => void;
-  /** jump to the connect panel (H5: the 授权 tab) */
+  /** Plan 344: open 入口机 → 手机本地 (desktop: its drawer; H5: the row) */
   openConnect?: () => void;
+  /** Plan 344: the own rules (first-run 127.0.0.1 card, per-forward list) */
+  rules?: LeiKwanRule[];
+  usage?: LeiKwanUsageView | null;
+  /** 利群汇聚 「生成订阅」 (the 127.0.0.1 card's button) */
+  onSub?: () => void;
 }
 
 const PhoneContext = createContext<PhoneCtx | null>(null);
@@ -242,7 +252,7 @@ export function usePhoneRule(r: LeiKwanRule): PhoneRuleView | null {
     status = {
       tone: "slate",
       text: "手机本地未连接",
-      title: "在 授权 里点「连接」",
+      title: "在 入口机 → 手机本地 里点「连接」",
     };
   else if (!f)
     status = {
@@ -269,7 +279,7 @@ export function usePhoneRule(r: LeiKwanRule): PhoneRuleView | null {
         ? "手机本地的预热池开着"
         : s?.warm.on
           ? "这条转发的落地会提前断开空闲连接，手机上的预热自动关了"
-          : "手机本地的预热池关着（授权 → 我的入口 → ⚙ 里打开）",
+          : "手机本地的预热池关着（入口机 → 手机本地 → ⚙ 里打开）",
     },
   };
 }
@@ -508,7 +518,7 @@ export function PhoneHostRow({
   );
 }
 
-const fmtTime = (ms?: number) =>
+export const fmtTime = (ms?: number) =>
   ms
     ? new Date(ms).toLocaleString("zh-CN", {
         timeZone: "Asia/Taipei",
@@ -517,11 +527,11 @@ const fmtTime = (ms?: number) =>
     : "—";
 
 /**
- * Plan 315 (user 11-26): 入口机 → 手机本地 shows information only, like a
- * server entry (address, one status pill, 版本, 支持功能, 日志快切, 预热池,
- * 转发 就绪 x/y). Connecting and every setting live in 授权 → 我的入口.
+ * Plan 315 / 344: the information part of 入口机 → 手机本地 (like a server
+ * entry: one status pill, 版本, 支持功能, 日志快切, 预热池, 转发 就绪 x/y). The
+ * connect parts sit above it (phone-setup.tsx PhoneEntryDetails).
  */
-export function PhoneDetails({ compact = false }: { compact?: boolean }) {
+export function PhoneInfo({ compact = false }: { compact?: boolean }) {
   const ctx = usePhoneCtx();
   // Plan 315 r3: labels never wrap (「利群客户端」 at 360 px / 125 % text).
   const kvw = compact ? "w-[5.75rem] whitespace-nowrap" : "w-28";
@@ -532,132 +542,72 @@ export function PhoneDetails({ compact = false }: { compact?: boolean }) {
   const caps = phoneCaps(info);
 
   return (
-    <div className="space-y-2" data-leikwan-phone-details="">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-default-500">
-        <span className="font-mono">{PHONE_HOST}</span>
-        {s?.startedAt && running && <span>{fmtTime(s.startedAt)} 起 台湾</span>}
-      </div>
-      <div className="divide-y divide-divider/60">
-        <KV label="利群客户端" labelClassName={kvw}>
-          <Pill tone={pill.tone}>{pill.text}</Pill>
-          <Pill tone="slate">手机 App</Pill>
-          {info && (
-            <span className="text-xs text-default-500">{info.device.name}</span>
-          )}
-        </KV>
-        <KV label="版本" labelClassName={kvw}>
-          {info ? (
-            <>
-              <Pill
-                title={`App ${info.app.version}（versionCode ${info.app.versionCode}）`}
-                tone="slate"
-              >
-                App {info.app.version}
-              </Pill>
-              <Pill tone="slate">核心 {info.core.version}</Pill>
-              {info.core.agentVersion && (
-                <Pill title="向商家上报的客户端版本" tone="slate">
-                  上报 {info.core.agentVersion}
-                </Pill>
-              )}
-            </>
-          ) : (
-            <span className="text-xs text-default-500">读取中</span>
-          )}
-        </KV>
-        <KV label="支持功能" labelClassName={kvw}>
-          <ClientPill caps={caps} />
-          <CapPills phone caps={caps} />
-        </KV>
-        {phoneFull(info) && (
-          <KV label="日志快切" labelClassName={kvw}>
-            {s?.plan ? (
-              <>
-                <Pill
-                  title="触发条件、预热池大小、备线都按面板给这个入口的设置"
-                  tone="green"
-                >
-                  跟 {s.plan.ref || "入口机"} 一样
-                </Pill>
-                <Pill tone="slate">{s.plan.forwards} 条转发</Pill>
-              </>
-            ) : (
-              <Pill title="打开利群汇聚页面时面板会把设置发给 App" tone="amber">
-                还没拿到面板的设置（现在只有预热池）
+    <div className="divide-y divide-divider/60" data-leikwan-phone-details="">
+      <KV label="利群客户端" labelClassName={kvw}>
+        <Pill tone={pill.tone}>{pill.text}</Pill>
+        <Pill tone="slate">手机 App</Pill>
+        {info && (
+          <span className="text-xs text-default-500">{info.device.name}</span>
+        )}
+      </KV>
+      <KV label="版本" labelClassName={kvw}>
+        {info ? (
+          <>
+            <Pill
+              title={`App ${info.app.version}（versionCode ${info.app.versionCode}）`}
+              tone="slate"
+            >
+              App {info.app.version}
+            </Pill>
+            <Pill tone="slate">核心 {info.core.version}</Pill>
+            {info.core.agentVersion && (
+              <Pill title="向商家上报的客户端版本" tone="slate">
+                上报 {info.core.agentVersion}
               </Pill>
             )}
-          </KV>
+          </>
+        ) : (
+          <span className="text-xs text-default-500">读取中</span>
         )}
-        <KV label="预热池" labelClassName={kvw}>
-          {s?.warm.supported ? (
-            <Pill tone={s.warm.on ? "green" : "slate"}>
-              {s.warm.on ? "开" : "关"}
-            </Pill>
+      </KV>
+      <KV label="支持功能" labelClassName={kvw}>
+        <ClientPill caps={caps} />
+        <CapPills phone caps={caps} />
+      </KV>
+      {phoneFull(info) && (
+        <KV label="日志快切" labelClassName={kvw}>
+          {s?.plan ? (
+            <>
+              <Pill
+                title="触发条件、预热池大小、备线都按面板给这个入口的设置"
+                tone="green"
+              >
+                跟 {s.plan.ref || "入口机"} 一样
+              </Pill>
+              <Pill tone="slate">{s.plan.forwards} 条转发</Pill>
+            </>
           ) : (
-            <span className="text-xs text-default-500">这台手机不支持</span>
+            <Pill title="打开利群汇聚页面时面板会把设置发给 App" tone="amber">
+              还没拿到面板的设置（现在只有预热池）
+            </Pill>
           )}
         </KV>
-        <KV label="转发" labelClassName={kvw}>
-          <span className="text-xs">
-            {running && s?.total ? `就绪 ${s.ready} / ${s.total}` : "—"}
-          </span>
-        </KV>
-      </div>
-      {ctx?.openConnect && (
-        <button
-          className="text-xs text-default-500 underline-offset-2 hover:underline"
-          data-phone-goto-grants=""
-          type="button"
-          onClick={() => ctx.openConnect?.()}
-        >
-          连接和设置在 授权 → 我的入口 ›
-        </button>
       )}
+      <KV label="预热池" labelClassName={kvw}>
+        {s?.warm.supported ? (
+          <Pill tone={s.warm.on ? "green" : "slate"}>
+            {s.warm.on ? "开" : "关"}
+          </Pill>
+        ) : (
+          <span className="text-xs text-default-500">这台手机不支持</span>
+        )}
+      </KV>
+      <KV label="转发" labelClassName={kvw}>
+        <span className="text-xs">
+          {running && s?.total ? `就绪 ${s.ready} / ${s.total}` : "—"}
+        </span>
+      </KV>
     </div>
-  );
-}
-
-export function PhoneDrawer({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const ctx = usePhoneCtx();
-  const s = ctx?.state || null;
-
-  return (
-    <Modal
-      classNames={{ base: "!w-[calc(100%-24px)] sm:max-w-2xl rounded-2xl" }}
-      isOpen={open}
-      placement="center"
-      scrollBehavior="inside"
-      size="2xl"
-      onClose={onClose}
-    >
-      <ModalContent data-leikwan-phone-drawer="">
-        <ModalHeader>
-          <span className="flex items-center gap-2">
-            <PhoneDot s={s} />
-            {PHONE_NAME}
-            <Smartphone
-              className="text-violet-600 dark:text-violet-300"
-              size={15}
-            />
-            {ctx?.local && <Pill tone="teal">当前入口</Pill>}
-          </span>
-        </ModalHeader>
-        <ModalBody>
-          <PhoneDetails />
-        </ModalBody>
-        <ModalFooter>
-          <Button color="danger" variant="flat" onPress={onClose}>
-            关闭
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
   );
 }
 

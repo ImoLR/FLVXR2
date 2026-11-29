@@ -108,6 +108,8 @@ export interface AppInfo {
   /**
    * Plan 301 (1.0.10-panel): what the App runs / answers —
    * "warm","logswitch","triggers","backup","plan","diag","tcpPing".
+   * Plan 344 (1.0.11-panel): "keep" — setEntry("server") keeps 手机本地
+   * connected (only 断开 disconnects) and 自动连接 no longer depends on the entry.
    */
   features?: string[];
 }
@@ -332,8 +334,9 @@ export async function appStateCall(
 
 /**
  * Plan 297: pick this phone's entry. "local" connects at once only when the
- * App's 「打开 App 自动连接」 is on (and the battery is 无限制); "server"
- * disconnects 手机本地 (it is no longer the entry).
+ * App's 「打开 App 自动连接」 is on (and the battery is 无限制). Plan 344:
+ * "server" only stores the choice — 手机本地 stays connected (an App with the
+ * "keep" feature; 1.0.10-panel and older still disconnect).
  */
 export const setPhoneEntry = (entry: PhoneEntry) =>
   appStateCall("setEntry", { entry }, 30000);

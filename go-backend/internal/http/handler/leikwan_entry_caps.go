@@ -16,9 +16,13 @@ import (
 //     the host's manage view, so the card ⚠, 「N 台需要处理」 and the H5 tab
 //     count (all from leiKwanHostManageView) agree.
 //   - What a host can run = the files of its learned profile (the p.Files lkGen
-//     writes): 预热池 / 首包过滤 / 日志快切 / 快切触发 / 手机备线. A rule row
-//     shows what its owner's 主入口 cannot run; the grant dialog previews a
-//     换主入口 with lkGen's own effective values on the old and the new host.
+//     writes): 预热池 / 首包过滤 / 日志快切 / 快切触发. A rule row shows what its
+//     owner's 主入口 cannot run; the grant dialog previews a 换主入口 with
+//     lkGen's own effective values on the old and the new host.
+//   - Plan 344 (user 11-29): 手机备线 (the old 利群原版 App's nft ports on a host,
+//     file `phone`) is retired — never a capability, a limit or a preview
+//     change any more. Host management still reads / renders the file while a
+//     host has it (lkFilePhone in leikwan_host.go).
 
 // lkAttnOffline is the attention reason of an offline 利群入口 (the UI adds
 // the since-when from the view's offlineSince).
@@ -43,16 +47,13 @@ type lkEntryCaps struct {
 	SSFilter   bool     `json:"ssFilter"`
 	Logswitch  bool     `json:"logswitch"`
 	Triggers   bool     `json:"triggers"`
-	Phone      bool     `json:"phone"`
 	Missing    []string `json:"missing"`
 }
 
-// lkEntryInfo: caps plus the learned profile (phone ports, per-rule values).
+// lkEntryInfo: caps plus the learned profile (per-rule values).
 type lkEntryInfo struct {
 	caps lkEntryCaps
 	prof *lkHostProfile
-	// phoneDirect (plan 301): 手机本地 1.0.10-panel dials a rule's 备线 itself.
-	phoneDirect bool
 }
 
 func lkClientLabel(front string) string {
@@ -79,13 +80,14 @@ func lkCapsOf(e leiKwanEntryNode, host *model.LeiKwanHost) lkEntryInfo {
 			info.prof = p
 			c.Known = true
 			c.Warm, c.SSFilter, c.Logswitch = p.Files[lkFileWarm], p.Files[lkFileSSFilter], p.Files[lkFileLogswitch]
-			c.Triggers, c.Phone = p.Files[lkFileTriggers], p.Files[lkFilePhone]
+			c.Triggers = p.Files[lkFileTriggers]
 			// Plan 301: 首包过滤 stays on the hosts (logswitch eof1s needs it) but
 			// is never listed in the UI — ssFilter stays in the JSON only.
+			// Plan 344: no 手机备线 (retired).
 			for _, f := range []struct {
 				ok   bool
 				name string
-			}{{c.Warm, "预热池"}, {c.Logswitch, "日志快切"}, {c.Triggers, "快切触发"}, {c.Phone, "手机备线"}} {
+			}{{c.Warm, "预热池"}, {c.Logswitch, "日志快切"}, {c.Triggers, "快切触发"}} {
 				if !f.ok {
 					c.Missing = append(c.Missing, f.name)
 				}
@@ -124,11 +126,6 @@ func (c lkEntryCaps) whyAs(role, key string) string {
 		return who + "上没有日志快切"
 	case lkFileTriggers:
 		return who + "的日志快切没有触发条件文件：切回复查等条件用不了，按客户端自带的条件切"
-	case lkFilePhone:
-		if c.Host == lkLocalHost {
-			return who + "（im.gamer App 1.0.9 及更早）不会自己连备线，升级 App 后就有"
-		}
-		return who + "上没有这条转发的手机备线端口"
 	}
 	return ""
 }
@@ -148,20 +145,6 @@ func (h *Handler) leiKwanEntryInfos(entries []leiKwanEntryNode) map[int64]lkEntr
 	return out
 }
 
-// lkPhonePort: the host's 手机备线 port of a rule (empty = none).
-func lkPhonePort(p *lkHostProfile, x model.LeiKwanRule) string {
-	if p == nil || !p.Files[lkFilePhone] || x.BackupForwardID <= 0 {
-		return ""
-	}
-	best := ""
-	for port, ref := range p.Phone {
-		if ref.ForwardID == x.BackupForwardID && (best == "" || port < best) {
-			best = port
-		}
-	}
-	return best
-}
-
 // lkCapLimit: something a rule's config wants that its 主入口 cannot run.
 type lkCapLimit struct {
 	Key   string `json:"key"`
@@ -171,8 +154,7 @@ type lkCapLimit struct {
 
 // ruleLimits (plan 295): what the rule wants (line + rule config, the same
 // generic values lkGen starts from) that the owner's 主入口 cannot run.
-// phoneSomewhere = the rule has a 手机备线 port on some 利群入口.
-func (g *lkGen) ruleLimits(x model.LeiKwanRule, info lkEntryInfo, phoneSomewhere bool) []lkCapLimit {
+func (g *lkGen) ruleLimits(x model.LeiKwanRule, info lkEntryInfo) []lkCapLimit {
 	out := []lkCapLimit{}
 	c := info.caps
 	if !c.Known {
@@ -197,10 +179,6 @@ func (g *lkGen) ruleLimits(x model.LeiKwanRule, info lkEntryInfo, phoneSomewhere
 			out = append(out, lkCapLimit{Key: lkFileTriggers, Label: "快切触发", Why: c.whyAs("主入口", lkFileTriggers)})
 		}
 	}
-	// Plan 301: 手机本地 1.0.10-panel dials the 备线 itself (no host port).
-	if phoneSomewhere && lkPhonePort(info.prof, x) == "" && !(info.phoneDirect && x.BackupForwardID > 0) {
-		out = append(out, lkCapLimit{Key: lkFilePhone, Label: "手机备线", Why: c.whyAs("主入口", lkFilePhone)})
-	}
 	return out
 }
 
@@ -213,7 +191,6 @@ type lkOnHost struct {
 	Logswitch   bool
 	Triggers    bool
 	ReturnCheck bool
-	Phone       string
 	// Pinned: the host profile holds a per-rule value for this file (learned
 	// from the host, 「采用主机现值」), not the 专线 / 转发 setting.
 	Pinned map[string]bool
@@ -246,7 +223,6 @@ func (g *lkGen) onHost(x model.LeiKwanRule, info lkEntryInfo) lkOnHost {
 	v.Logswitch = p.Files[lkFileLogswitch] && e.Logswitch && x.ListenPort > 0
 	v.Triggers = v.Logswitch && p.Files[lkFileTriggers]
 	v.ReturnCheck = v.Triggers && e.ReturnCheck
-	v.Phone = lkPhonePort(p, x)
 	return v
 }
 
@@ -270,16 +246,6 @@ func lkTriggerText(v lkOnHost) string {
 		return "按客户端自带条件"
 	}
 	return lkOnOffText("切回复查", v.ReturnCheck)
-}
-
-func lkPhoneText(port string) string {
-	if port == "" {
-		return "没有手机备线"
-	}
-	if port == lkPhoneDirectText {
-		return port
-	}
-	return "手机备线 :" + port
 }
 
 // lkSwitchChange: one feature of a rule that differs on the new 主入口.
@@ -316,7 +282,7 @@ func lkSwitchRuleDiff(from, to lkOnHost, fromCaps, toCaps lkEntryCaps, compare b
 		c := lkSwitchChange{Key: key, Label: label, From: a, To: b, Lost: wasOn && !isOn, Gain: !wasOn && isOn}
 		if !c.Gain {
 			switch {
-			case !fileOK || key == lkFilePhone:
+			case !fileOK:
 				c.Why = toCaps.why(key)
 			case to.Pinned[key]:
 				c.Why = "入口 " + toCaps.Name + " 上这条转发单独登记了这个值（采用主机现值时记下的）"
@@ -333,7 +299,8 @@ func lkSwitchRuleDiff(from, to lkOnHost, fromCaps, toCaps lkEntryCaps, compare b
 	if (from.Logswitch || !compare) && to.Logswitch {
 		add(lkFileTriggers, "快切触发", lkTriggerText(from), lkTriggerText(to), from.Triggers, to.Triggers, p.Triggers)
 	}
-	add(lkFilePhone, "手机备线", lkPhoneText(from.Phone), lkPhoneText(to.Phone), from.Phone != "", to.Phone != "", p.Phone)
+	// Plan 344: 手机备线 is retired — not compared (it made 百度云广州 → 阿里广州
+	// read 「N 条转发会少功能」 for ports nothing used).
 	return changes, kept
 }
 
@@ -441,14 +408,6 @@ func (h *Handler) leiKwanRuleEntryLimits(rules []model.LeiKwanRule, c *leiKwanRu
 		return nil
 	}
 	infos := h.leiKwanEntryInfos(c.entries)
-	phone := map[int64]bool{}
-	for _, info := range infos {
-		for _, x := range rules {
-			if lkPhonePort(info.prof, x) != "" {
-				phone[x.ID] = true
-			}
-		}
-	}
 	out := map[int64][]lkCapLimit{}
 	for _, x := range rules {
 		// Plan 301: the entry the row shows (the admin's own 主入口).
@@ -456,7 +415,7 @@ func (h *Handler) leiKwanRuleEntryLimits(rules []model.LeiKwanRule, c *leiKwanRu
 		if !ok {
 			continue
 		}
-		if l := g.ruleLimits(x, info, phone[x.ID]); len(l) > 0 {
+		if l := g.ruleLimits(x, info); len(l) > 0 {
 			out[x.ID] = l
 		}
 	}

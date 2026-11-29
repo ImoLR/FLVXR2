@@ -87,8 +87,7 @@ export interface LeiKwanEntryCaps {
   ssFilter: boolean;
   logswitch: boolean;
   triggers: boolean;
-  phone: boolean;
-  /** 「预热池」「首包过滤」「日志快切」「快切触发」「手机备线」 the host lacks */
+  /** 「预热池」「日志快切」「快切触发」 the host lacks (plan 344: 手机备线 retired) */
   missing: string[];
 }
 

@@ -73,8 +73,6 @@ import {
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
 import {
-  PhoneDetails,
-  PhoneDrawer,
   PhoneEntryCopy,
   PhoneEntryField,
   PhoneHostRow,
@@ -89,7 +87,10 @@ import {
   usePhoneRule,
   type PhoneCtx,
 } from "@/pages/leikwan/panel/phone-entry";
-import { MyEntryCard } from "@/pages/leikwan/panel/my-entry";
+import {
+  PhoneDrawer,
+  PhoneEntryDetails,
+} from "@/pages/leikwan/panel/phone-setup";
 import {
   LineEndInTag,
   phoneArg,
@@ -757,6 +758,8 @@ export function LeiKwanAdminView() {
   // Plan 297 (im.gamer App): 手机本地 drawer + 「设为入口…」 preset.
   const [phoneDrawer, setPhoneDrawer] = useState(false);
   const [presetPhone, setPresetPhone] = useState(false);
+  // Plan 344: H5 「去连接」 → 入口机 tab with the 手机本地 row open (bumped).
+  const [phoneOpenSeq, setPhoneOpenSeq] = useState(0);
 
   const loadAccounts = useCallback(async () => {
     const res = await getLeiKwanAccounts();
@@ -838,18 +841,16 @@ export function LeiKwanAdminView() {
 
   // Plan 301: the App's 日志快切 / 备线 / 预热池 values (whenever the list reloads).
   usePhonePlanSync(phoneOn && appHas(phone.info, "plan"), rules);
-  // Plan 315: connecting / setting up 手机本地 lives in 授权 → 我的入口.
+  // Plan 344 (user 11-29): connecting / setting up 手机本地 lives in
+  // 入口机 → 手机本地 (desktop: its drawer; H5: the 入口机 tab, row open) — the
+  // 授权 「我的入口」 card is gone; 换主入口 is the only entry picker.
   const openConnect = () => {
-    setPhoneDrawer(false);
-    if (h5) setTab("grants");
-    window.setTimeout(
-      () =>
-        document
-          .getElementById("phone-my-entry")
-          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      60,
-    );
+    if (h5) setPhoneOpenSeq((n) => n + 1);
+    else setPhoneDrawer(true);
   };
+  const ownRules = (rules?.rules || []).filter(
+    (r) => r.userId === myGrant?.userId,
+  );
   const phoneCtx: PhoneCtx | null = phoneOn
     ? {
         state: phone.state,
@@ -859,6 +860,9 @@ export function LeiKwanAdminView() {
         req: phone.req,
         openDrawer: () => setPhoneDrawer(true),
         openConnect,
+        rules: ownRules,
+        usage,
+        onSub: () => setSubOpen(true),
       }
     : null;
   const actions = useLeiKwanRuleActions({
@@ -957,16 +961,6 @@ export function LeiKwanAdminView() {
   const openSetMain = (nodeId: number) => {
     setDrawerHost(null);
     setEditGrant(null);
-    setGrantMode("entry");
-    setPresetEntry(nodeId);
-    setPresetPhone(false);
-    setGrantOpen(true);
-  };
-  // Plan 315: 我的入口 → another server entry = 换主入口 of the own grant,
-  // preset to it (all devices; the dialog shows the per-forward preview).
-  const openSwitchServer = (nodeId: number) => {
-    if (!myGrant) return;
-    setEditGrant(myGrant);
     setGrantMode("entry");
     setPresetEntry(nodeId);
     setPresetPhone(false);
@@ -1189,6 +1183,7 @@ export function LeiKwanAdminView() {
         quota={data?.quota}
         users={users}
         onClose={() => setGrantOpen(false)}
+        onGoConnect={phoneOn ? openConnect : undefined}
         onSaved={() => void load()}
       />
       <HostDrawer
@@ -1227,28 +1222,11 @@ export function LeiKwanAdminView() {
       </div>
     );
 
-  const ownRules = (rules?.rules || []).filter(
-    (r) => r.userId === myGrant?.userId,
-  );
-  // Plan 315: 「我的入口」 on top of 授权 (App, the admin's own grant).
-  const connectPanel = phoneOn && myGrant && (
-    <MyEntryCard
-      entries={entries}
-      grant={myGrant}
-      rules={ownRules}
-      usage={usage}
-      onChanged={() => void load()}
-      onSub={() => setSubOpen(true)}
-      onSwitchServer={openSwitchServer}
-    />
-  );
-
   if (h5)
     return (
       <PhoneProvider value={phoneCtx}>
         <AdminPhone
           actions={actions}
-          connectPanel={connectPanel}
           dialogs={dialogs}
           grants={grants}
           groups={groups}
@@ -1258,6 +1236,7 @@ export function LeiKwanAdminView() {
           me={me}
           myGrantId={myGrant?.userId}
           nightOnly={nightOnly}
+          phoneOpenSeq={phoneOpenSeq}
           pipeCard={pipeCard}
           revoke={revoke}
           setTab={setTab}
@@ -1395,7 +1374,6 @@ export function LeiKwanAdminView() {
                 }
                 title="授权"
               />
-              {connectPanel}
               {grantRows}
               {grants.length === 0 && (
                 <p className="rounded-xl border border-dashed border-divider px-3 py-4 text-center text-sm text-default-500">
@@ -1455,7 +1433,7 @@ export function LeiKwanAdminView() {
                 </p>
               )}
               <p className="text-xs leading-relaxed text-default-500">
-                点一台看主机快照：厂商版本、更新锁、日志快切、首包合并、手机备线端口，还有面板接管。
+                点一台看主机快照：厂商版本、更新锁、日志快切、首包合并，还有面板接管。
               </p>
             </LkCard>
             <DevicesCard data={usage} />
@@ -1619,13 +1597,13 @@ function AdminPhone({
   onSettings,
   onSub,
   usage,
-  connectPanel,
   myGrantId,
+  phoneOpenSeq = 0,
 }: {
-  /** Plan 315 (App): 「我的入口」 card on top of the 授权 tab */
-  connectPanel?: ReactNode;
   /** Plan 297: the admin's own grant (手机本地 lives there) */
   myGrantId?: number;
+  /** Plan 344: bumped by 「去连接」 → 入口机 tab, 手机本地 row open */
+  phoneOpenSeq?: number;
   headerChips: ReactNode;
   tab: "rules" | "grants" | "hosts";
   setTab: (t: "rules" | "grants" | "hosts") => void;
@@ -1667,6 +1645,22 @@ function AdminPhone({
     ...(phoneCtx ? [-1] : []),
     ...hostList.map((h) => h.node.id),
   ]);
+  const phoneRowOpen = hostExpand.open === -1;
+
+  // Plan 344: 「去连接」 (换主入口 dialog / a row's 「手机本地未连接」) opens
+  // 入口机 → 手机本地 and brings it into view.
+  useEffect(() => {
+    if (!phoneOpenSeq || !phoneCtx) return;
+    setTab("hosts");
+    if (!phoneRowOpen) hostExpand.toggle(-1);
+    window.setTimeout(
+      () =>
+        document
+          .querySelector('[data-leikwan-host-row="phone"]')
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      80,
+    );
+  }, [phoneOpenSeq]);
   const ruleCount = groups.reduce((n, g) => n + g.rules.length, 0);
   const entryLevel = hostsAttentionLevel(hosts);
 
@@ -1837,7 +1831,6 @@ function AdminPhone({
 
       {tab === "grants" && (
         <div className="space-y-3">
-          {connectPanel}
           <Button
             className="h-11 w-full"
             color="success"
@@ -1971,7 +1964,7 @@ function AdminPhone({
               open={hostExpand.open === -1}
               onToggle={() => hostExpand.toggle(-1)}
             >
-              <PhoneDetails compact />
+              <PhoneEntryDetails compact />
             </PhoneHostRow>
           )}
           {hostList.map((h) => (
