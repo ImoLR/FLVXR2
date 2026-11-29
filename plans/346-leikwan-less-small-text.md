@@ -165,6 +165,23 @@ Same component / rule as 341 (`flow-strip.tsx`, page key `leikwan`; open on the 
 - [x] grant-dialog (G1–G11), line-dialog + backup-tunnel (L1–L10, B1–B3), settings-modal (S1–S7), sub-dialog (U1–U7)
 - [x] host-manage (H1–H6), rule-actions (R2–R7), diagnose-modal (D1–D8), phone-setup (M1/M3), progress-modal (X1)
 - [x] tsc 0 errors + build ok + eslint 0 problems on all 17 changed files
-- [ ] Lab on a prod-DB copy (isolated) + read-only prod 「before」 shots; gallery /leikwan-less-small-text/
-- [ ] Commit, push, CI green; merge maintenance/3.0.27-fork.188-phone-entry if it exists
-- [ ] Ledger row 346 (待发布, panel only, frontend); summary.md; delete the DB copy
+- [x] Lab on a prod-DB copy (isolated) + read-only prod page shots; gallery /leikwan-less-small-text/
+- [x] Commit 7d9168cf, push, CI 46287499862 green; merged maintenance/3.0.27-fork.188-phone-entry (docs only, def65436)
+- [x] Ledger row 346 (待发布, panel only, frontend); summary.md; DB copy + lab secret + binaries deleted
+
+## Result (11-30 ~01:10 TW, build + screenshots only)
+- Commit 7d9168cf (17 files, frontend only) + merge def65436 of the fork.188 release branch (plans 344/345 docs).
+  CI 46287499862 green on 7d9168cf. tsc 0, `npm run build` ok, eslint 0 problems on all changed files.
+- Follow-ups found on the screenshots, fixed before the commit: the strip wrapper's -mb cancelled Tailwind v4's
+  space-y margin (no gap under the strip) → wrapper removed; a card-title ⓘ wrapped onto its own line when the chips
+  were wide → ⓘ glued to the title (before the chips); G2 violet note duplicated the server's preview note → ⓘ.
+- Gallery http://104.145.236.29:8791/leikwan-less-small-text/ (/root/mmwx-preview/leikwan-less-small-text/, 27 pairs +
+  strip + ⓘ shots, 82 images). Measured grey helper text on the pairs: 89 places / 2901 chars → 12 / 356 (−88 % chars).
+  Checks 26/26 (strip open → closed → toggle, no h-scroll at 390 / 360 / 1440, ⓘ tap + hover).
+- How: pages 01–03 = both builds against the PROD API through a deny-by-default read-only proxy (only 8 read endpoints
+  passed: config/get+list, leikwan usage / line / host / grant / account / rule list); dialogs, App mode (mocked bridge)
+  and the user view = lab paneld on a prod-DB copy inside `unshare -n` (ports 18991–18993). Normal user = wings,
+  granted in the copy + 2 admin 利群 forwards re-owned in the copy (labelled 「概念」: no prod user has a 利群 grant).
+  诊断 only in the lab (no agents → hops fail; the section ⓘ still show). Lab scripts: runs/leikwan-less-small-text/lab.
+- Not visible in any shot (state not present in data): H1 漂移 / H2 等待执行 / H3 未采用, A10 入口不支持, U1 / U3 on a
+  non-phone sub, X1 管道变更进度 (only from the 隧道 page with an old pipe), L9 换备线隧道 warning, G8 off-warning.
