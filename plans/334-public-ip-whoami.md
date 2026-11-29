@@ -74,7 +74,7 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
       post-upgrade node checks
 - [x] Live proof: Tcscloud Seednet has no IPv6 (no IPv6-WS test possible) → boil's 04:00 TW IP change
       on PQS TW / Fachost / 马年 / Tcscloud with the new agent (journal + panel DDNS + CF API read)
-- [ ] Ledger → 已发布, memory notes, summary
+- [x] Ledger → 已发布, memory notes, summary
 
 ## Release (11-29 TW)
 - fork.182: tag → 17e37ecc, branch maintenance/3.0.27-fork.182-public-ip-whoami, Images 46173987704,
