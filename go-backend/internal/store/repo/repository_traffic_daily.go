@@ -134,6 +134,12 @@ type ServerTrafficRow struct {
 	LimitBytes  int64  `json:"limitBytes"`
 	Exhausted   bool   `json:"exhausted"`
 	PoolName    string `json:"poolName,omitempty"`
+	// Plan 339 r3: the 共享流量池 the server is in — its shared limit (0 =
+	// 不限), 本期已用 of the whole pool and whether it is paused (used up).
+	PoolLimitBytes int64 `json:"poolLimitBytes,omitempty"`
+	PoolUsedIn     int64 `json:"poolUsedIn,omitempty"`
+	PoolUsedOut    int64 `json:"poolUsedOut,omitempty"`
+	PoolPaused     bool  `json:"poolPaused,omitempty"`
 }
 
 // ServerTrafficView is the 「服务器流量」 card of one user.
@@ -198,28 +204,65 @@ func (r *Repository) UserServerTraffic(userID int64, now time.Time) (ServerTraff
 		return view, nil
 	}
 	period := LandingPeriodKey(u.FlowResetTime, now)
-	var quotas []model.UserServerQuota
-	if err := r.db.Select("server_kind", "server_ref_id", "limit_bytes", "limit_override", "used_in", "used_out", "period_key").
-		Where("user_id = ?", userID).Find(&quotas).Error; err != nil {
+	keys := make([]ServerQuotaKey, 0, len(related))
+	for _, s := range related {
+		keys = append(keys, ServerQuotaKey{UserID: userID, Kind: s.ServerKind, RefID: s.ServerRefID})
+	}
+	rows, err := r.serverTrafficOf(keys, map[int64]int64{userID: period})
+	if err != nil {
 		return view, err
 	}
-	quotaByKey := make(map[string]model.UserServerQuota, len(quotas))
-	for _, q := range quotas {
-		quotaByKey[fmt.Sprintf("%s:%d", q.ServerKind, q.ServerRefID)] = q
-	}
-	var nodeIDs, landingIDs []int64
 	for _, s := range related {
-		if s.ServerKind == "node" {
-			nodeIDs = append(nodeIDs, s.ServerRefID)
+		row := rows[ServerQuotaKey{UserID: userID, Kind: s.ServerKind, RefID: s.ServerRefID}]
+		row.ServerName, row.Entry, row.Landing = s.ServerName, s.Entry, s.Landing
+		view.Servers = append(view.Servers, row)
+	}
+	return view, nil
+}
+
+// serverTrafficOf computes 本期已用 / 限额 / 流量池 of (user, server) keys
+// exactly like applyServerQuotasTx / applyTrafficPoolsTx: an elapsed period
+// reads 0, a row without its own limit follows the server's current default.
+// periods = every user's current period key. Four small queries for any
+// number of users.
+func (r *Repository) serverTrafficOf(keys []ServerQuotaKey, periods map[int64]int64) (map[ServerQuotaKey]ServerTrafficRow, error) {
+	out := make(map[ServerQuotaKey]ServerTrafficRow, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+	userIDs := make([]int64, 0, len(periods))
+	for id := range periods {
+		userIDs = append(userIDs, id)
+	}
+	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i] < userIDs[j] })
+	var quotas []model.UserServerQuota
+	if err := r.db.Select("user_id", "server_kind", "server_ref_id", "limit_bytes", "limit_override", "used_in", "used_out", "period_key").
+		Where("user_id IN ?", userIDs).Find(&quotas).Error; err != nil {
+		return nil, err
+	}
+	quotaByKey := make(map[ServerQuotaKey]model.UserServerQuota, len(quotas))
+	for _, q := range quotas {
+		quotaByKey[ServerQuotaKey{UserID: q.UserID, Kind: q.ServerKind, RefID: q.ServerRefID}] = q
+	}
+	seen := map[string]bool{}
+	var nodeIDs, landingIDs []int64
+	for _, k := range keys {
+		ref := fmt.Sprintf("%s:%d", k.Kind, k.RefID)
+		if seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		if k.Kind == "node" {
+			nodeIDs = append(nodeIDs, k.RefID)
 		} else {
-			landingIDs = append(landingIDs, s.ServerRefID)
+			landingIDs = append(landingIDs, k.RefID)
 		}
 	}
 	defaults := map[string]int64{}
 	if len(nodeIDs) > 0 {
 		var rows []model.Node
 		if err := r.db.Select("id", "default_user_quota_bytes").Where("id IN ?", nodeIDs).Find(&rows).Error; err != nil {
-			return view, err
+			return nil, err
 		}
 		for _, n := range rows {
 			defaults[fmt.Sprintf("node:%d", n.ID)] = n.DefaultUserQuotaBytes
@@ -228,40 +271,142 @@ func (r *Repository) UserServerTraffic(userID int64, now time.Time) (ServerTraff
 	if len(landingIDs) > 0 {
 		var rows []model.LandingServer
 		if err := r.db.Select("id", "default_user_quota_bytes").Where("id IN ?", landingIDs).Find(&rows).Error; err != nil {
-			return view, err
+			return nil, err
 		}
 		for _, s := range rows {
 			defaults[fmt.Sprintf("landing:%d", s.ID)] = s.DefaultUserQuotaBytes
 		}
 	}
-	pools := map[string]string{}
-	var members []struct {
+	type poolRow struct {
+		UserID      int64
 		ServerKind  string
 		ServerRefID int64
 		Name        string
+		LimitBytes  int64
+		UsedIn      int64
+		UsedOut     int64
+		PeriodKey   int64
+		Paused      bool
 	}
-	if err := r.db.Table("user_traffic_pool_member AS m").Select("m.server_kind, m.server_ref_id, p.name").
-		Joins("JOIN user_traffic_pool AS p ON p.id = m.pool_id").Where("m.user_id = ?", userID).Scan(&members).Error; err != nil {
-		return view, err
+	var members []poolRow
+	if err := r.db.Table("user_traffic_pool_member AS m").
+		Select("m.user_id, m.server_kind, m.server_ref_id, p.name, p.limit_bytes, p.used_in, p.used_out, p.period_key, p.paused").
+		Joins("JOIN user_traffic_pool AS p ON p.id = m.pool_id").Where("m.user_id IN ?", userIDs).Scan(&members).Error; err != nil {
+		return nil, err
 	}
+	pools := make(map[ServerQuotaKey]poolRow, len(members))
 	for _, m := range members {
-		pools[fmt.Sprintf("%s:%d", m.ServerKind, m.ServerRefID)] = m.Name
+		pools[ServerQuotaKey{UserID: m.UserID, Kind: m.ServerKind, RefID: m.ServerRefID}] = m
 	}
-	for _, s := range related {
-		key := fmt.Sprintf("%s:%d", s.ServerKind, s.ServerRefID)
-		row := ServerTrafficRow{ServerKind: s.ServerKind, ServerRefID: s.ServerRefID, ServerName: s.ServerName, Entry: s.Entry, Landing: s.Landing, LimitBytes: defaults[key], PoolName: pools[key]}
-		if q, ok := quotaByKey[key]; ok {
+	for _, k := range keys {
+		row := ServerTrafficRow{ServerKind: k.Kind, ServerRefID: k.RefID, LimitBytes: defaults[fmt.Sprintf("%s:%d", k.Kind, k.RefID)]}
+		if q, ok := quotaByKey[k]; ok {
 			if q.LimitOverride {
 				row.LimitBytes = q.LimitBytes
 			}
-			if q.PeriodKey == period {
+			if q.PeriodKey == periods[k.UserID] {
 				row.UsedIn, row.UsedOut = q.UsedIn, q.UsedOut
 			}
 		}
+		if p, ok := pools[k]; ok {
+			row.PoolName, row.PoolLimitBytes = p.Name, p.LimitBytes
+			if p.PeriodKey == periods[k.UserID] {
+				row.PoolUsedIn, row.PoolUsedOut, row.PoolPaused = p.UsedIn, p.UsedOut, p.Paused
+			}
+		}
 		row.Exhausted = row.LimitBytes > 0 && row.UsedIn+row.UsedOut >= row.LimitBytes
-		view.Servers = append(view.Servers, row)
+		out[k] = row
 	}
-	return view, nil
+	return out, nil
+}
+
+// LandingOwnerTrafficRow is one user's numbers on one landing server they
+// have nodes on: the same row as that user's own 「服务器流量」 card.
+type LandingOwnerTrafficRow struct {
+	UserID          int64 `json:"userId"`
+	LandingServerID int64 `json:"landingServerId"`
+	ServerTrafficRow
+}
+
+// LandingOwnersTraffic (plan 339 r3, admin 我的节点 「全部用户」): for every
+// non-admin user with a landing node, 本期已用 / 限额 / 流量池 on each landing
+// server they have nodes on (native = node:<node id>, shared = landing:<id>),
+// computed like UserServerTraffic. Admin accounts have no limits (no rows).
+func (r *Repository) LandingOwnersTraffic(now time.Time) ([]LandingOwnerTrafficRow, error) {
+	out := []LandingOwnerTrafficRow{}
+	if r == nil || r.db == nil {
+		return out, nil
+	}
+	var pairs []struct {
+		UserID          int64
+		LandingServerID int64
+	}
+	if err := r.db.Model(&model.LandingNode{}).Select("DISTINCT user_id, landing_server_id").
+		Order("user_id, landing_server_id").Scan(&pairs).Error; err != nil {
+		return nil, err
+	}
+	if len(pairs) == 0 {
+		return out, nil
+	}
+	userSet, serverSet := map[int64]bool{}, map[int64]bool{}
+	var userIDs, serverIDs []int64
+	for _, p := range pairs {
+		if !userSet[p.UserID] {
+			userSet[p.UserID] = true
+			userIDs = append(userIDs, p.UserID)
+		}
+		if !serverSet[p.LandingServerID] {
+			serverSet[p.LandingServerID] = true
+			serverIDs = append(serverIDs, p.LandingServerID)
+		}
+	}
+	var users []model.User
+	if err := r.db.Select("id", "role_id", "flow_reset_time").Where("id IN ?", userIDs).Find(&users).Error; err != nil {
+		return nil, err
+	}
+	periods := map[int64]int64{}
+	for _, u := range users {
+		if u.RoleID != 0 {
+			periods[u.ID] = LandingPeriodKey(u.FlowResetTime, now)
+		}
+	}
+	var servers []model.LandingServer
+	if err := r.db.Select("id", "source", "node_id").Where("id IN ?", serverIDs).Find(&servers).Error; err != nil {
+		return nil, err
+	}
+	refOf := map[int64]ServerQuotaKey{}
+	for _, s := range servers {
+		if s.Source == "shared" {
+			refOf[s.ID] = ServerQuotaKey{Kind: "landing", RefID: s.ID}
+		} else {
+			refOf[s.ID] = ServerQuotaKey{Kind: "node", RefID: s.NodeID}
+		}
+	}
+	keys := make([]ServerQuotaKey, 0, len(pairs))
+	for _, p := range pairs {
+		ref, ok := refOf[p.LandingServerID]
+		if _, user := periods[p.UserID]; !ok || !user || ref.RefID <= 0 {
+			continue
+		}
+		keys = append(keys, ServerQuotaKey{UserID: p.UserID, Kind: ref.Kind, RefID: ref.RefID})
+	}
+	rows, err := r.serverTrafficOf(keys, periods)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range pairs {
+		ref, ok := refOf[p.LandingServerID]
+		if !ok {
+			continue
+		}
+		row, ok := rows[ServerQuotaKey{UserID: p.UserID, Kind: ref.Kind, RefID: ref.RefID}]
+		if !ok {
+			continue
+		}
+		row.Landing = true
+		out = append(out, LandingOwnerTrafficRow{UserID: p.UserID, LandingServerID: p.LandingServerID, ServerTrafficRow: row})
+	}
+	return out, nil
 }
 
 // ─── Admin 主页: 流量排行 ──────────────────────────────────────────────

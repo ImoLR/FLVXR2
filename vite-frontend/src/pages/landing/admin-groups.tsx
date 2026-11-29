@@ -538,10 +538,9 @@ export function LandingCardTree({
   gridClassName,
   items,
 }: {
-  /** plan 333: "rows" = one column of one-line server rows (地区 / 用户 level). */
-  cols: "auto" | "md2" | "one" | "rows";
+  cols: "auto" | "md2" | "one";
   gridClassName: string;
-  /** className e.g. `flvx-landing-tree-divider` = the line passes, no elbow. */
+  /** extra class on the leaf (e.g. a divider row). */
   items: { key: string | number; node: ReactNode; className?: string }[];
 }) {
   return (

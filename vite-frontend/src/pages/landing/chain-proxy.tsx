@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link2 } from "lucide-react";
+import { Link2, Unlink } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { Pill } from "./pill";
@@ -66,22 +66,33 @@ const SHARED_UNSUPPORTED = "此服务器不支持该协议";
  * to it leave through the external node — one bold orange-red chip
  * 「链式代理 → 名称」; 同步中 amber; ⚠ 未生效 red (blocked, never direct).
  */
-export function ChainPill({ node }: { node: LandingNode }) {
+export function ChainPill({
+  node,
+  prefix = false,
+}: {
+  node: LandingNode;
+  /** Plan 339 r3: the server card's 出口 chip — 「[icon] 出口：链式代理 → X」. */
+  prefix?: boolean;
+}) {
   const chain = node.chain;
 
   if (!chain) return null;
   const name = chain.name || "外部节点";
   const via = `${name}${chain.protocolLabel ? `（${chain.protocolLabel}）` : ""}`;
   const icon = <Link2 aria-hidden className="h-3 w-3 shrink-0" />;
+  const lead = prefix ? "出口：" : "";
 
   if (chain.state === "error") {
     return (
       <Pill
         className="flvx-chain-pill font-bold"
+        icon={
+          prefix ? <Unlink aria-hidden className="h-3 w-3 shrink-0" /> : null
+        }
         title={`链式代理 → ${via} 未生效：${chain.reason || "外部节点暂时不能用"}。本节点的连接会失败，不会改走直连`}
         tone="red"
       >
-        ⚠ 链式代理未生效
+        {prefix ? `${lead}链式代理 → ${name} · 未生效` : "⚠ 链式代理未生效"}
       </Pill>
     );
   }
@@ -93,7 +104,7 @@ export function ChainPill({ node }: { node: LandingNode }) {
         title={`链式代理 → ${via}，正在同步`}
         tone="amber"
       >
-        链式代理 → {name} · 同步中
+        {lead}链式代理 → {name} · 同步中
       </Pill>
     );
   }
@@ -105,7 +116,9 @@ export function ChainPill({ node }: { node: LandingNode }) {
       title={`链式代理 → ${via}：本节点的全部流量（直连和经转发进来的）都从这个外部节点出去`}
     >
       {icon}
-      <span className="min-w-0 truncate">链式代理 → {name}</span>
+      <span className="min-w-0 truncate">
+        {lead}链式代理 → {name}
+      </span>
     </span>
   );
 }

@@ -2,55 +2,53 @@ import type { MouseEvent, ReactNode } from "react";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  Link2,
-  Lock,
-  Minus,
-  Plug,
-  Plus,
-  RefreshCw,
-  Settings2,
-} from "lucide-react";
+import { Link2, Lock, Minus, Plug, Plus, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
 
-import {
-  ChipLine,
-  SharedDetailsButton,
-  SharedDetailsDialog,
-} from "./landing/server-card";
+import { SharedDetailsDialog } from "./landing/server-card";
 import { LandingLinkCard } from "./landing/link-card";
-import {
-  SharedDeleteButton,
-  SharedDeleteDialog,
-} from "./landing/shared-delete";
+import { SharedDeleteDialog } from "./landing/shared-delete";
 import { EgressPill, LandingTone, Pill } from "./landing/pill";
 import {
-  NODE_PROBLEMS,
   NodeProblemKey,
-  NodeProblemPills,
   NodeServerGroup,
   groupNodesByServer,
   LandingCardTree,
   useGroupOpenState,
 } from "./landing/admin-groups";
 import {
-  ServerInfoButton,
-  ServerProtocolPills,
   ServerStatusPill,
-  serverCardFacts,
   TreeRegion,
   TreeUser,
-  createBlockReason,
-  createBlockShort,
   groupServersIntoRegions,
   groupTreeByUser,
   regionKeyOf,
   regionLayerOn,
-  serverRowChips,
   userExternalKey,
   userKeyOf,
   userServerKey,
 } from "./landing/my-tree-server";
+import {
+  AggregateWarnMark,
+  NodeSlots,
+  ServerCap,
+  ServerEgressChip,
+  ServerInfoChips,
+  ServerMenuAction,
+  ServerMoreMenu,
+  ServerTrafficBar,
+  ServerWarning,
+  ServerWarningMark,
+  SlotPips,
+  TrafficMeter,
+  createBlock,
+  nodeSlots,
+  serverWarnings,
+  slotsText,
+  trafficMeter,
+  warningLevel,
+} from "./landing/my-tree-card";
+import { SubBar } from "./landing/sub-bar";
 import {
   ExternalNodeCard,
   KID_LIMIT,
@@ -79,6 +77,12 @@ import {
   landingStatus,
 } from "@/api/landing";
 import { getForwardList } from "@/api";
+import { SubListData, subList } from "@/api/sub-link";
+import {
+  ServerTrafficRow,
+  getLandingUsersTraffic,
+  getServerTraffic,
+} from "@/api/traffic-stats";
 import { LandingTreeData, landingTree } from "@/api/landing-tree";
 import { AnimatedPage } from "@/components/animated-page";
 import {
@@ -89,6 +93,7 @@ import {
   TreeGroupChevron,
   TreeGroupFooter,
   TreeGroupHeader,
+  isCardTap,
   treeGroupHeaderClass,
   treeGroupWrapperClass,
 } from "@/components/tree-group";
@@ -129,58 +134,7 @@ import {
 } from "@/pages/landing/chain-proxy";
 import { ServerSettings } from "@/pages/landing/server-settings";
 import { SubExternalsDialog } from "@/pages/sub-link/externals";
-import {
-  AdminAttention,
-  AttentionCorner,
-  AttentionIcon,
-  AttentionNameMarker,
-  attentionTitle,
-  serverAdminAttention,
-  useAttentionPeek,
-} from "@/pages/landing/admin-attention";
-
-// Plan 218: the card's 「设置」 button; with an admin-attention state it gets
-// the corner ⚠, the reasons as hover title and a long-press bubble. Without
-// one it renders exactly the original button.
-// Plan 327: on the 我的节点 server group header; compact = phones (icon only).
-function ServerSettingsButton({
-  attention,
-  onPress,
-  compact = false,
-}: {
-  attention: AdminAttention | null;
-  onPress: () => void;
-  compact?: boolean;
-}) {
-  const { handlers, bubble } = useAttentionPeek(attention);
-  const size = compact ? " h-7 min-w-7 px-1.5" : " h-7";
-
-  return (
-    <>
-      <Button
-        aria-label="服务器设置"
-        className={`${attention ? "relative select-none overflow-visible [-webkit-touch-callout:none]" : ""}${size}`}
-        color="warning"
-        data-server-settings=""
-        size="sm"
-        startContent={<Settings2 size={15} />}
-        variant="flat"
-        onPress={onPress}
-        {...(attention
-          ? {
-              title: attentionTitle(attention),
-              "data-attention-settings": attention.level,
-              ...handlers,
-            }
-          : {})}
-      >
-        {compact ? null : "设置"}
-        {attention && <AttentionCorner level={attention.level} />}
-      </Button>
-      {bubble}
-    </>
-  );
-}
+import { serverAdminAttention } from "@/pages/landing/admin-attention";
 
 // Plan 211: the node's live 入站 / 总 and (admins) its 节点总连接数, e.g.
 // 「入站 12 · 总 87/400」; amber from 80 % of the cap, red at the cap.
@@ -238,12 +192,32 @@ function NodeTotalPending({
 
 const DAY_MS = 86_400_000;
 const GRACE_MS = 7 * DAY_MS;
-// Plan 333 round 2: 「＋ 创建节点」 = the solid main action of a server (white
-// on green-700 ≈ 5:1); blocked = muted grey that says why.
+// Plan 333 round 2 / 339: 「＋ 节点」 = the solid main action of a server
+// (white on green-700 ≈ 5:1); blocked = muted grey that says why.
 const FLVX_CREATE_SOLID =
-  "bg-green-700 font-semibold text-white shadow-md shadow-green-700/30 hover:bg-green-800 dark:bg-green-700 dark:text-white dark:shadow-black/30 dark:hover:bg-green-800";
-const FLVX_CREATE_BLOCKED =
-  "cursor-not-allowed bg-slate-200 font-semibold text-slate-600 shadow-none hover:bg-slate-200 dark:bg-slate-700/70 dark:text-slate-300 dark:hover:bg-slate-700/70";
+  "bg-green-700 font-semibold text-white shadow-sm shadow-green-700/30 hover:bg-green-800 dark:bg-green-700 dark:text-white dark:shadow-black/30 dark:hover:bg-green-800";
+// Plan 339 r3: blocked is a state, not a dead grey button. 已满 = solid
+// amber #b45309 (white 5.0:1); 停用 / 已到期 / 共享暂停 / 扫描禁用 = a rose
+// pill with a rose ring (rose-700 #be123c on rose-50, 6.1:1).
+const FLVX_CREATE_FULL =
+  "bg-[#b45309] font-semibold text-white shadow-sm shadow-amber-800/30 hover:bg-[#9a4508] dark:bg-[#b45309] dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-amber-200/40 dark:hover:bg-[#9a4508]";
+const FLVX_CREATE_OFF =
+  "bg-rose-50 font-semibold text-[#be123c] shadow-none ring-1 ring-inset ring-rose-300 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-200 dark:ring-rose-400/45 dark:hover:bg-rose-500/25";
+// 全部用户 (another user's card): their slots, read only (the button would
+// create a node for the admin).
+const FLVX_SLOTS_SOFT =
+  "bg-green-500/12 text-green-800 ring-1 ring-inset ring-green-600/25 dark:bg-green-400/12 dark:text-green-200 dark:ring-green-300/25";
+const FLVX_SLOTS_SOFT_FULL =
+  "bg-amber-500/15 text-amber-800 ring-1 ring-inset ring-amber-600/35 dark:bg-amber-400/15 dark:text-amber-200 dark:ring-amber-300/35";
+
+/** Whose card it is: the viewer (只看我的 / own user section) or another user (全部用户). */
+interface CardOwner {
+  userId: number;
+  name: string;
+  own: boolean;
+  /** an admin account (no traffic limits) */
+  accountAdmin: boolean;
+}
 
 function nodeStatusTone(status: string): LandingTone {
   if (status === "active") return "green";
@@ -530,6 +504,11 @@ export default function LandingPage() {
     null,
   );
   const [focusNote, setFocusNote] = useState("");
+  // Plan 339: the viewer's subscriptions (订阅 bar) and, for users, their
+  // traffic caps per server (「已用 U / L GB」 on the card's last row), keyed
+  // like /traffic/servers: native = `node:<node id>`, shared = `landing:<id>`.
+  const [subData, setSubData] = useState<SubListData | null>(null);
+  const [caps, setCaps] = useState<Map<string, ServerCap>>(new Map());
   const currentUserId = JwtUtil.getUserIdFromToken() ?? 0;
   // Plan 218: which servers need the admin (one helper decides).
   const attentionById = useMemo(
@@ -553,13 +532,19 @@ export default function LandingPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [serverRes, nodeRes, forwardRes, treeRes] = await Promise.all([
-      landingServers(),
-      landingNodes(),
-      getForwardList(),
-      // Admins read every user's 外部节点 once; the scope filters locally.
-      landingTree(admin),
-    ]);
+    const [serverRes, nodeRes, forwardRes, treeRes, subRes, capRes] =
+      await Promise.all([
+        landingServers(),
+        landingNodes(),
+        getForwardList(),
+        // Admins read every user's 外部节点 once; the scope filters locally.
+        landingTree(admin),
+        // Plan 339: two small reads (own subscriptions; users' caps).
+        subList().catch(() => null),
+        (admin ? getLandingUsersTraffic() : getServerTraffic()).catch(
+          () => null,
+        ),
+      ]);
 
     if (serverRes.code === 0) setServers(serverRes.data || []);
     else setError(serverRes.msg);
@@ -572,9 +557,44 @@ export default function LandingPage() {
         ),
       );
     if (treeRes.code === 0 && treeRes.data) setTree(treeRes.data);
+    if (subRes?.code === 0 && subRes.data) setSubData(subRes.data);
+    // Plan 339 r3: users = their own 「服务器流量」 rows; admins = every
+    // owner's rows (全部用户). Key = owner + quota key (native =
+    // node:<node id>, shared = landing:<id>).
+    if (capRes?.code === 0 && capRes.data) {
+      const rows: (ServerTrafficRow & { userId?: number })[] =
+        "rows" in capRes.data
+          ? capRes.data.rows
+          : capRes.data.servers.map((row) => ({
+              ...row,
+              userId: currentUserId,
+            }));
+
+      setCaps(
+        new Map(
+          rows.map((row) => [
+            `${row.userId}:${row.serverKind}:${row.serverRefId}`,
+            {
+              used: row.usedIn + row.usedOut,
+              limit: row.limitBytes,
+              ...(row.poolName
+                ? {
+                    pool: {
+                      name: row.poolName,
+                      used: (row.poolUsedIn ?? 0) + (row.poolUsedOut ?? 0),
+                      limit: row.poolLimitBytes ?? 0,
+                      paused: Boolean(row.poolPaused),
+                    },
+                  }
+                : {}),
+            },
+          ]),
+        ),
+      );
+    }
     setLoading(false);
     setLoaded(true);
-  }, [admin]);
+  }, [admin, currentUserId]);
 
   useEffect(() => {
     void load();
@@ -889,6 +909,34 @@ export default function LandingPage() {
   }, []);
 
   useEffect(() => () => window.clearTimeout(glowTimer.current), []);
+  // Plan 339 r2 (item 14): a desktop node card folds / unfolds its child rows
+  // on a tap anywhere on the card (open by default). An arrival on a row of a
+  // folded node opens that node again.
+  const [foldedNodes, setFoldedNodes] = useState<Set<number>>(new Set());
+  const toggleFold = (id: number) =>
+    setFoldedNodes((prev) => {
+      const next = new Set(prev);
+
+      if (!next.delete(id)) next.add(id);
+
+      return next;
+    });
+
+  useEffect(() => {
+    if (!glowKey) return;
+    setFoldedNodes((prev) => {
+      const hit = [...prev].find((id) =>
+        (kidsByNode.get(id) || []).some((kid) => kid.key === glowKey),
+      );
+
+      if (hit === undefined) return prev;
+      const next = new Set(prev);
+
+      next.delete(hit);
+
+      return next;
+    });
+  }, [glowKey, kidsByNode]);
   // The glow ends after its time or at the next click / tap anywhere.
   useEffect(() => {
     if (!glowKey) return;
@@ -1266,12 +1314,38 @@ export default function LandingPage() {
     const protocolTitle = node.protocolOpts
       ? `${landingProtocolLabel(node.protocol)} · ${landingProtocolSummary(node.protocol, node.protocolOpts)}`
       : landingProtocolLabel(node.protocol);
+    // Plan 339 r2: with child rows, the whole card folds / unfolds them.
+    const foldable = (kidsByNode.get(node.id) || []).length > 0;
+    const folded = foldedNodes.has(node.id);
+    const toggle = () => toggleFold(node.id);
 
     return (
       <Card
         data-landing-node-card
-        className={`flvx-mytree-node${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
+        aria-expanded={foldable ? !folded : undefined}
+        className={`flvx-mytree-node${foldable ? " cursor-pointer" : ""}${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
         data-landing-node-row={node.id}
+        data-open={foldable ? (folded ? "false" : "true") : undefined}
+        role={foldable ? "button" : undefined}
+        tabIndex={foldable ? 0 : undefined}
+        onClick={
+          foldable
+            ? (event) => {
+                if (isCardTap(event)) toggle();
+              }
+            : undefined
+        }
+        onKeyDown={
+          foldable
+            ? (event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  toggle();
+                }
+              }
+            : undefined
+        }
       >
         <CardBody className="gap-1.5 px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
@@ -1335,7 +1409,7 @@ export default function LandingPage() {
                     <EgressPill
                       prefix
                       label={node.egressLabel}
-                      title={`出站：${node.egressLabel || "直连"}（服务器默认：${nodeServer(node)?.egressLabel || "直连"}）`}
+                      title={`出口：${node.egressLabel || "直连"}（服务器默认：${nodeServer(node)?.egressLabel || "直连"}）`}
                     />
                   )
                 )}
@@ -1386,18 +1460,24 @@ export default function LandingPage() {
     const open = openRow === node.id;
     const toggle = () => setOpenRow(open ? 0 : node.id);
 
+    // Plan 339 r2 (item 14): a tap anywhere on the row (its open details
+    // too) toggles it; buttons / links inside keep their own action.
     return (
       <div
-        className={`rounded-lg border border-divider bg-content1${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
+        className={`cursor-pointer rounded-lg border border-divider bg-content1${glowKey === `node:${node.id}` ? " flvx-mytree-glow" : ""}`}
         data-landing-node-row={node.id}
         data-open={open ? "true" : "false"}
+        role="presentation"
+        onClick={(event) => {
+          if (isCardTap(event)) toggle();
+        }}
       >
         <div
           aria-expanded={open}
-          className="flex min-h-[50px] cursor-pointer select-none items-center gap-2 pl-3 pr-2"
+          className="flex min-h-[50px] select-none items-center gap-2 pl-3 pr-2"
+          data-card-toggle=""
           role="button"
           tabIndex={0}
-          onClick={toggle}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
@@ -1456,13 +1536,13 @@ export default function LandingPage() {
               )}
               {node.chain
                 ? nodeDetail(
-                    "出站",
+                    "出口",
                     <div className="flex flex-wrap gap-1">
                       <ChainPill node={node} />
                       <ChainNote node={node} />
                     </div>,
                   )
-                : nodeDetail("出站", <EgressPill label={node.egressLabel} />)}
+                : nodeDetail("出口", <EgressPill label={node.egressLabel} />)}
               {nodeDetail("状态", status(node))}
               {nodeDetail(
                 "已用 / 上限",
@@ -1496,10 +1576,12 @@ export default function LandingPage() {
     key: string,
     kids: TreeKid[],
     tone: "forward" | "external",
+    fold?: { folded: boolean; onUnfold: () => void },
   ) => (
     <TreeKids
       key={key}
       compact={h5}
+      folded={fold?.folded}
       forceOpen={
         Boolean(glowKey) &&
         kids.findIndex((kid) => kid.key === glowKey) >= KID_LIMIT
@@ -1511,17 +1593,43 @@ export default function LandingPage() {
         if (glowKey.startsWith("forward:")) endGlow();
       }}
       onLocateExit={tone === "forward" ? (id) => locateExternal(id) : undefined}
+      onUnfold={fold?.onUnfold}
     />
   );
   // One node = its card (desktop) / row (phone) + the child rows below it.
   const renderNodeItem = (node: LandingNode) => (
     <div className="min-w-0" data-mytree-node={node.id}>
       {h5 ? renderNodeRow(node) : renderNodeCard(node)}
-      {kidsOf(`kids-${node.id}`, kidsByNode.get(node.id) || [], "forward")}
+      {kidsOf(
+        `kids-${node.id}`,
+        kidsByNode.get(node.id) || [],
+        "forward",
+        h5
+          ? undefined
+          : {
+              folded: foldedNodes.has(node.id),
+              onUnfold: () => toggleFold(node.id),
+            },
+      )}
     </div>
   );
 
   // ---------------------------------------------------------- group header
+  // Plan 339 r3: every owner's node count per server (the slots; the whole
+  // list, never the search result).
+  const ownerNodeCount = new Map<string, number>();
+
+  for (const node of nodes) {
+    const key = `${node.userId}:${node.landingServerId}`;
+
+    ownerNodeCount.set(key, (ownerNodeCount.get(key) || 0) + 1);
+  }
+  const meOwner: CardOwner = {
+    userId: currentUserId,
+    name: "我",
+    own: true,
+    accountAdmin: admin,
+  };
   const stop = (event: { stopPropagation: () => void }) =>
     event.stopPropagation();
   // Taps on the chip line's 「+N」 menu (also inside the menu portal, which
@@ -1532,188 +1640,275 @@ export default function LandingPage() {
     if (!event.currentTarget.contains(target) || target.closest("button"))
       event.stopPropagation();
   };
-  // 「＋ 创建节点」: always labelled (also on phones — addendum 3: the
-  // icon-only ＋ was easy to miss). Round 2: the row's main action = a solid
-  // green button with white text (white on green-700 ≈ 5:1, WCAG AA), the same
-  // in the server header and at the bottom of an empty-server card. Blocked
-  // (已达上限 / 已停用 / 扫描禁用 …) = a muted grey button that says why on
-  // its face; a tap / hover gives the full reason instead of the dialog.
-  const createButton = (server: LandingServer, card = false) => {
+  // Plan 339: 「＋ 节点」 — a compact solid green pill at the top right of
+  // every server card (white on green-700 ≈ 5:1, WCAG AA), a clear level above
+  // the node row's light round ＋. Phones say 「＋ 节点」, desktop 「＋ 创建
+  // 节点」. Round 3: the button carries the owner's slots on this server
+  // (round 4: a vertical bar meter, filled from the bottom = used; > 5 slots:
+  // 「1/6」).
+  // Blocked is a deliberate state, not grey: 已满 = solid amber 「已满 3/3」 /
+  // 「总数已满」; 已停用 / 已到期 / 共享暂停 / 扫描禁用 = rose 🔒 pill; a tap
+  // gives the full reason instead of the dialog. 全部用户: another user's
+  // card shows that user's slots read only.
+  const createButton = (
+    server: LandingServer,
+    slots: NodeSlots,
+    owner: CardOwner,
+  ) => {
     if (server.chainOnly) return null;
-    const blocked = createBlockReason(server, admin);
-    const short = blocked ? createBlockShort(server, admin) : "";
-    const size = card
-      ? "h-9 min-w-0 flex-1 px-4 text-sm"
-      : "h-8 shrink-0 px-3 text-[13px]";
+    if (!owner.own) {
+      const full = slots.left === 0;
+
+      return (
+        <span
+          aria-label={`${owner.name} 在这台服务器上已建 ${slots.used} 个节点，每人最多 ${slots.per} 个`}
+          className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full text-xs font-semibold ${h5 ? "px-2" : "px-2.5"} ${full ? FLVX_SLOTS_SOFT_FULL : FLVX_SLOTS_SOFT}`}
+          data-create-slots-readonly={slotsText(slots)}
+          role="img"
+          title={`${owner.name}：已建 ${slots.used} 个 / 每人最多 ${slots.per} 个`}
+        >
+          {full ? (
+            `已满 ${slotsText(slots)}`
+          ) : (
+            <>
+              节点
+              <SlotPips slots={slots} tone="soft" />
+            </>
+          )}
+        </span>
+      );
+    }
+    const block = createBlock(server, admin, now, slots);
 
     return (
       <Button
-        aria-disabled={blocked ? true : undefined}
-        aria-label={blocked ? `不能创建节点：${blocked}` : "创建节点"}
-        className={`${size} ${blocked ? FLVX_CREATE_BLOCKED : FLVX_CREATE_SOLID}`}
+        aria-disabled={block ? true : undefined}
+        aria-label={
+          block
+            ? `不能创建节点：${block.reason}`
+            : `创建节点（已建 ${slots.used} 个，还可创建 ${slots.left} 个，每人最多 ${slots.per} 个）`
+        }
+        className={`h-7 min-h-7 shrink-0 rounded-full text-xs ${h5 ? "gap-0.5 px-1.5" : "gap-1 px-2.5"} ${!block ? FLVX_CREATE_SOLID : block.kind === "full" ? FLVX_CREATE_FULL : FLVX_CREATE_OFF}`}
         color="success"
-        data-create-blocked={blocked ? "" : undefined}
+        data-create-blocked={block ? block.kind : undefined}
         data-create-node=""
+        data-create-slots={slotsText(slots)}
         size="sm"
         startContent={
-          blocked ? (
-            <Lock aria-hidden size={card ? 15 : 14} />
+          block ? (
+            <Lock aria-hidden size={13} strokeWidth={2.6} />
           ) : (
-            <Plus aria-hidden size={card ? 17 : 16} strokeWidth={2.6} />
+            <Plus aria-hidden size={h5 ? 13 : 15} strokeWidth={h5 ? 3 : 2.8} />
           )
         }
-        title={blocked || "在这台服务器上创建节点"}
+        title={
+          block?.reason ||
+          `在这台服务器上创建节点 · 已建 ${slots.used} / 每人最多 ${slots.per}`
+        }
         variant="solid"
         onPress={() => {
-          if (blocked) toast(blocked, { icon: "ℹ️" });
+          if (block) toast(block.reason, { icon: "ℹ️" });
           else setCreating(server);
         }}
       >
-        {blocked ? `不能创建 · ${short}` : "创建节点"}
+        {block ? (
+          block.short
+        ) : (
+          <>
+            {h5 ? "节点" : "创建节点"}
+            <SlotPips slots={slots} tone="on" />
+          </>
+        )}
       </Button>
     );
   };
-  const serverButtons = (
+  // The 「⋯」 menu's admin actions (设置 / 共享详情 / 删除).
+  const serverMenuActions = (server: LandingServer): ServerMenuAction[] =>
+    admin
+      ? [
+          {
+            key: "settings",
+            label: "设置",
+            tone: "amber",
+            onPress: () => setSettings(server),
+          },
+          ...(server.source === "shared"
+            ? [
+                {
+                  key: "shared",
+                  label:
+                    server.sharedSyncError || server.sharedNotice
+                      ? "共享详情 · 异常"
+                      : "共享详情",
+                  tone: "purple" as const,
+                  onPress: () => setSharedDetails(server),
+                },
+              ]
+            : []),
+          ...(server.deletable
+            ? [
+                {
+                  key: "delete",
+                  label: "删除这台共享服务器",
+                  tone: "red" as const,
+                  onPress: () => setSharedDeleting(server),
+                },
+              ]
+            : []),
+        ]
+      : [];
+  // Plan 339 r3: the card owner's numbers — traffic (same as their 主页
+  // 「服务器流量」 card) and node slots (unfiltered by the search).
+  const capOf = (owner: CardOwner, server?: LandingServer) =>
+    server
+      ? caps.get(
+          `${owner.userId}:${server.source === "shared" ? `landing:${server.id}` : `node:${server.nodeId}`}`,
+        )
+      : undefined;
+  const meterOf = (
+    group: NodeServerGroup,
+    owner: CardOwner,
+    server?: LandingServer,
+  ): TrafficMeter => trafficMeter(capOf(owner, server), group.used);
+  const slotsOf = (server: LandingServer, owner: CardOwner) =>
+    nodeSlots(
+      server,
+      !admin && owner.own
+        ? (server.nodeCount ?? 0)
+        : ownerNodeCount.get(`${owner.userId}:${server.id}`) || 0,
+      !admin && owner.own,
+    );
+  const warningsOf = (
+    group: NodeServerGroup,
+    owner: CardOwner,
+    server?: LandingServer,
+  ) =>
+    server
+      ? serverWarnings({
+          server,
+          admin,
+          attention: attentionById.get(server.id) ?? null,
+          problems: group.problems,
+          now,
+          meter: meterOf(group, owner, server),
+        })
+      : [];
+  const onWarning = (warning: ServerWarning, server: LandingServer) => {
+    if (warning.action === "settings") setSettings(server);
+    else if (warning.action === "shared") setSharedDetails(server);
+    else if (warning.action === "server") navigate("/node");
+    else if (warning.action === "node" && warning.nodeId)
+      locateNode(warning.nodeId);
+  };
+  // Plan 339: ONE server card for every server. Round 3 rows, information as
+  // chips / controls only (no small text): ① flag · name · status · ⚠ …
+  // 「＋ 节点」 with the slots · 「⋯」, ② info chips (+ desktop: 出口 chip),
+  // ③ phones: the 出口 chip, ④ the traffic chip + bar. A server without
+  // nodes has the same card; only the 0 used slots and the missing chevron
+  // (a spacer keeps the names aligned) differ.
+  const renderServerHead = (
+    group: NodeServerGroup,
     server: LandingServer | undefined,
-    { create = true }: { create?: boolean } = {},
+    state: "open" | "closed" | "none",
+    owner: CardOwner,
   ) => {
-    if (!server) return null;
-    const attention = attentionById.get(server.id) ?? null;
+    const flag = regionFlag(group.region);
+    const warnings = warningsOf(group, owner, server);
+    const egress = server ? (
+      <ServerEgressChip admin={admin} nodes={group.nodes} server={server} />
+    ) : null;
 
     return (
       <div
-        className="flex shrink-0 items-center gap-1.5"
-        data-server-actions=""
-        role="presentation"
-        onClick={stop}
-        onKeyDown={stop}
+        className="flex min-w-0 flex-1 items-start gap-1.5 md:gap-2.5"
+        data-server-card={group.serverId}
+        data-server-card-state={state}
       >
-        {create && createButton(server)}
-        {admin && (
-          <ServerSettingsButton
-            attention={attention}
-            compact={h5}
-            onPress={() => setSettings(server)}
-          />
-        )}
-        {admin && server.source === "shared" && !h5 && (
-          <SharedDetailsButton
-            server={server}
-            onPress={() => setSharedDetails(server)}
-          />
-        )}
-        {admin && (
-          <SharedDeleteButton
-            server={server}
-            onPress={() => setSharedDeleting(server)}
-          />
-        )}
-        <ServerInfoButton admin={admin} server={server} />
-      </div>
-    );
-  };
-  // Server name + ⚠ (+ flag) in the fork.179 card typography.
-  const serverName = (
-    group: NodeServerGroup,
-    server: LandingServer | undefined,
-  ) => {
-    const flag = regionFlag(group.region);
-    const attention = server ? (attentionById.get(server.id) ?? null) : null;
-
-    return (
-      <div className="flex min-w-0 items-center gap-1.5">
-        {flag && (
+        {state === "none" ? (
           <span
             aria-hidden
-            className="shrink-0 text-base leading-none"
-            title={regionName(group.region)}
-          >
-            {flag}
-          </span>
+            className="h-7 w-7 shrink-0"
+            data-server-no-chevron=""
+          />
+        ) : (
+          <TreeGroupChevron collapsed={state === "closed"} />
         )}
-        <h2
-          className="min-w-0 truncate text-sm font-bold text-foreground"
-          title={group.name}
-        >
-          {group.name}
-        </h2>
-        {attention && server && (
-          <span
-            className="flex shrink-0"
-            role="presentation"
-            onClick={stop}
-            onKeyDown={stop}
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div
+            className={`flex min-h-7 min-w-0 items-center ${h5 ? "gap-1" : "gap-1.5"}`}
+            data-server-row="head"
           >
-            <AttentionNameMarker
-              attention={attention}
-              onOpen={() => setSettings(server)}
-            />
-          </span>
-        )}
-      </div>
-    );
-  };
-  const chipLineOf = (items: ReturnType<typeof serverRowChips>) =>
-    items.length > 0 ? (
-      <div className="min-w-0 flex-1" role="presentation" onClick={stopButtons}>
-        <ChipLine items={items} />
-      </div>
-    ) : null;
-  // Plan 333: the header of a server that has nodes — the fork.179 card
-  // header look (bold name, status pill) + only informative chips +
-  // 「N 个节点 · X GB」 + 「＋ 创建节点」 / 设置 / ⓘ.
-  const renderServerLine = (
-    group: NodeServerGroup,
-    server: LandingServer | undefined,
-    collapsed: boolean,
-  ) => {
-    const chips = server
-      ? serverRowChips(server, admin, group.problems, now)
-      : [];
-    const meta = `${group.nodes.length} 个节点 · ${landingGB(group.used)} GB`;
-    const metaText = (
-      <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-default-500">
-        {meta}
-      </span>
-    );
-    const status = server ? <ServerStatusPill server={server} /> : null;
-
-    if (h5)
-      return (
-        <div className="flex min-w-0 flex-1 items-start gap-1.5">
-          <TreeGroupChevron collapsed={collapsed} />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex min-h-7 min-w-0 items-center gap-1.5">
-              <div className="min-w-0 flex-1">{serverName(group, server)}</div>
-              {status}
-              {serverButtons(server, { create: false })}
-            </div>
-            {chips.length > 0 && chipLineOf(chips)}
-            <div
-              className="flex min-w-0 items-center justify-between gap-2"
-              role="presentation"
-              onClick={stop}
-              onKeyDown={stop}
+            {flag && (
+              <span
+                aria-hidden
+                className="shrink-0 text-base leading-none"
+                title={regionName(group.region)}
+              >
+                {flag}
+              </span>
+            )}
+            {/* Phones: a long name wraps (balanced lines, no lone last word) instead of 「Boil …」 (360 px). */}
+            <h2
+              className={`min-w-0 text-sm font-bold text-foreground ${h5 ? "line-clamp-3 leading-[18px] [overflow-wrap:anywhere] [text-wrap:balance] [word-break:keep-all]" : "truncate"}`}
+              title={group.name}
             >
-              {metaText}
-              {server && createButton(server)}
-            </div>
+              {group.name}
+            </h2>
+            {server && <ServerStatusPill server={server} />}
+            {server && warnings.length > 0 && (
+              <span
+                className="flex shrink-0"
+                role="presentation"
+                onClick={stop}
+                onKeyDown={stop}
+              >
+                <ServerWarningMark
+                  name={group.name}
+                  warnings={warnings}
+                  onAction={(warning) => onWarning(warning, server)}
+                />
+              </span>
+            )}
+            {server && (
+              <span
+                className={`ml-auto flex shrink-0 items-center ${h5 ? "gap-1" : "gap-1.5 pl-1"}`}
+                data-server-actions=""
+                role="presentation"
+                onClick={stop}
+                onKeyDown={stop}
+              >
+                {createButton(server, slotsOf(server, owner), owner)}
+                <ServerMoreMenu
+                  actions={serverMenuActions(server)}
+                  admin={admin}
+                  cap={admin ? undefined : capOf(owner, server)}
+                  server={server}
+                />
+              </span>
+            )}
           </div>
+          {server && (
+            <div role="presentation" onClick={stopButtons}>
+              <ServerInfoChips admin={admin} server={server}>
+                {!h5 && egress}
+              </ServerInfoChips>
+            </div>
+          )}
+          {server && h5 && (
+            <div className="flex min-w-0" data-server-row="egress">
+              {egress}
+            </div>
+          )}
+          {server && <ServerTrafficBar meter={meterOf(group, owner, server)} />}
         </div>
-      );
-
-    return (
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <TreeGroupChevron collapsed={collapsed} />
-        <div className="min-w-0 shrink">{serverName(group, server)}</div>
-        {status}
-        {chipLineOf(chips) || <span className="flex-1" />}
-        {metaText}
-        {serverButtons(server)}
       </div>
     );
   };
-  const renderServerGroup = (group: NodeServerGroup, level: "top" | "mid") => {
+  const renderServerGroup = (
+    group: NodeServerGroup,
+    level: "top" | "mid",
+    owner: CardOwner,
+  ) => {
     const server = serverById.get(group.serverId);
     const collapsed = !isOpen(level, group.key);
     const toggle = () => toggleOpen(level, group.key);
@@ -1730,11 +1925,17 @@ export default function LandingPage() {
           : {})}
       >
         <TreeGroupHeader
+          guardTaps
           className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
         >
-          {renderServerLine(group, server, collapsed)}
+          {renderServerHead(
+            group,
+            server,
+            collapsed ? "closed" : "open",
+            owner,
+          )}
         </TreeGroupHeader>
         {!collapsed && (
           <LandingCardTree
@@ -1750,25 +1951,18 @@ export default function LandingPage() {
       </div>
     );
   };
-  // Plan 333 round 2: a server you can create on but have no node on yet.
-  // The round-1 card frame + full-width 「创建节点」, filled with what helps
-  // BEFORE a node exists: a region-tinted header strip (flag + name + status),
-  // a chip line (出站 always, 妙妙屋共享 / problems), the protocols you can
-  // pick, and a 2-column fact grid (计费 · 还可创建 · 可用至 · 地区). No
-  // traffic / connections here — they show once a node exists.
-  const renderServerCard = (group: NodeServerGroup) => {
+  // Same frame + header as a collapsed server with nodes (no hover: it does
+  // not open).
+  const renderServerEmpty = (group: NodeServerGroup, owner: CardOwner) => {
     const server = serverById.get(group.serverId);
 
     if (!server) return null;
-    const chips = serverRowChips(server, admin, group.problems, now, {
-      facts: true,
-    });
-    const facts = serverCardFacts(server, admin, group.region);
 
     return (
-      <Card
+      <div
         key={group.key}
-        className={`flvx-mytree-empty-card flex h-full min-w-0 flex-col overflow-hidden${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        className={`${treeGroupWrapperClass(true)} flvx-mytree-server flvx-mytree-server-empty${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        data-group-key={group.key}
         data-landing-server-card={server.source}
         data-landing-server-group={group.key}
         data-mytree-empty-server={group.serverId}
@@ -1777,83 +1971,14 @@ export default function LandingPage() {
           : {})}
       >
         <div
-          className="flvx-mytree-empty-head flex items-center justify-between gap-2 px-4 py-2.5 md:px-5 md:py-3"
-          data-mytree-empty-head=""
-          data-region-tone={regionTone(group.region)}
+          className={`${treeGroupHeaderClass(true).replace("hover:bg-default-200/50", "")} flvx-mytree-server-head`}
+          data-group-header-static=""
         >
-          {serverName(group, server)}
-          <span className="flex shrink-0 items-center gap-1.5">
-            <ServerStatusPill server={server} />
-            <span role="presentation" onClick={stop} onKeyDown={stop}>
-              <ServerInfoButton admin={admin} server={server} />
-            </span>
-          </span>
+          {renderServerHead(group, server, "none", owner)}
         </div>
-        <CardBody className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-3 md:px-5 md:pb-4 md:pt-3.5">
-          {chips.length > 0 && (
-            <div data-mytree-empty-chips="">
-              <ChipLine items={chips} />
-            </div>
-          )}
-          {!server.chainOnly && (
-            <div className="space-y-1" data-mytree-empty-protocols="">
-              <p className="text-xs text-default-500">可选协议</p>
-              <ServerProtocolPills server={server} />
-            </div>
-          )}
-          <dl
-            className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-2xl bg-default-100/60 px-3 py-2.5 dark:bg-white/[0.04]"
-            data-mytree-empty-facts=""
-          >
-            {facts.map((fact) => (
-              <div key={fact.key} className="min-w-0">
-                <dt className="text-xs text-default-500">{fact.label}</dt>
-                <dd
-                  className={`mt-0.5 truncate text-sm font-medium${fact.tone === "warn" ? " text-warning" : fact.tone === "danger" ? " text-danger" : ""}`}
-                  title={fact.value}
-                >
-                  {fact.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <div className="mt-auto flex flex-nowrap gap-2 pt-0.5">
-            {createButton(server, true)}
-            {admin && (
-              <ServerSettingsButton
-                attention={attentionById.get(server.id) ?? null}
-                onPress={() => setSettings(server)}
-              />
-            )}
-            {admin && server.source === "shared" && (
-              <SharedDetailsButton
-                server={server}
-                onPress={() => setSharedDetails(server)}
-              />
-            )}
-          </div>
-          {/* Plan 338: own line (the button row above stays as it was). */}
-          {admin && server.deletable && (
-            <div className="-mt-1 flex justify-end">
-              <SharedDeleteButton
-                server={server}
-                onPress={() => setSharedDeleting(server)}
-              />
-            </div>
-          )}
-        </CardBody>
-      </Card>
+      </div>
     );
   };
-  // The empty servers' card grid (two columns from md, like fork.179).
-  const serverCardGrid = (empty: NodeServerGroup[]) => (
-    <div
-      className="grid auto-rows-fr gap-4 md:grid-cols-2"
-      data-mytree-cards=""
-    >
-      {empty.map((group) => renderServerCard(group))}
-    </div>
-  );
   const divider = (text: string) => (
     <div
       className="flvx-mytree-divider flex items-center gap-2 py-0.5 text-xs text-default-500"
@@ -1864,40 +1989,79 @@ export default function LandingPage() {
       <span className="h-px flex-1 bg-divider" />
     </div>
   );
-  // Servers of one list: with nodes, then the quiet divider and the cards.
+  // Servers of one list: with nodes, the quiet divider, then the servers
+  // without nodes (same card). Plan 339: one column, no indent, no lines.
   const serverItems = (
     withNodes: NodeServerGroup[],
     empty: NodeServerGroup[],
     level: "top" | "mid",
     emptyText = "以下服务器还没有节点",
+    alwaysDivider = false,
+    owner: CardOwner = meOwner,
   ) => [
     ...withNodes.map((group) => ({
       key: group.key,
-      node: renderServerGroup(group, level),
+      node: renderServerGroup(group, level, owner),
     })),
     // The divider only separates: no servers with nodes above → no divider.
-    ...(empty.length && withNodes.length
-      ? [
-          {
-            key: `divider:${emptyText}`,
-            node: divider(emptyText),
-            className: "flvx-landing-tree-divider",
-          },
-        ]
+    ...(empty.length && (withNodes.length || alwaysDivider)
+      ? [{ key: `divider:${emptyText}`, node: divider(emptyText) }]
       : []),
-    ...(empty.length
-      ? [
-          {
-            key: `cards:${emptyText}`,
-            node: serverCardGrid(empty),
-            className: "flvx-landing-tree-leaf-cards",
-          },
-        ]
-      : []),
+    ...empty.map((group) => ({
+      key: group.key,
+      node: renderServerEmpty(group, owner),
+    })),
   ];
+  const serverList = (
+    items: { key: string | number; node: ReactNode }[],
+    className = "",
+  ) => (
+    <div
+      className={`flvx-mytree-servers grid gap-3 ${className}`}
+      data-mytree-servers=""
+    >
+      {items.map((item) => (
+        <div key={item.key} className="min-w-0">
+          {item.node}
+        </div>
+      ))}
+    </div>
+  );
+  // Region / user header: one aggregated ⚠ = how many servers have one.
+  // A user header (全部用户) counts only that user's own node problems — a
+  // server-wide admin reason would repeat on every user with a node there.
+  const aggregateWarn = (
+    list: { group: NodeServerGroup; server?: LandingServer }[],
+    ownOnly = false,
+    owner: CardOwner = meOwner,
+  ) => {
+    const hits = list
+      .map(({ group, server }) => ({
+        name: group.name,
+        warnings: warningsOf(group, owner, server).filter(
+          (warning) =>
+            !ownOnly ||
+            warning.key.startsWith("node-") ||
+            warning.key === "cap",
+        ),
+      }))
+      .filter((hit) => hit.warnings.length > 0);
+
+    if (!hits.length) return null;
+
+    return (
+      <AggregateWarnMark
+        count={hits.length}
+        level={warningLevel(hits.flatMap((hit) => hit.warnings))}
+        title={`${hits.length} 台需要注意（展开后点服务器上的 ⚠ 查看）：${hits.map((hit) => hit.name).join("、")}`}
+      />
+    );
+  };
   // Plan 333 addendum 3: 地区 (and 全部用户 用户) = the fork.179 region group
   // look — slim header tinted in the section colour with the accent edge,
-  // sticky when open, the line from the chevron, 「收起 · 名称」 footer.
+  // sticky when open, 「收起 · 名称」 footer. Plan 339: the server cards sit
+  // right under it — no indent, no connector lines (the 隧道 page entry →
+  // region look); server → node → forward keeps its line.
   const renderSection = ({
     sectionKey,
     tone,
@@ -1922,7 +2086,7 @@ export default function LandingPage() {
     meta: ReactNode;
     metaPhone?: ReactNode;
     footerName: string;
-    items: { key: string | number; node: ReactNode; className?: string }[];
+    items: { key: string | number; node: ReactNode }[];
     data: Record<string, string>;
   }) => (
     <section
@@ -1933,6 +2097,7 @@ export default function LandingPage() {
       {...data}
     >
       <TreeGroupHeader
+        guardTaps
         className={`flvx-landing-region-head${collapsed ? "" : " flvx-landing-region-head-open"} flex items-center gap-2 px-2 py-1.5 md:px-3`}
         collapsed={collapsed}
         onToggle={onToggle}
@@ -1963,9 +2128,7 @@ export default function LandingPage() {
           </span>
         )}
       </TreeGroupHeader>
-      {!collapsed && (
-        <LandingCardTree cols="rows" gridClassName="grid gap-3" items={items} />
-      )}
+      {!collapsed && serverList(items, "pt-3")}
       {!collapsed && (
         <TreeGroupFooter
           name={footerName}
@@ -1980,12 +2143,6 @@ export default function LandingPage() {
     const list = [...region.withNodes, ...region.empty]
       .map((group) => serverById.get(group.serverId))
       .filter((server): server is LandingServer => Boolean(server));
-    const attention = list.filter((server) => attentionById.get(server.id));
-    const level = attention.some(
-      (server) => attentionById.get(server.id)?.level === "error",
-    )
-      ? "error"
-      : "warn";
     const offline = list.filter(
       (server) => server.status === "active" && !server.online,
     );
@@ -2006,14 +2163,11 @@ export default function LandingPage() {
       title: regionName(region.region),
       marks: (
         <>
-          {attention.length > 0 && (
-            <span
-              className="inline-flex shrink-0 items-center"
-              data-region-attention={level}
-              title={`${attention.length} 台需要处理：${attention.map((server) => server.name).join("、")}`}
-            >
-              <AttentionIcon level={level} />
-            </span>
+          {aggregateWarn(
+            [...region.withNodes, ...region.empty].map((group) => ({
+              group,
+              server: serverById.get(group.serverId),
+            })),
           )}
           {offline.length > 0 && (
             <Pill
@@ -2035,21 +2189,22 @@ export default function LandingPage() {
   const renderUser = (user: TreeUser) => {
     const collapsed = !isOpen("top", user.key);
     const me = user.userId === currentUserId;
-    const red = NODE_PROBLEMS.filter(
-      (problem) => problem.tone === "red" && user.problems.has(problem.key),
-    );
+    const owner: CardOwner = {
+      userId: user.userId,
+      name: user.name,
+      own: me,
+      accountAdmin: user.admin,
+    };
     const parts = [
       ...(user.nodeCount ? [`${user.nodeCount} 个节点`] : []),
       ...(user.servers.length ? [`${user.servers.length} 台服务器`] : []),
       ...(user.externals.length ? [`${user.externals.length} 个外部节点`] : []),
     ];
     const used = user.nodeCount ? `已用 ${landingGB(user.used)} GB` : "";
-    const problems =
-      user.problems.size > 0 ? <NodeProblemPills group={user} /> : null;
     const items = [
       ...user.servers.map((group) => ({
         key: group.key,
-        node: renderServerGroup(group, "mid"),
+        node: renderServerGroup(group, "mid", owner),
       })),
       ...(user.externals.length
         ? [
@@ -2080,24 +2235,17 @@ export default function LandingPage() {
         </span>
       ),
       title: user.name,
-      // Right side = problems only (like the region header) + 管理员.
+      // Right side = one aggregated ⚠ (like the region header) + 管理员.
       marks: (
         <>
-          {red.length > 0 && (
-            <span
-              className="inline-flex shrink-0 items-center"
-              data-user-attention=""
-              title={red
-                .map(
-                  (problem) =>
-                    `${problem.label}：${(user.problems.get(problem.key) || []).map((node) => node.name).join("、")}`,
-                )
-                .join("\n")}
-            >
-              <AttentionIcon level="error" />
-            </span>
+          {aggregateWarn(
+            user.servers.map((group) => ({
+              group,
+              server: serverById.get(group.serverId),
+            })),
+            true,
+            owner,
           )}
-          {!h5 && problems}
           {user.admin && (
             <Pill title="管理员账号" tone="cyan">
               管理员
@@ -2124,7 +2272,6 @@ export default function LandingPage() {
                 ? `${user.externals.length} 个外部节点`
                 : "")}
           </span>
-          {problems}
         </>
       ),
       footerName: user.name,
@@ -2157,6 +2304,7 @@ export default function LandingPage() {
         data-mytree-external-group={key}
       >
         <TreeGroupHeader
+          guardTaps
           className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
@@ -2323,6 +2471,10 @@ export default function LandingPage() {
             </Button>
           </div>
         </div>
+        {/* Plan 339: 推荐用订阅 (users + admin 只看我的; never 全部用户). */}
+        {mineOnly && loaded && (
+          <SubBar data={subData} h5={h5} userId={currentUserId} />
+        )}
         {error && (
           <p className="rounded-lg bg-danger-50 p-2 text-sm text-danger">
             {error}
@@ -2355,19 +2507,10 @@ export default function LandingPage() {
           {mineOnly &&
             mineRegionMode &&
             mineTree.regions.map((region) => renderRegion(region))}
-          {mineOnly && !mineRegionMode && (
-            <>
-              {mineTree.withNodes.map((group) =>
-                renderServerGroup(group, "top"),
-              )}
-              {mineTree.empty.length > 0 && mineTree.withNodes.length > 0 && (
-                <div className="px-1 pt-1">
-                  {divider("以下服务器还没有节点")}
-                </div>
-              )}
-              {mineTree.empty.length > 0 && serverCardGrid(mineTree.empty)}
-            </>
-          )}
+          {mineOnly &&
+            !mineRegionMode &&
+            (mineTree.withNodes.length > 0 || mineTree.empty.length > 0) &&
+            serverList(serverItems(mineTree.withNodes, mineTree.empty, "top"))}
           {mineOnly &&
             renderExternalGroup(
               visibleExternals,
@@ -2376,14 +2519,17 @@ export default function LandingPage() {
               true,
             )}
           {!mineOnly && allTree.users.map((user) => renderUser(user))}
-          {!mineOnly && allTree.bare.length > 0 && (
-            <>
-              <div className="px-1 pt-1">
-                {divider(`以下服务器没有用户节点 · ${allTree.bare.length} 台`)}
-              </div>
-              {serverCardGrid(allTree.bare)}
-            </>
-          )}
+          {!mineOnly &&
+            allTree.bare.length > 0 &&
+            serverList(
+              serverItems(
+                [],
+                allTree.bare,
+                "mid",
+                `以下服务器没有用户节点 · ${allTree.bare.length} 台`,
+                true,
+              ),
+            )}
         </div>
         {noTree && (
           <Card>

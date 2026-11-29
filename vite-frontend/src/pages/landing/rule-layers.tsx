@@ -23,6 +23,7 @@ const dotClass: Record<LandingTone, string> = {
   green: "bg-green-600 text-white dark:bg-green-500 dark:text-green-950",
   slate: "bg-slate-500 text-white dark:bg-slate-400 dark:text-slate-950",
   purple: "bg-purple-600 text-white dark:bg-purple-400 dark:text-purple-950",
+  petrol: "bg-[#007595] text-white dark:bg-cyan-400 dark:text-cyan-950",
   teal: "bg-teal-600 text-white dark:bg-teal-400 dark:text-teal-950",
   pink: "bg-pink-600 text-white dark:bg-pink-400 dark:text-pink-950",
   cyan: "bg-cyan-600 text-white dark:bg-cyan-400 dark:text-cyan-950",

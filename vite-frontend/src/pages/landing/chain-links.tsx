@@ -1,6 +1,7 @@
 import type { EntryLabelMap } from "@/components/entry-label";
 
 import { useState } from "react";
+import { QrCode } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { LandingLinkCard, LinkCardLink, copyToClipboard } from "./link-card";
@@ -166,17 +167,24 @@ export function ChainLinkButton({
   className,
   ring = false,
   onPressed,
+  qr: withQR = false,
 }: {
   forward: ChainRow;
   className?: string;
   /** Plan 327: arrival from the forward page 「复制链接 ›」 (我的节点 tree). */
   ring?: boolean;
   onPressed?: () => void;
+  /**
+   * Plan 339 (我的节点 child rows): one split pill 「复制链接 | ▦」; ▦ opens
+   * the link dialog titled 「二维码 · 名称」 with the QR code open.
+   */
+  qr?: boolean;
 }) {
   const [links, setLinks] = useState<LinkCardLink[]>([]);
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<"" | "copy" | "qr">("");
   const [qr, setQR] = useState("");
+  const [qrMode, setQRMode] = useState(false);
   const visible = forward.chain
     ? forward.chain.state === "active"
     : Boolean(forward.landingNodeId || forward.externalNode);
@@ -185,8 +193,8 @@ export function ChainLinkButton({
 
   if (!visible) return null;
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (mode: "copy" | "qr" = "copy") => {
+    setLoading(mode);
     try {
       let res: { code: number; msg: string };
       let entries: LinkCardLink[] = [];
@@ -227,6 +235,15 @@ export function ChainLinkButton({
         return;
       }
       setQR("");
+      setQRMode(mode === "qr");
+      if (mode === "qr") {
+        // The first entry with a link shows its QR code at once.
+        setQR(entries.find((link) => link.url)?.url || "");
+        setLinks(entries);
+        setOpen(true);
+
+        return;
+      }
       // One plain link copies at once; a link-less entry (Snell: client
       // configs only) opens the dialog instead of copying an empty string.
       // Plan 250: an AnyTLS chain link opens it too — the anytls:// link
@@ -249,30 +266,73 @@ export function ChainLinkButton({
       setLinks(entries);
       setOpen(true);
     } finally {
-      setLoading(false);
+      setLoading("");
     }
   };
 
   return (
     <>
-      <Button
-        ref={linkHint.ref}
-        className={`relative ${className || "min-h-7 px-2"}`}
-        color="success"
-        data-chain-link={forward.id}
-        isLoading={loading}
-        size="sm"
-        title="复制链接"
-        variant="flat"
-        onPress={() => {
-          linkHint.complete();
-          onPressed?.();
-          void load();
-        }}
-      >
-        复制链接
-        <OnboardingRing active={linkHint.active || ring} />
-      </Button>
+      {withQR ? (
+        <span
+          className="relative inline-flex shrink-0 items-stretch"
+          data-chain-link-split={forward.id}
+        >
+          <Button
+            ref={linkHint.ref}
+            className={`relative rounded-r-none ${className || "min-h-7 px-2"}`}
+            color="success"
+            data-chain-link={forward.id}
+            isLoading={loading === "copy"}
+            size="sm"
+            title="复制链接"
+            variant="flat"
+            onPress={() => {
+              linkHint.complete();
+              onPressed?.();
+              void load();
+            }}
+          >
+            复制链接
+            <OnboardingRing active={linkHint.active || ring} />
+          </Button>
+          <Button
+            isIconOnly
+            aria-label={`二维码：${forward.name}`}
+            className="h-7 min-h-7 w-8 min-w-8 rounded-l-none border-l border-success-700/20 dark:border-success-300/20"
+            color="success"
+            data-chain-link-qr={forward.id}
+            isLoading={loading === "qr"}
+            size="sm"
+            title="二维码"
+            variant="flat"
+            onPress={() => {
+              onPressed?.();
+              void load("qr");
+            }}
+          >
+            <QrCode aria-hidden size={15} />
+          </Button>
+        </span>
+      ) : (
+        <Button
+          ref={linkHint.ref}
+          className={`relative ${className || "min-h-7 px-2"}`}
+          color="success"
+          data-chain-link={forward.id}
+          isLoading={loading === "copy"}
+          size="sm"
+          title="复制链接"
+          variant="flat"
+          onPress={() => {
+            linkHint.complete();
+            onPressed?.();
+            void load();
+          }}
+        >
+          复制链接
+          <OnboardingRing active={linkHint.active || ring} />
+        </Button>
+      )}
       <Modal
         isOpen={open}
         scrollBehavior="inside"
@@ -281,7 +341,9 @@ export function ChainLinkButton({
       >
         {/* Plan 175: same card as the 落地 page 「节点链接」 dialog. */}
         <ModalContent className="flvx-landing">
-          <ModalHeader>节点链接 · {forward.name}</ModalHeader>
+          <ModalHeader>
+            {qrMode ? "二维码" : "节点链接"} · {forward.name}
+          </ModalHeader>
           <ModalBody className="space-y-4">
             {links.map((link, index) => (
               <LandingLinkCard

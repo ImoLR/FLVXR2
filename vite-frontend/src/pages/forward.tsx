@@ -1453,11 +1453,11 @@ const SortableTableRow = ({
             className="min-h-7 px-2"
             color="warning"
             size="sm"
-            title="复制一条（新建一条相同设置的转发）"
+            title="复制（新建一条相同设置的转发）"
             variant="flat"
             onPress={() => handleCopy(forward)}
           >
-            复制一条
+            复制
           </Button>
           <Button
             className="min-h-7 px-2"
@@ -1810,11 +1810,11 @@ const SortableCompactTableRow = ({
             className="min-h-7 px-2"
             color="warning"
             size="sm"
-            title="复制一条（新建一条相同设置的转发）"
+            title="复制（新建一条相同设置的转发）"
             variant="flat"
             onPress={() => handleCopy(forward)}
           >
-            复制一条
+            复制
           </Button>
           <Button
             className="min-h-7 px-2"
@@ -5725,10 +5725,10 @@ export default function ForwardPage() {
               color="warning"
               size="sm"
               variant="flat"
-              title="复制一条（新建一条相同设置的转发）"
+              title="复制（新建一条相同设置的转发）"
               onPress={() => handleCopy(forward)}
             >
-              复制一条
+              复制
             </Button>
             <Button
               className="flex-1 min-h-8 flex-shrink-0 max-md:min-w-0"

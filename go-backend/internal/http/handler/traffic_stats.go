@@ -30,6 +30,25 @@ func (h *Handler) trafficServers(w http.ResponseWriter, r *http.Request) {
 	response.WriteJSON(w, response.OK(view))
 }
 
+// trafficLandingUsers (plan 339 r3) = admin 我的节点 「全部用户」: every user's
+// 本期已用 / 限额 / 流量池 on the landing servers they have nodes on — the same
+// numbers as each user's own 「服务器流量」 card. One read per page load.
+func (h *Handler) trafficLandingUsers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		response.WriteJSON(w, response.ErrDefault("请求失败"))
+		return
+	}
+	if !h.ensureAdminAccess(w, r) {
+		return
+	}
+	rows, err := h.repo.LandingOwnersTraffic(time.Now())
+	if err != nil {
+		response.WriteJSON(w, response.Err(-2, err.Error()))
+		return
+	}
+	response.WriteJSON(w, response.OK(map[string]interface{}{"rows": rows}))
+}
+
 // trafficRanking = the admin 「流量排行」 card: 今日 / 本周 / 本月 × 用户 / 服务器.
 func (h *Handler) trafficRanking(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

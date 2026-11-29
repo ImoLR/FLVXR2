@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { Button } from "@/shadcn-bridge/heroui/button";
 
@@ -16,15 +16,46 @@ export const treeGroupHeaderClass = (collapsed: boolean): string =>
     ? "flex items-center justify-between bg-default-100/50 hover:bg-default-200/50 px-4 py-2.5 max-md:px-2 max-md:gap-1"
     : "flvx-rule-group-head-open sticky z-20 flex items-center justify-between border-b px-4 py-2.5 max-md:px-2 max-md:gap-1";
 
+// Plan 339 r2 (item 14): the whole card is the tap target. A click counts
+// only when it lands on the card itself — not on a control with its own
+// action inside it (buttons, links, menus, `data-no-toggle`; the card's own
+// toggle element is marked `data-card-toggle`), not inside a popover /
+// dialog portal (React bubbles those through the tree, but the DOM node is
+// outside the card) and not when it ends a text selection inside the card.
+const OWN_ACTION =
+  'button, a[href], input, textarea, select, label, [role="button"], [role="menuitem"], [role="menu"], [role="dialog"], [role="listbox"], [role="option"], [data-no-toggle]';
+
+export const isCardTap = (event: MouseEvent<HTMLElement>): boolean => {
+  const card = event.currentTarget;
+  const target = event.target;
+
+  if (!(target instanceof Element) || !card.contains(target)) return false;
+  const hit = target.closest(OWN_ACTION);
+
+  if (hit && hit !== card && !hit.hasAttribute("data-card-toggle"))
+    return false;
+  const picked = window.getSelection?.();
+
+  return !(
+    picked &&
+    !picked.isCollapsed &&
+    picked.toString().trim() &&
+    card.contains(picked.anchorNode)
+  );
+};
+
 export const TreeGroupHeader = ({
   collapsed,
   className,
   onToggle,
+  guardTaps = false,
   children,
 }: {
   collapsed: boolean;
   className: string;
   onToggle: () => void;
+  /** Plan 339 r2: toggle only on {@link isCardTap} taps (我的节点 cards). */
+  guardTaps?: boolean;
   children: ReactNode;
 }) => (
   <div
@@ -33,7 +64,9 @@ export const TreeGroupHeader = ({
     data-group-header=""
     role="button"
     tabIndex={0}
-    onClick={onToggle}
+    onClick={(event) => {
+      if (!guardTaps || isCardTap(event)) onToggle();
+    }}
     onKeyDown={(e) => {
       if (e.target !== e.currentTarget) return;
       if (e.key === "Enter" || e.key === " ") {

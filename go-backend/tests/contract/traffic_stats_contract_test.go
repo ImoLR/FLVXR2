@@ -160,6 +160,28 @@ func TestTrafficStatsContract(t *testing.T) {
 			if res := call("traffic/ranking/user", admin, map[string]interface{}{"userId": 501, "window": "today", "x": 1}); res.Code == 0 {
 				t.Fatal("unknown field accepted")
 			}
+
+			// 4) plan 339 r3: 我的节点 「全部用户」 — admin only; per owner and
+			// landing server the same numbers as the owner's own card.
+			if res := call("traffic/landing-users", user, map[string]interface{}{}); res.Code != 403 {
+				t.Fatalf("user on traffic/landing-users: %+v", res)
+			}
+			res = call("traffic/landing-users", admin, map[string]interface{}{})
+			var owners struct {
+				Rows []repo.LandingOwnerTrafficRow `json:"rows"`
+			}
+			decode(res.Data, &owners)
+			if res.Code != 0 || len(owners.Rows) != 1 {
+				t.Fatalf("landing-users %+v", res)
+			}
+			o := owners.Rows[0]
+			var q model.UserServerQuota
+			if err := r.DB().First(&q, "user_id = 501 AND server_kind = 'node' AND server_ref_id = 601").Error; err != nil {
+				t.Fatal(err)
+			}
+			if o.UserID != 501 || o.LandingServerID != 1 || o.ServerKind != "node" || o.ServerRefID != 601 || o.UsedIn != q.UsedIn || o.UsedOut != q.UsedOut || !o.Landing {
+				t.Fatalf("owner row %+v != quota %+v", o, q)
+			}
 		})
 	}
 }
