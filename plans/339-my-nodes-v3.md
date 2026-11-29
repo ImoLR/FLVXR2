@@ -199,3 +199,9 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
 - Gates: tsc clean, eslint 0 on the 4 changed TS files, `npm run build` OK. Lab (prod DB copy, netns, read-only
   snapshot) checks 48/48; gallery 「第四轮」 at the top of :8791/my-nodes-v3/; lab copy deleted. Code commit
   ee53ae0d, CI 46262257011 green (incl. Go Backend PostgreSQL Contract). No tag, no prod (release = fork.187).
+
+### Release (fork.187, plan 343)
+- [x] Released 11-29 21:58:33–21:58:44 TW as `3.0.27-fork.187` (tag → 64a8da4f) on top of fork.186 (341 less-small-text +
+  340 DDNS wrap), branch `maintenance/3.0.27-fork.187-my-nodes-v3`. Merge baa8a338 had no conflict; forward.tsx keeps
+  341's 流程条 / ⓘ and this plan's 「复制」. Prod read-only check 34/34 (admin 只看我的 / 全部用户, wings, sunflorian,
+  ⚠ popover, 转发 「复制」 + 流程条, landing-users code 403 for normal users). Details: plans/343-release-fork187-my-nodes-v3.md.
