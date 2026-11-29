@@ -142,8 +142,8 @@ placeholders, ⚠ markers and texts already inside a popover are not counted.
 - [x] Gates: tsc + build + eslint on changed files (tsc 0; build ok; eslint: new files 0/0, touched files 0 new errors, non-prettier warnings = base (forward 73, tunnel 14, rule-target 10, external 5); the only added warnings are prettier indentation inside blocks that were already mis-indented)
 - [x] Lab (prod DB copy, netns) + before (read-only prod) / after shots, phone first, light + dark, 360 px dialog
 - [x] Gallery /less-small-text/ with captions 「删了 N 条 / 收进 ⓘ N 条 / 保留 N 条」
-- [ ] Commit, push, CI green
-- [ ] Clean up lab (DB copy etc.), summary
+- [x] Commit, push, CI green (011ce514 → CI 46255490155 ✓; 8ba0b5af → CI 46258197436 ✓: agent, backend, PG contract, frontend)
+- [x] Clean up lab (DB copy, recorded prod responses, lab secret, lab binary, dist, worktree node_modules deleted; scripts + checks kept in the run dir), summary `/root/flvx-workers/runs/less-small-text/summary.md`
 
 ## Results
 - Gallery http://104.145.236.29:8791/less-small-text/ (69 PNGs, phone 390 first, desktop 1440, dark, 360). Lab = branch
@@ -159,3 +159,14 @@ placeholders, ⚠ markers and texts already inside a popover are not counted.
 - Overlap with plan 339: none in the same lines. 339 touches `forward.tsx` only at the 「复制一条」→「复制」 labels
   (~1449 / 1806 / 5721 on 20591a00); this plan touches the page top (+3 lines) and the dialog (6700+). No change in
   `globals.css`, `pill.tsx`, `landing.tsx`, `tree-group.tsx`.
+
+## Not done here (next rounds, worst first by helper-text volume, static count)
+落地服务器设置 `landing/server-settings.tsx` (~19 places / 730 chars) · 节点页 `node.tsx` (~20 / 610) · 屏蔽本机厂商官网
+`landing/vendor-block.tsx` · 出口规则 / 全局出口 / 出站编辑 (`egress-rule-editor`, `egress-global`, `egress-outbound-editor`) ·
+订阅路由 `sub-link/routing.tsx` · 用户页 `user.tsx` · 节点 DDNS `node/ddns-section.tsx` · 落地用户设置 `landing/user-settings.tsx` ·
+利群汇聚 panels (`host-manage`, `grant-dialog`, `rule-actions`) · 域名池 `landing/reality-domains.tsx`. `HelpTip` / `TipLabel`
+are reusable there as-is.
+
+## Release
+Not released (build + screenshots only). When the user OKs the gallery: merge this branch with 339 (+ 340) into the next
+fork (fork.186), panel only, no DB column, no agent OTA.
