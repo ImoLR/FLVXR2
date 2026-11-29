@@ -466,7 +466,7 @@ export function NodeDDNSSection({
                     <Chip color={meta.color} size="sm" variant="flat">
                       {meta.label}
                     </Chip>
-                    <span>
+                    <span className="min-w-0 break-all">
                       当前 IP：
                       <span className="font-mono text-foreground">
                         {state.currentIp || "—"}
@@ -518,7 +518,7 @@ export function NodeDDNSSection({
           </div>
           {agentLine ? (
             <p
-              className="text-xs text-default-500"
+              className="text-xs text-default-500 [overflow-wrap:anywhere]"
               data-testid="ddns-agent-line"
             >
               {agentLine}
