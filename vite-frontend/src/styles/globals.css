@@ -3230,3 +3230,232 @@ td.flvx-rule-tree-dim > * {
 .flvx-mytree-divider {
   letter-spacing: 0.02em;
 }
+
+/* Plan 339 r3: an open region (or 全部用户 user) is ONE framed block — the
+   header, its server cards and the 「收起」 footer inside a rounded box with a
+   line in the region colour and a light tint. The 隧道 page dropped its side
+   borders (plan 178 r4) because they ran beside the teal entry frame; this
+   page has no outer frame, so the full frame is fine. The frame grows
+   outwards (negative margin = padding + border) so the header does not move
+   when the region opens; collapsed regions keep the plain header pill. */
+.flvx-mytree-section-open {
+  margin-inline: -6px;
+  margin-top: -6px;
+  padding: 4.5px;
+  border: 1.5px solid rgb(var(--flvx-region-rgb) / 0.5);
+  border-radius: 15px;
+  background: rgb(var(--flvx-region-rgb) / 0.045);
+}
+
+.dark .flvx-mytree-section-open {
+  border-color: rgb(var(--flvx-region-rgb) / 0.55);
+  background: rgb(var(--flvx-region-rgb) / 0.07);
+}
+
+.flvx-mytree-section-open > .flvx-mytree-servers {
+  padding-inline: 2px;
+}
+
+.flvx-mytree-section-open > .flvx-landing-region-footer {
+  margin-top: 10px;
+}
+
+/* Plan 339 r3: the slots on 「＋ 节点」 — one pip per slot: filled = used,
+   ring = still free, faint = held back by the user's total node cap. */
+.flvx-slot-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 3px;
+}
+
+.flvx-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+}
+
+@media (max-width: 767.98px) {
+  .flvx-slot-pips {
+    gap: 2px;
+    margin-left: 1px;
+  }
+
+  .flvx-pip {
+    width: 6px;
+    height: 6px;
+  }
+}
+
+.flvx-pip-used {
+  background: #fff;
+}
+
+.flvx-pip-free {
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.9);
+}
+
+.flvx-pip-held {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.45);
+}
+
+.flvx-slot-pips-soft .flvx-pip-used {
+  background: #15803d;
+}
+
+.flvx-slot-pips-soft .flvx-pip-free {
+  box-shadow: inset 0 0 0 1.5px #15803d;
+}
+
+.flvx-slot-pips-soft .flvx-pip-held {
+  box-shadow: inset 0 0 0 1px rgb(21 128 61 / 0.4);
+}
+
+.dark .flvx-slot-pips-soft .flvx-pip-used {
+  background: #86efac;
+}
+
+.dark .flvx-slot-pips-soft .flvx-pip-free {
+  box-shadow: inset 0 0 0 1.5px #86efac;
+}
+
+.dark .flvx-slot-pips-soft .flvx-pip-held {
+  box-shadow: inset 0 0 0 1px rgb(134 239 172 / 0.4);
+}
+
+/* Option B (lab build VITE_SLOT_STYLE=count, and > 5 slots): 「1/3」. */
+.flvx-slot-count {
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.flvx-slot-count-on {
+  background: rgb(255 255 255 / 0.24);
+  color: #fff;
+}
+
+.flvx-slot-count-soft {
+  background: rgb(22 163 74 / 0.16);
+}
+
+/* Plan 339 r3: the server card's traffic chip — 「已用 X GB / 总 Y GB」 over a
+   thin bar: green, amber ≥ 80 %, red ≥ 95 % (the quota-watch TG steps); the
+   same size on every card (不限 = a dashed empty track). */
+.flvx-traffic {
+  --flvx-meter: #16a34a;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 21rem;
+  padding: 4px 8px 6px;
+  border-radius: 9px;
+  background: rgb(100 116 139 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(100 116 139 / 0.16);
+  color: #1e293b;
+}
+
+.dark .flvx-traffic {
+  --flvx-meter: #4ade80;
+  background: rgb(148 163 184 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(148 163 184 / 0.2);
+  color: #e2e8f0;
+}
+
+.flvx-traffic[data-traffic-level="warn"] {
+  --flvx-meter: #d97706;
+  background: rgb(245 158 11 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(217 119 6 / 0.3);
+  color: #92400e;
+}
+
+.dark .flvx-traffic[data-traffic-level="warn"] {
+  --flvx-meter: #fbbf24;
+  background: rgb(251 191 36 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(251 191 36 / 0.3);
+  color: #fde68a;
+}
+
+.flvx-traffic[data-traffic-level="high"] {
+  --flvx-meter: #dc2626;
+  background: rgb(239 68 68 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(220 38 38 / 0.3);
+  color: #b91c1c;
+}
+
+.dark .flvx-traffic[data-traffic-level="high"] {
+  --flvx-meter: #f87171;
+  background: rgb(248 113 113 / 0.13);
+  box-shadow: inset 0 0 0 1px rgb(248 113 113 / 0.32);
+  color: #fecaca;
+}
+
+.flvx-traffic-text {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.flvx-traffic-sep {
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.flvx-traffic-tag {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(124 58 237 / 0.14);
+  color: #6d28d9;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.dark .flvx-traffic-tag {
+  background: rgb(167 139 250 / 0.18);
+  color: #c4b5fd;
+}
+
+.flvx-traffic-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(100 116 139 / 0.2);
+}
+
+.dark .flvx-traffic-track {
+  background: rgb(148 163 184 / 0.22);
+}
+
+.flvx-traffic[data-traffic-level="none"] .flvx-traffic-track {
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(100 116 139 / 0.22) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.dark .flvx-traffic[data-traffic-level="none"] .flvx-traffic-track {
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(148 163 184 / 0.26) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.flvx-traffic-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--flvx-meter);
+}

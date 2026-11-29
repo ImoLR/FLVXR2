@@ -14,6 +14,18 @@ export interface ServerTrafficRow {
   limitBytes: number;
   exhausted: boolean;
   poolName?: string;
+  /** Plan 339 r3: the 流量池 the server is in (0 / absent = 不限). */
+  poolLimitBytes?: number;
+  poolUsedIn?: number;
+  poolUsedOut?: number;
+  /** the pool is used up (every server in it is paused) */
+  poolPaused?: boolean;
+}
+
+/** Plan 339 r3 (admin 我的节点 「全部用户」): one owner on one landing server. */
+export interface LandingOwnerTrafficRow extends ServerTrafficRow {
+  userId: number;
+  landingServerId: number;
 }
 
 export interface ServerTrafficView {
@@ -69,6 +81,12 @@ export interface UserTrafficSplitView {
 
 export const getServerTraffic = () =>
   Network.post<ServerTrafficView>("/traffic/servers", {});
+
+export const getLandingUsersTraffic = () =>
+  Network.post<{ rows: LandingOwnerTrafficRow[] }>(
+    "/traffic/landing-users",
+    {},
+  );
 
 export const getTrafficRanking = () =>
   Network.post<TrafficRankingView>("/traffic/ranking", {});

@@ -1,3 +1,5 @@
+import type { ServerCap } from "./my-tree-card";
+
 import { NodeProblemKey, NodeServerGroup } from "./admin-groups";
 import { Pill } from "./pill";
 import { TreeExternalCard } from "./my-tree";
@@ -215,12 +217,12 @@ export function availableSoon(server: LandingServer, now: number) {
 /**
  * The server's facts in its 「⋯」 menu (plan 339; the old ⓘ). Admin:
  * 「全部用户已用」 = every user's nodes on the server (fork.180's 「计费流量」);
- * the card's own line counts only the viewer's nodes.
+ * the card's traffic chip (plan 339 r3) shows the owner's own 本期 number.
  */
 export function serverInfoFacts(
   server: LandingServer,
   admin: boolean,
-  cap?: { used: number; limit: number; pool?: string },
+  cap?: ServerCap,
 ): [string, string][] {
   const facts: [string, string][] = [];
   const shared = server.source === "shared";
@@ -286,35 +288,18 @@ export function serverInfoFacts(
               : ` · 还可创建 ${server.myRemaining}`
       }`,
     ]);
-    if (cap && cap.limit > 0)
+    if (cap)
       facts.push([
         "本期流量",
-        `${landingGB(cap.used)} / ${landingGB(cap.limit)} GB${cap.pool ? `（流量池「${cap.pool}」）` : ""}`,
+        `${landingGB(cap.used)} GB${cap.limit > 0 ? ` / ${landingGB(cap.limit)} GB` : " · 不限"}`,
+      ]);
+    if (cap?.pool)
+      facts.push([
+        "流量池",
+        `「${cap.pool.name}」${landingGB(cap.pool.used)} GB${cap.pool.limit > 0 ? ` / ${landingGB(cap.pool.limit)} GB` : " · 不限"}${cap.pool.paused ? " · 已用完" : ""}`,
       ]);
   }
   facts.push(["可用至", landingDate(server.availableUntil)]);
 
   return facts;
-}
-
-/** Why 创建节点 cannot be used here ("" = it can). */
-export function createBlockReason(server: LandingServer, admin: boolean) {
-  if (server.status !== "active") return "这台服务器已停用，暂不能创建节点";
-  if (server.sharedAvailable === false)
-    return "妙妙屋共享暂不可用，暂不能创建节点";
-  if (!admin && server.scanCreateBlocked) return server.scanCreateBlocked;
-  if (!admin && server.myRemaining === 0)
-    return `已达上限：这台服务器每人最多 ${server.maxNodesPerUser} 个节点`;
-
-  return "";
-}
-
-/** The blocked 「＋ 节点」 pill's own short label (why, ≤ 4 字: fits 360 px). */
-export function createBlockShort(server: LandingServer, admin: boolean) {
-  if (server.status !== "active") return "已停用";
-  if (server.sharedAvailable === false) return "共享暂停";
-  if (!admin && server.scanCreateBlocked) return "扫描禁用";
-  if (!admin && server.myRemaining === 0) return "已达上限";
-
-  return "";
 }

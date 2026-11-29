@@ -64,6 +64,28 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
       / desktop pair) + automated tap check, gallery index, commit, push, CI green, summary
       /root/flvx-workers/runs/my-nodes-v3-r2/summary.md.
 
+### Round 3 (user feedback 11-29 night TW: 「整体就不要老有那些小字出来」 — chips / controls only)
+
+- [x] 15. 「＋ 节点」 carries the viewer's slots on this server (used / per-user cap; pips ≤ 5, else 「n/m」);
+      full = striking solid amber 「已满 n/n」 (tap = 🔒 reason); 停用 / 扫描禁用 / 共享暂停 / 已到期 = a
+      deliberate rose look with 🔒 + reason (not grey); total-cap full = 「总数已满」. 全部用户: other users'
+      cards show that user's slots read-only (the button creates for the admin, so only on the admin's own).
+      Gallery: option A (pips in the button) vs option B (split 「＋ 节点 | 1/3」), recommend one.
+- [x] 16. Row ④ small text gone; node count = slots, traffic = the bar; empty card = 0 used slots + no chevron.
+- [x] 17. 出口 = ONE chip, icon first: 「[icon] 出口：强制 IPv4」 (直连 / WARP / 指定 IP / 链式代理 → X orange,
+      failed red); own row on phones, identical rows on every card.
+- [x] 18. Traffic element 「已用 X GB / 总 Y GB」 + thin bar (normal → amber ≥ 80 % → red ≥ 95 %, quota-watch
+      steps), fixed size; cap = the counter enforcement uses (user_server_quota per-server limit / 每人默认限额,
+      or the 流量池 when it binds tighter, labelled 「流量池」); no cap → 「已用 X GB · 不限」 + empty track.
+      Users: /traffic/servers (+ pool fields); admin 全部用户: per user's numbers (new admin read).
+      ⚠ thresholds follow the bar (≥ 80 % warn, ≥ 95 % error).
+- [x] 19. Open region / user section = one rounded frame in the region colour (header + cards + 「收起」
+      footer), light tint; collapsed keeps the pill; dark mode contrast.
+- [x] 20. Rounds 1–2 kept (⚠ popover, ⋯, 协议 · N, 订阅 bar, 复制链接 | ▦, whole-card tap, 转发页 「复制」).
+- [ ] R3-G. Gates: tsc, eslint changed files, build; go test (repo + handler) + contract; lab on a prod DB
+      copy (rare states forced in the copy, labelled); gallery section 「第三轮」 (①–⑧ + r2 ↔ r3 crop);
+      lab copy deleted; commit, push, CI green; summary /root/flvx-workers/runs/my-nodes-v3-r3/summary.md.
+
 ## Result (build only, 2026-11-29 TW)
 
 - Code: `my-tree-card.tsx` (4-row card parts: warnings + ⚠ popover, 「⋯」 menu, info chips, 出口 line),
@@ -116,3 +138,35 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
 - Full lab regression (all round-1 sections + tap) on the round-2 build: 169/169. Lab DB copy, prod snapshot
   and lab paneld deleted afterwards. Gallery: section 「第 14 项（第二轮）」 at the top (r2-*.png), round-1
   shots unchanged.
+
+## Round 3 result (build only, 2026-11-29 TW)
+
+- 15 slots: 「＋ 节点」 carries one pip per slot (filled = used, ring = free, faint = held back by the user's
+  total cap; > 5 slots → 「n/m」). Full = solid amber `#b45309` 「🔒 已满 n/n」 (white 5.02:1) / 「总数已满」;
+  已停用 / 已到期 (new: server past 可用至 — the backend already refused) / 共享暂停 / 扫描禁用 = rose
+  `#be123c` on `#fff1f2` (5.72:1) with a rose ring. Tap = reason toast. The per-server cap is ≥ 1 for
+  everyone (admins too: the backend counts the admin's own nodes per server), so there is no 「不限」 case;
+  the admin's real 「已满 7/3」 on Boil Hinet 马年 is true. 全部用户: another user's card shows that user's
+  slots read only (soft green / amber chip); the admin's own section keeps the button. Option B
+  (VITE_SLOT_STYLE=count, 「＋ 节点 2/3」) built for the gallery only; option A recommended (narrower).
+- 16: row ④ small text removed; node count = slots, traffic = the bar; same rows on empty cards (phone 144 px,
+  desktop 120 px, measured).
+- 17: 「[icon] 出口：…」 = one chip (EgressPill prefix; ChainPill `prefix` → 「出口：链式代理 → X」, failed red
+  「出口：链式代理 → X · 未生效」 with an Unlink icon). Phones: its own row; desktop: end of the chip row.
+- 18: traffic chip 「已用 X GB / 总 Y GB」 + 4 px bar, green `#16a34a` → amber `#d97706` ≥ 80 % → red `#dc2626`
+  ≥ 95 % (dark: `#4ade80` / `#fbbf24` / `#f87171`), % on the right; 不限 = 「已用 X GB · 不限」 over a dashed
+  track (same size). Number = the counter the cap is enforced on (user_server_quota 本期 billed = 主页
+  「服务器流量」); the 流量池 is shown (tag 「流量池」) when it is closer to its limit than the server's own
+  limit. ⚠ follows the bar (≥ 80 % warn, ≥ 95 % error, ≥ 100 % 「已用完」). Backend: ServerTrafficRow +
+  poolLimitBytes / poolUsedIn / poolUsedOut / poolPaused (shared helper `serverTrafficOf`); admin-only
+  POST /api/v1/traffic/landing-users = every non-admin owner's row per landing server they have nodes on
+  (`LandingOwnersTraffic`, 5 queries). Admin accounts have no limits → their own cards: node sum · 不限.
+- 19: open region / 全部用户 user = one frame: 1.5 px border rgb(region / 0.5) (dark 0.55), tint 0.045 (dark
+  0.07), radius 15 px, grows outwards (−6 px) so the header does not move; collapsed = the old pill.
+- Phones: names wrap with `text-wrap: balance` (no lone 「B」); 99u fits one line at 390 px.
+- Gates: tsc clean; eslint 0 on the 5 changed TS files; `npm run build` OK (A + B); go test ./... all ok
+  (handler TestRuleAlertsEndToEnd failed once in the full run, passed on re-run and alone on base + branch —
+  simulated-time flake, unrelated); new repo test TestLandingOwnersTrafficMatchesUserCard + contract step 4.
+- Lab: branch paneld + dist on a prod DB copy (netns), read-only prod snapshot; lab-only test-v2 caps / pool /
+  grants and overlays (共享暂停 / 停用 / 已到期 / 10 slots / 直连 / WARP / chain failed) — labelled in the
+  gallery. Checks A 83/83, B 47/47. Gallery section 「第三轮」 at the top of :8791/my-nodes-v3/.

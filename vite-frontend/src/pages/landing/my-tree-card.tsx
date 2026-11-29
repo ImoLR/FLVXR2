@@ -28,17 +28,261 @@ import {
 import { cn } from "@/lib/utils";
 
 // Plan 339 — 我的节点 v3 server card. Every server (with or without nodes)
-// has the same four rows: ① flag · name · status · ⚠ … ＋ 节点 · ⋯,
-// ② information chips (共享 / 双向 · 1× / 协议 · N), ③ 「出口：…」,
-// ④ 「N 个节点 · 已用 X GB」 (「还没有节点」). Warnings never sit in the chip
-// line: they are listed behind ONE ⚠ per server (popover with the jump);
-// server facts + admin actions behind ONE 「⋯」.
+// has the same rows: ① flag · name · status · ⚠ … 「＋ 节点」 (with the
+// viewer's slots) · ⋯, ② information chips (共享 / 双向 · 1× / 协议 · N, and on
+// desktop the 出口 chip), ③ phones: the 出口 chip, ④ the traffic chip + bar.
+// Round 3: no small text line at all — the node count lives in the slots,
+// the traffic in the bar. Warnings never sit in the chip line: they are
+// listed behind ONE ⚠ per server (popover with the jump); server facts +
+// admin actions behind ONE 「⋯」.
 
-/** The viewer's traffic cap on one server (users, POST /traffic/servers). */
+/**
+ * The card owner's traffic on one server (plan 339 r3, same numbers as the
+ * 主页 「服务器流量」 card = what enforcement counts): 本期已用 (billed: 单向 /
+ * 双向 × 倍率) and the per-server limit (user_server_quota own value or the
+ * server's 每人默认限额; 0 = 不限), plus the 流量池 the server is in.
+ */
 export interface ServerCap {
   used: number;
   limit: number;
+  pool?: { name: string; used: number; limit: number; paused: boolean };
+}
+
+/** Bar colour steps = the quota-watch TG steps (80 / 95 / 100 %). */
+export const METER_WARN = 0.8;
+export const METER_HIGH = 0.95;
+
+export type MeterLevel = "ok" | "warn" | "high" | "none";
+
+export interface TrafficMeter {
+  used: number;
+  /** 0 = 不限 (no bar) */
+  limit: number;
+  /** the bar shows this 流量池 (it is closer to its limit than the server's own) */
   pool?: string;
+  ratio: number;
+  level: MeterLevel;
+}
+
+const meterLevel = (ratio: number): MeterLevel =>
+  ratio >= METER_HIGH ? "high" : ratio >= METER_WARN ? "warn" : "ok";
+
+/**
+ * The one number the bar shows: the limit that cuts first — the server's own
+ * limit or its 流量池 (a paused pool counts as full). No limit → 「不限」 with
+ * the owner's 本期已用 (`fallbackUsed` = the sum of their nodes here when no
+ * counter row exists, e.g. admin accounts).
+ */
+export function trafficMeter(
+  cap: ServerCap | undefined,
+  fallbackUsed: number,
+): TrafficMeter {
+  const own = cap && cap.limit > 0 ? cap.used / cap.limit : -1;
+  const pool =
+    cap?.pool && cap.pool.limit > 0
+      ? Math.max(cap.pool.used / cap.pool.limit, cap.pool.paused ? 1 : 0)
+      : -1;
+
+  if (cap?.pool && pool > own)
+    return {
+      used: cap.pool.used,
+      limit: cap.pool.limit,
+      pool: cap.pool.name || "流量池",
+      ratio: pool,
+      level: meterLevel(pool),
+    };
+  if (cap && own >= 0)
+    return {
+      used: cap.used,
+      limit: cap.limit,
+      ratio: own,
+      level: meterLevel(own),
+    };
+
+  return {
+    used: cap ? cap.used : fallbackUsed,
+    limit: 0,
+    ratio: 0,
+    level: "none",
+  };
+}
+
+/**
+ * Row ④ — the traffic chip: 「已用 X GB / 总 Y GB」 + a thin bar (green, amber
+ * ≥ 80 %, red ≥ 95 %); a 流量池 says so; no limit = 「已用 X GB · 不限」 over
+ * an empty track. Same size on every card.
+ */
+export function ServerTrafficBar({ meter }: { meter: TrafficMeter }) {
+  const capped = meter.limit > 0;
+  const pct = capped ? Math.min(100, meter.ratio * 100) : 0;
+  const shown = capped
+    ? `${Math.min(999, Math.floor(meter.ratio * 100))}%`
+    : "";
+
+  return (
+    <div
+      className="flvx-traffic"
+      data-server-row="traffic"
+      data-traffic-level={meter.level}
+      data-traffic-pool={meter.pool ? "" : undefined}
+      title={
+        capped
+          ? `${meter.pool ? `流量池「${meter.pool}」（池里的服务器合计）` : "这台服务器"}本期已用 ${landingGB(meter.used)} GB，总 ${landingGB(meter.limit)} GB（计费流量：单向 / 双向 × 倍率，用完会暂停）`
+          : `这台服务器本期已用 ${landingGB(meter.used)} GB，不限流量`
+      }
+    >
+      <div className="flvx-traffic-text">
+        {meter.pool && <span className="flvx-traffic-tag">流量池</span>}
+        <span className="min-w-0 truncate">
+          已用 {landingGB(meter.used)} GB
+          {capped ? (
+            <>
+              <span className="flvx-traffic-sep"> / </span>总{" "}
+              {landingGB(meter.limit)} GB
+            </>
+          ) : (
+            <>
+              <span className="flvx-traffic-sep"> · </span>不限
+            </>
+          )}
+        </span>
+        {capped && <span className="ml-auto shrink-0 pl-1">{shown}</span>}
+      </div>
+      <div aria-hidden className="flvx-traffic-track">
+        {capped && (
+          <div
+            className="flvx-traffic-fill"
+            style={{
+              width: `${meter.used > 0 ? Math.max(pct, 1.5) : 0}%`,
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The card owner's node slots on one server: used / 每人最多 and how many can
+ * still be made here (users: myRemaining, which also counts the total cap).
+ */
+export interface NodeSlots {
+  used: number;
+  per: number;
+  left: number;
+}
+
+export function nodeSlots(
+  server: LandingServer,
+  used: number,
+  own: boolean,
+): NodeSlots {
+  const per = Math.max(1, server.maxNodesPerUser || 1);
+  const room = Math.max(0, per - used);
+  const left =
+    own && server.myRemaining !== undefined
+      ? Math.min(server.myRemaining, room)
+      : room;
+
+  return { used, per, left };
+}
+
+export const slotsText = (slots: NodeSlots) => `${slots.used}/${slots.per}`;
+
+/** Option A (default): one pip per slot — filled = used, ring = still free, faint = held back by the total cap. Option B (lab build VITE_SLOT_STYLE=count): 「1/3」. */
+export const SLOT_STYLE: "pips" | "count" =
+  import.meta.env.VITE_SLOT_STYLE === "count" ? "count" : "pips";
+
+export function SlotPips({
+  slots,
+  tone,
+}: {
+  slots: NodeSlots;
+  /** on = inside the solid green button; soft = the read-only meter */
+  tone: "on" | "soft";
+}) {
+  if (SLOT_STYLE === "count" || slots.per > 5 || slots.used > slots.per)
+    return (
+      <span
+        className={cn(
+          "flvx-slot-count tabular-nums",
+          tone === "on" ? "flvx-slot-count-on" : "flvx-slot-count-soft",
+        )}
+        data-slot-count={slotsText(slots)}
+      >
+        {slotsText(slots)}
+      </span>
+    );
+
+  return (
+    <span
+      aria-hidden
+      className={cn("flvx-slot-pips", tone === "soft" && "flvx-slot-pips-soft")}
+      data-slot-pips={slotsText(slots)}
+    >
+      {Array.from({ length: slots.per }, (_, i) => (
+        <span
+          key={i}
+          className={
+            i < slots.used
+              ? "flvx-pip flvx-pip-used"
+              : i < slots.used + slots.left
+                ? "flvx-pip flvx-pip-free"
+                : "flvx-pip flvx-pip-held"
+          }
+        />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Why 「＋ 节点」 cannot be used here (null = it can). 「off」 = the server
+ * refuses everyone right now (停用 / 已过可用期 / 共享暂停 / 扫描禁用, a rose
+ * 🔒 pill); 「full」 = the owner's slots are used up (a solid amber
+ * 「已满 n/n」 / 「总数已满」). `short` fits a 360 px phone.
+ */
+export interface CreateBlock {
+  kind: "off" | "full";
+  reason: string;
+  short: string;
+}
+
+export function createBlock(
+  server: LandingServer,
+  admin: boolean,
+  now: number,
+  slots?: NodeSlots,
+): CreateBlock | null {
+  const off = (reason: string, short: string): CreateBlock => ({
+    kind: "off",
+    reason,
+    short,
+  });
+
+  if (server.status !== "active")
+    return off("这台服务器已停用，暂不能创建节点", "已停用");
+  if (server.availableUntil && server.availableUntil <= now)
+    return off("这台服务器已过可用期，不能再创建节点", "已到期");
+  if (server.sharedAvailable === false)
+    return off("妙妙屋共享暂不可用，暂不能创建节点", "共享暂停");
+  if (!admin && server.scanCreateBlocked)
+    return off(server.scanCreateBlocked, "扫描禁用");
+  if (slots && slots.left === 0)
+    return slots.used >= slots.per
+      ? {
+          kind: "full",
+          reason: `已满：这台服务器每人最多 ${slots.per} 个节点，已建 ${slots.used} 个（删掉一个才能再建）`,
+          short: `已满 ${slotsText(slots)}`,
+        }
+      : {
+          kind: "full",
+          reason:
+            "你的节点总数已到上限：删掉其他服务器上的节点，或请管理员调高上限",
+          short: "总数已满",
+        };
+
+  return null;
 }
 
 export type WarningAction = "settings" | "shared" | "node" | "server";
@@ -71,14 +315,15 @@ export function serverWarnings({
   attention,
   problems,
   now,
-  cap,
+  meter,
 }: {
   server: LandingServer;
   admin: boolean;
   attention: AdminAttention | null;
   problems: Map<NodeProblemKey, LandingNode[]>;
   now: number;
-  cap?: ServerCap;
+  /** the owner's traffic bar (a limited one at ≥ 80 % / ≥ 95 % is a warning) */
+  meter?: TrafficMeter;
 }): ServerWarning[] {
   const out: ServerWarning[] = [];
 
@@ -155,11 +400,11 @@ export function serverWarnings({
       level: soon === "已过可用期" ? "error" : "warn",
       text: `服务器${soon === "已过可用期" ? "已过可用期" : soon}（可用至 ${landingDate(server.availableUntil)}）`,
     });
-  if (cap && cap.limit > 0 && cap.used >= cap.limit * 0.9)
+  if (meter && meter.limit > 0 && meter.ratio >= METER_WARN)
     out.push({
       key: "cap",
-      level: cap.used >= cap.limit ? "error" : "warn",
-      text: `${cap.used >= cap.limit ? "本期流量已用完" : "本期流量已用 90% 以上"}：${landingGB(cap.used)} / ${landingGB(cap.limit)} GB${cap.pool ? `（流量池「${cap.pool}」）` : ""}`,
+      level: meter.ratio >= METER_HIGH ? "error" : "warn",
+      text: `${meter.ratio >= 1 ? "本期流量已用完" : `本期流量已用 ${Math.floor(meter.ratio * 100)}%`}：${landingGB(meter.used)} / ${landingGB(meter.limit)} GB${meter.pool ? `（流量池「${meter.pool}」）` : ""}`,
     });
 
   return out;
@@ -380,9 +625,12 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 export function ServerInfoChips({
   server,
   admin,
+  children,
 }: {
   server: LandingServer;
   admin: boolean;
+  /** desktop: the 出口 chip ends this row */
+  children?: ReactNode;
 }) {
   const ratio = Number(server.trafficRatio ?? 1);
   const flow = server.flowType === 2 ? "双向" : "单向";
@@ -416,16 +664,17 @@ export function ServerInfoChips({
       <span data-server-protocols={protocols.join(",")}>
         <ProtocolPill compact protocols={protocols} />
       </span>
+      {children}
     </div>
   );
 }
 
 /**
- * Row ③ — 「出口：…」 always (直连 too). All of the viewer's nodes here
- * chained to the same 外部节点 → 「链式代理 → X」 (orange, failed red); else
- * the server's default outbound in the 出口 family.
+ * The 出口 chip, icon first: 「[icon] 出口：强制 IPv4」 (直连 too). All of the
+ * viewer's nodes here chained to the same 外部节点 → 「出口：链式代理 → X」
+ * (orange, failed red); else the server's default outbound in the 出口 family.
  */
-export function ServerEgressLine({
+export function ServerEgressChip({
   server,
   nodes,
   admin,
@@ -444,21 +693,16 @@ export function ServerEgressLine({
   const label = server.egressLabel || "直连";
 
   return (
-    <div
-      className="flex min-h-[18px] min-w-0 items-center gap-1 text-xs"
-      data-server-row="egress"
-    >
-      <span className="shrink-0 text-default-500">出口：</span>
-      <span className="flex min-w-0">
-        {chained ? (
-          <ChainPill node={failed || live[0]} />
-        ) : (
-          <EgressPill
-            label={label}
-            title={`出口：${label}${admin && server.egressRouted ? "（部分流量按规则走其他出站）" : ""}`}
-          />
-        )}
-      </span>
-    </div>
+    <span className="flex min-w-0 max-w-full" data-server-egress="">
+      {chained ? (
+        <ChainPill prefix node={failed || live[0]} />
+      ) : (
+        <EgressPill
+          prefix
+          label={label}
+          title={`出口：${label}${admin && server.egressRouted ? "（部分流量按规则走其他出站）" : ""}`}
+        />
+      )}
+    </span>
   );
 }

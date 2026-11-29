@@ -243,6 +243,11 @@ func requiresAdmin(path string) bool {
 		return true
 	}
 
+	// Plan 339 r3: 我的节点 「全部用户」 — every user's per-server traffic.
+	if path == "/api/v1/traffic/landing-users" {
+		return true
+	}
+
 	if strings.HasPrefix(path, "/api/v1/api/v1/backup/") {
 		return true
 	}
