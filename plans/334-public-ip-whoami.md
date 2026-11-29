@@ -166,3 +166,14 @@ Fleet sweep 11-29 ~02:45 TW (read-only, `curl -4/-6 …/whoami` from each host, 
 - Extra live data 11-29: 马年 04:25:48 WS RST → report + DNS 04:25:49–50; 05:58 new session → DNS
   05:58:37; its IPv6 prefix change was found by the periodic check at 05:59:43 (panel + ip.sb) while the
   WS stayed on IPv4.
+
+## 11-30 04:00 TW live result (all five on fork.184 / PQS TW fork.185 = fork.183 agent code)
+- PQS TW: IPv4 changed ~04:05:10 (last panel frame 04:05:13) → WS pong timeout 04:05:49 → reconnect →
+  report 04:05:51 (36.232.29.146 → 36.232.12.84) → pqstw + pqs-tw updated 04:05:51 (~40 s end to end);
+  「TW」 / Soga diagnose 3/3 at 04:2x (33 / 31 ms).
+- Tcscloud Seednet: change ~04:05:3x → WS down 04:06:08 → report + DNS 04:06:15; a second change ~04:33
+  then no panel reachability for 11 min (19 dial attempts, vendor side) → report + DNS 04:45:12, 1 s after
+  the reconnect.
+- Fachost seednet 黑五: boil redial ProviderFailed both rounds (IP unchanged). Boil Hinet 马年: boil's
+  getIP got HTTP 400 from the Boil API (no change; boil-side issue, reported). Boil HKT 99u: not in boil.
+- Plan 334 DONE.
