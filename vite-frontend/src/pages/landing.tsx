@@ -467,24 +467,11 @@ const parseFocus = (value: string | null): FocusTarget | null => {
 const EXTERNAL_GROUP_KEY = "externals";
 const GLOW_MS = 15000;
 
-// Plan 348: the server layer of 我的节点 is flat — no box, no fill, no teal
-// "open" tint (only the chevron turns); the open server's node cards hang off
-// the teal tree line from under its chevron (styles/globals.css
-// `flvx-mytree-flat*`). The outer 地区 / 用户 frame is unchanged.
-const flatGroupClass = (collapsed: boolean): string =>
-  `flvx-mytree-flat${collapsed ? "" : " flvx-mytree-flat-open"}`;
-const flatHeadClass = (collapsed: boolean): string =>
-  `flvx-mytree-server-head flvx-mytree-flat-head flex items-center justify-between px-4 py-2.5 max-md:px-2 max-md:gap-1${collapsed ? "" : " flvx-mytree-flat-head-open"}`;
-
-// Sibling servers: "space" = a wider gap only (shipped); "line" = the same gap
-// split by one hairline (the gallery's alternative, user picks).
-const SERVER_SEPARATOR: "space" | "line" = "space";
-
-type ServerListItem = {
-  key: string | number;
-  node: ReactNode;
-  kind?: "server" | "divider";
-};
+// Plan 348 round 2: the 我的节点 server boxes (and the 外部节点 groups) keep
+// the fork.188 card + green open look — without the thick accent bar on the
+// left of an open box (styles/globals.css `flvx-mytree-box`). "thin" = the box
+// keeps its thin outline (shipped); "none" = no outline (gallery variant B).
+const SERVER_OUTLINE: "thin" | "none" = "thin";
 
 export default function LandingPage() {
   const admin = isAdmin();
@@ -1866,11 +1853,9 @@ export default function LandingPage() {
                 {flag}
               </span>
             )}
-            {/* Phones: a long name wraps (balanced lines, no lone last word) instead of 「Boil …」 (360 px).
-                Plan 348: desktop 15 px (was 14, smaller than the node names) — with no box the name tells the
-                servers apart; phones stay 14 px so a name wraps exactly as before (360 px). */}
+            {/* Phones: a long name wraps (balanced lines, no lone last word) instead of 「Boil …」 (360 px). */}
             <h2
-              className={`min-w-0 font-bold text-foreground ${h5 ? "line-clamp-3 text-sm leading-[18px] [overflow-wrap:anywhere] [text-wrap:balance] [word-break:keep-all]" : "truncate text-[15px]"}`}
+              className={`min-w-0 text-sm font-bold text-foreground ${h5 ? "line-clamp-3 leading-[18px] [overflow-wrap:anywhere] [text-wrap:balance] [word-break:keep-all]" : "truncate"}`}
               title={group.name}
             >
               {group.name}
@@ -1937,7 +1922,7 @@ export default function LandingPage() {
     return (
       <div
         key={group.key}
-        className={`${flatGroupClass(collapsed)} flvx-mytree-server${glowKey === group.key || glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        className={`${treeGroupWrapperClass(collapsed)} flvx-landing-user-group flvx-mytree-server flvx-mytree-box${glowKey === group.key || glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
         data-group-key={group.key}
         data-landing-server-group={group.key}
         data-mytree-server={group.serverId}
@@ -1947,7 +1932,7 @@ export default function LandingPage() {
       >
         <TreeGroupHeader
           guardTaps
-          className={flatHeadClass(collapsed)}
+          className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
         >
@@ -1968,13 +1953,12 @@ export default function LandingPage() {
             }))}
           />
         )}
-        {!collapsed && (
-          <TreeGroupFooter name={group.name} variant="flat" onToggle={toggle} />
-        )}
+        {!collapsed && <TreeGroupFooter name={group.name} onToggle={toggle} />}
       </div>
     );
   };
-  // Same (flat) row as a collapsed server with nodes; it does not open.
+  // Same frame + header as a collapsed server with nodes (no hover: it does
+  // not open).
   const renderServerEmpty = (group: NodeServerGroup, owner: CardOwner) => {
     const server = serverById.get(group.serverId);
 
@@ -1983,7 +1967,7 @@ export default function LandingPage() {
     return (
       <div
         key={group.key}
-        className={`${flatGroupClass(true)} flvx-mytree-server flvx-mytree-server-empty${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        className={`${treeGroupWrapperClass(true)} flvx-mytree-server flvx-mytree-server-empty flvx-mytree-box${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
         data-group-key={group.key}
         data-landing-server-card={server.source}
         data-landing-server-group={group.key}
@@ -1992,7 +1976,10 @@ export default function LandingPage() {
           ? { "data-attention-card": String(server.id) }
           : {})}
       >
-        <div className={flatHeadClass(true)} data-group-header-static="">
+        <div
+          className={`${treeGroupHeaderClass(true).replace("hover:bg-default-200/50", "")} flvx-mytree-server-head`}
+          data-group-header-static=""
+        >
           {renderServerHead(group, server, "none", owner)}
         </div>
       </div>
@@ -2008,49 +1995,40 @@ export default function LandingPage() {
       <span className="h-px flex-1 bg-divider" />
     </div>
   );
-  // Servers of one list: with nodes, the quiet divider, then the servers
-  // without nodes (same row). Plan 339: one column, no indent, no lines.
-  // Plan 348: sibling servers are told apart by space (+ the bold name),
-  // not by boxes (`data-mytree-sep`, styles/globals.css).
+  // Servers of one list: with nodes first, then the servers without nodes
+  // (same card). Plan 339: one column, no indent, no lines. Plan 348 r2: no
+  // 「以下服务器还没有节点」 divider — an empty server's ＋节点 and slot pips
+  // already say it; only a list with a `label` (全部用户 「以下服务器没有用户
+  // 节点」, servers outside every user frame) keeps its quiet divider.
   const serverItems = (
     withNodes: NodeServerGroup[],
     empty: NodeServerGroup[],
     level: "top" | "mid",
-    emptyText = "以下服务器还没有节点",
-    alwaysDivider = false,
+    label = "",
     owner: CardOwner = meOwner,
-  ): ServerListItem[] => [
+  ) => [
     ...withNodes.map((group) => ({
       key: group.key,
       node: renderServerGroup(group, level, owner),
     })),
-    // The divider only separates: no servers with nodes above → no divider.
-    ...(empty.length && (withNodes.length || alwaysDivider)
-      ? [
-          {
-            key: `divider:${emptyText}`,
-            node: divider(emptyText),
-            kind: "divider" as const,
-          },
-        ]
+    ...(label && empty.length
+      ? [{ key: `divider:${label}`, node: divider(label) }]
       : []),
     ...empty.map((group) => ({
       key: group.key,
       node: renderServerEmpty(group, owner),
     })),
   ];
-  const serverList = (items: ServerListItem[], className = "") => (
+  const serverList = (
+    items: { key: string | number; node: ReactNode }[],
+    className = "",
+  ) => (
     <div
-      className={`flvx-mytree-servers grid ${className}`}
-      data-mytree-sep={SERVER_SEPARATOR}
+      className={`flvx-mytree-servers grid gap-3 ${className}`}
       data-mytree-servers=""
     >
       {items.map((item) => (
-        <div
-          key={item.key}
-          className="min-w-0"
-          data-mytree-item={item.kind ?? "server"}
-        >
+        <div key={item.key} className="min-w-0">
           {item.node}
         </div>
       ))}
@@ -2115,7 +2093,7 @@ export default function LandingPage() {
     meta: ReactNode;
     metaPhone?: ReactNode;
     footerName: string;
-    items: ServerListItem[];
+    items: { key: string | number; node: ReactNode }[];
     data: Record<string, string>;
   }) => (
     <section
@@ -2324,24 +2302,17 @@ export default function LandingPage() {
       (sum, card) => sum + (externalCards.kids.get(card.key)?.length || 0),
       0,
     );
-    // Plan 348: under a 全部用户 user it sits among the servers → flat like
-    // them; 只看我的 keeps the boxed top-level group (a region's sibling).
-    const flat = level === "mid";
 
     return (
       <div
         key={key}
-        className={`${flat ? flatGroupClass(collapsed) : treeGroupWrapperClass(collapsed)} flvx-mytree-ext`}
+        className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-ext flvx-mytree-box`}
         data-group-key={key}
         data-mytree-external-group={key}
       >
         <TreeGroupHeader
           guardTaps
-          className={
-            flat
-              ? flatHeadClass(collapsed)
-              : `${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`
-          }
+          className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
           collapsed={collapsed}
           onToggle={toggle}
         >
@@ -2402,13 +2373,7 @@ export default function LandingPage() {
             }))}
           />
         )}
-        {!collapsed && (
-          <TreeGroupFooter
-            name={title}
-            variant={flat ? "flat" : "group"}
-            onToggle={toggle}
-          />
-        )}
+        {!collapsed && <TreeGroupFooter name={title} onToggle={toggle} />}
       </div>
     );
   };
@@ -2545,6 +2510,7 @@ export default function LandingPage() {
           data-mytree-layout={
             !mineOnly ? "users" : mineRegionMode ? "regions" : "flat"
           }
+          data-mytree-outline={SERVER_OUTLINE}
         >
           {mineOnly &&
             mineRegionMode &&
@@ -2569,7 +2535,6 @@ export default function LandingPage() {
                 allTree.bare,
                 "mid",
                 `以下服务器没有用户节点 · ${allTree.bare.length} 台`,
-                true,
               ),
             )}
         </div>

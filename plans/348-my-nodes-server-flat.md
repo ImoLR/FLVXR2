@@ -83,3 +83,28 @@ Out of scope: 服务器 page (/node), 转发 / 隧道 / 利群汇聚, node card 
 ## Status
 
 Built, not released (user 11-30: ship later with other changes). Not tagged, nothing written to prod, no OTA.
+
+---
+
+# Round 2 (user feedback 11-30 TW on round 1)
+
+「服务器本身那个绿色的背景就没有了，这样服务器跟下面的节点层次感就不强了，看起来像一坨挤在一团」 — round 1 went too far.
+Build + screenshots only (no release, no tag, no prod writes, no OTA).
+
+1. Bring the fork.188 server look back (card, green open header / border / 「收起 · 名称」 footer, sticky open header, hover tint),
+   light + dark. Reference = branch maintenance/3.0.27-fork.188-phone-entry.
+2. Remove only the thick bar on the far left of an open server (3 px `::before` accent). A (main) = fork.188 minus that bar,
+   thin outline kept; B = same without the thin outline. Both in the gallery, recommend one.
+3. Remove the 「以下服务器还没有节点」 divider (text + line) in 我的节点; empty servers simply follow, servers with nodes first.
+4. Keep: 地区 / 用户 frames unchanged, node line from the chevron (teal), 全部用户 外部节点 group treated like a server.
+5. Light + dark; 390 + 360 px phone + desktop.
+
+## Round 2 tasks
+
+- [x] Plan section + restore landing.tsx / tree-group.tsx / globals.css to fork.188 (34d6f364)
+- [x] Code: no left accent bar on 我的节点 server / 外部节点 boxes; divider text gone; outline variant switch (A/B)
+- [x] Gates: tsc, build, eslint + prettier on changed files
+- [ ] Lab (prod-DB copy, netns, read-only prod snapshot overlay): fork.188 | round 1 | round 2 A | B shots + checks
+- [ ] Gallery 「第二轮」 section on top of /root/mmwx-preview/my-nodes-server-flat/
+- [ ] Commit, push, CI green
+- [ ] Delete lab DB copy; summary
