@@ -1,32 +1,20 @@
-import type { ReactNode } from "react";
-import type { ChipLineItem } from "./server-card";
-
-import { ChevronDown, Info } from "lucide-react";
-
-import { NODE_PROBLEMS, NodeProblemKey, NodeServerGroup } from "./admin-groups";
-import { EgressPill, Pill } from "./pill";
+import { NodeProblemKey, NodeServerGroup } from "./admin-groups";
+import { Pill } from "./pill";
 import { TreeExternalCard } from "./my-tree";
 
 import {
   LandingNode,
   LandingServer,
-  landingCreatableProtocols,
   landingDate,
   landingGB,
   landingProtocolLabel,
   landingServerModeLabel,
 } from "@/api/landing";
-import {
-  Dropdown,
-  DropdownMenu,
-  DropdownTrigger,
-} from "@/shadcn-bridge/heroui/dropdown";
 import { compareRegions, regionFlag, regionName } from "@/utils/region";
 
 // Plan 333 — 我的节点 round 3. Levels: 地区 (or, admin 全部用户, 用户) →
-// 服务器 → 节点 → 转发. The server row only carries what is informative
-// (出站 when not plain 直连, 倍率 ≠ 1×, 单向, 妙妙屋共享, problems); the rest
-// (来源, 计费, 协议, 流量, 连接, 每人最多, 可用至 …) sits behind the row's ⓘ.
+// 服务器 → 节点 → 转发. Plan 339: the server card itself lives in
+// my-tree-card.tsx (4 rows, ⚠ popover, 「⋯」 menu); grouping helpers here.
 
 /**
  * When the user / admin 只看我的 list gets the 地区 layer: at least
@@ -224,277 +212,19 @@ export function availableSoon(server: LandingServer, now: number) {
   return days <= 0 ? "已过可用期" : `${days} 天后到期`;
 }
 
-/** Billing chip text: only 单向 and / or a ratio ≠ 1×. */
-function billingText(server: LandingServer) {
-  const oneWay = server.flowType !== 2;
-  const ratio = Number(server.trafficRatio ?? 1);
-  const parts = [
-    ...(oneWay ? ["单向"] : []),
-    ...(ratio !== 1 ? [`${ratio}×`] : []),
-  ];
-
-  return parts.join(" · ");
-}
-
-/** The informative chips of a server row (problems pinned first). */
-export function serverRowChips(
-  server: LandingServer,
-  admin: boolean,
-  problems: Map<NodeProblemKey, LandingNode[]>,
-  now: number,
-  /** card: 计费 and 可用至 go to the card's fact grid instead. */
-  { facts = false }: { facts?: boolean } = {},
-): ChipLineItem[] {
-  const items: ChipLineItem[] = [];
-  const pill = (
-    key: string,
-    tone: Parameters<typeof Pill>[0]["tone"],
-    text: string,
-    title: string,
-    options: { pin?: boolean; short?: string } = {},
-  ) =>
-    items.push({
-      key,
-      label: title,
-      pin: options.pin,
-      node: (
-        <Pill title={title} tone={tone}>
-          {text}
-        </Pill>
-      ),
-      short: options.short ? (
-        <Pill title={title} tone={tone}>
-          {options.short}
-        </Pill>
-      ) : undefined,
-    });
-
-  if (admin) {
-    if (server.egress?.coreUpgradeRequired)
-      pill(
-        "core-upgrade",
-        "amber",
-        "Core 待升级",
-        "落地 Core 待升级：新版落地 Core 已下载，在「设置」里确认重启一次后生效",
-        { pin: true },
-      );
-    if (server.egress?.state === "error")
-      pill("egress-error", "red", "路由应用失败", "出站与路由应用失败", {
-        pin: true,
-      });
-    if (server.egress?.state === "restart_required")
-      pill("egress-restart", "amber", "路由待重启", "出站与路由待重启生效", {
-        pin: true,
-      });
-  }
-  for (const { key, tone, label } of NODE_PROBLEMS) {
-    const list = problems.get(key);
-
-    if (!list?.length) continue;
-    pill(
-      `problem-${key}`,
-      tone,
-      `${label} ${list.length}`,
-      `${label}：${list.map((node) => node.name).join("、")}`,
-      { pin: true },
-    );
-  }
-  const soon = facts ? "" : availableSoon(server, now);
-
-  if (soon)
-    pill(
-      "available",
-      "amber",
-      soon,
-      `服务器可用至 ${landingDate(server.availableUntil)}`,
-      { pin: true },
-    );
-  const egress = server.egressLabel || "直连";
-
-  // Round 2: the solid blue 出站 pill. Header rows: only when not plain 直连
-  // (round 1); the empty-server card always says what the outbound is.
-  if (facts || egress !== "直连") {
-    const title = `出站：${egress}${admin && server.egressRouted ? "（部分流量按规则走其他出站）" : ""}`;
-
-    items.push({
-      key: "egress",
-      label: title,
-      node: <EgressPill label={egress} title={title} />,
-    });
-  }
-  const billing = facts ? "" : billingText(server);
-
-  if (billing)
-    pill(
-      "billing",
-      "purple",
-      billing,
-      `计费：${server.flowType === 2 ? "双向" : "单向"} · 倍率 ${server.trafficRatio}×`,
-    );
-  if (admin && server.source === "shared")
-    pill("source", "purple", "妙妙屋共享", "来源：妙妙屋共享", {
-      short: "共享",
-    });
-  if (admin && server.chainOnly) {
-    const n = server.chainNodeCount ?? 0;
-
-    pill(
-      "chain",
-      "purple",
-      n ? `链式 · ${n}` : "链式",
-      `自动安装，只承载「我的外部节点」线路机加速，不对用户开放；在服务器页「启用为落地」可转为公开落地${n ? `；链式出口 ${n} 个` : ""}`,
-    );
-  }
-
-  return items;
-}
-
 /**
- * The empty-server card's fact grid (round 2: always the same 4 cells, so
- * every card reads alike): 计费 · 还可创建 (users) / 全部用户节点 (admin) ·
- * 可用至 (date or 永久) · 地区. No traffic / connections — those belong to a
- * node and show once one exists.
+ * The server's facts in its 「⋯」 menu (plan 339; the old ⓘ). Admin:
+ * 「全部用户已用」 = every user's nodes on the server (fork.180's 「计费流量」);
+ * the card's own line counts only the viewer's nodes.
  */
-export function serverCardFacts(
-  server: LandingServer,
-  admin: boolean,
-  region: string,
-): { key: string; label: string; value: string; tone?: "warn" | "danger" }[] {
-  const facts: {
-    key: string;
-    label: string;
-    value: string;
-    tone?: "warn" | "danger";
-  }[] = [
-    {
-      key: "billing",
-      label: "计费",
-      value: `${server.flowType === 2 ? "双向" : "单向"} · ${server.trafficRatio ?? 1}×`,
-    },
-  ];
-
-  if (admin) {
-    if (!server.chainOnly)
-      facts.push({
-        key: "remaining",
-        label: "全部用户节点",
-        value: `${server.nodeCount ?? 0} 个 · 每人最多 ${server.maxNodesPerUser}`,
-      });
-  } else if (server.scanCreateBlocked)
-    facts.push({
-      key: "remaining",
-      label: "还可创建",
-      value: "暂不能新建",
-      tone: "danger",
-    });
-  else if (server.myRemaining !== undefined)
-    facts.push(
-      server.myRemaining === 0
-        ? {
-            key: "remaining",
-            label: "还可创建",
-            value: "已达上限",
-            tone: "warn",
-          }
-        : {
-            key: "remaining",
-            label: "还可创建",
-            value: `${server.myRemaining} 个`,
-          },
-    );
-  facts.push({
-    key: "until",
-    label: "可用至",
-    value: server.availableUntil ? landingDate(server.availableUntil) : "永久",
-    ...(server.availableUntil && server.availableUntil < Date.now()
-      ? { tone: "danger" as const }
-      : {}),
-  });
-  facts.push({
-    key: "region",
-    label: "地区",
-    value: [regionFlag(region), regionName(region)].filter(Boolean).join(" "),
-  });
-
-  return facts;
-}
-
-/** Card label of a protocol: short, but 「VLESS Reality」 stays readable. */
-const cardProtocolLabel = (protocol: string) =>
-  protocol === "vless_reality_vision"
-    ? "VLESS Reality"
-    : protocol === "vless_enc"
-      ? "VLESS Enc"
-      : landingProtocolLabel(protocol);
-
-/**
- * Round 2: the protocols this user can pick on the server (same list as the
- * 创建节点 dialog), one pink pill each; more than 4 → the first 4 + 「+N」
- * (tap / click lists them all).
- */
-export function ServerProtocolPills({ server }: { server: LandingServer }) {
-  const list = landingCreatableProtocols(server);
-
-  if (!list.length)
-    return (
-      <p className="text-xs text-default-400" data-server-protocols="">
-        暂无（服务器暂不可用）
-      </p>
-    );
-  const shown = list.slice(0, 4);
-  const rest = list.slice(4);
-
-  return (
-    <div
-      className="flex min-w-0 flex-wrap items-center gap-1"
-      data-server-protocols={list.join(",")}
-    >
-      {shown.map((protocol) => (
-        <Pill key={protocol} title={landingProtocolLabel(protocol)} tone="pink">
-          {cardProtocolLabel(protocol)}
-        </Pill>
-      ))}
-      {rest.length > 0 && (
-        <Dropdown>
-          <DropdownTrigger>
-            <button
-              aria-label={`另外 ${rest.length} 种协议：${rest.map(landingProtocolLabel).join("、")}`}
-              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full bg-pink-500/10 px-2 text-xs font-semibold leading-[18px] text-pink-700 hover:bg-pink-500/20 dark:bg-pink-400/15 dark:text-pink-300"
-              data-server-protocols-more=""
-              title={list.map(landingProtocolLabel).join("、")}
-              type="button"
-            >
-              +{rest.length} 种
-              <ChevronDown aria-hidden className="h-3 w-3" />
-            </button>
-          </DropdownTrigger>
-          <DropdownMenu aria-label="可选协议">
-            <div className="flvx-landing max-w-[80vw] space-y-1.5 p-2">
-              <p className="text-xs text-default-500">
-                可选协议（{list.length}）
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {list.map((protocol) => (
-                  <Pill key={protocol} tone="pink">
-                    {landingProtocolLabel(protocol)}
-                  </Pill>
-                ))}
-              </div>
-            </div>
-          </DropdownMenu>
-        </Dropdown>
-      )}
-    </div>
-  );
-}
-
-/** The facts the row no longer prints (admin: everything the old card had). */
 export function serverInfoFacts(
   server: LandingServer,
   admin: boolean,
+  cap?: { used: number; limit: number; pool?: string },
 ): [string, string][] {
   const facts: [string, string][] = [];
   const shared = server.source === "shared";
+  const region = (server.region || "").toUpperCase();
 
   if (admin) {
     const mode = shared
@@ -510,12 +240,17 @@ export function serverInfoFacts(
           : "FLVX 自有落地",
     ]);
   }
+  if (region)
+    facts.push([
+      "地区",
+      [regionFlag(region), regionName(region)].filter(Boolean).join(" "),
+    ]);
   facts.push([
     "计费",
     `${server.flowType === 2 ? "双向" : "单向"} · ${server.trafficRatio}×`,
   ]);
   facts.push([
-    "出站",
+    "出口",
     `${server.egressLabel || "直连"}${admin && server.egressRouted ? "（部分流量按规则走其他出站）" : ""}`,
   ]);
   const protocols = server.protocols || [];
@@ -525,7 +260,7 @@ export function serverInfoFacts(
   if (admin) {
     const total = server.totalConnections ?? server.connections ?? 0;
 
-    facts.push(["计费流量", `${landingGB(server.usedBytes)} GB`]);
+    facts.push(["全部用户已用", `${landingGB(server.usedBytes)} GB`]);
     facts.push([
       "实时连接",
       server.inboundKnown
@@ -551,59 +286,15 @@ export function serverInfoFacts(
               : ` · 还可创建 ${server.myRemaining}`
       }`,
     ]);
+    if (cap && cap.limit > 0)
+      facts.push([
+        "本期流量",
+        `${landingGB(cap.used)} / ${landingGB(cap.limit)} GB${cap.pool ? `（流量池「${cap.pool}」）` : ""}`,
+      ]);
   }
   facts.push(["可用至", landingDate(server.availableUntil)]);
 
   return facts;
-}
-
-/** ⓘ on the server row: the facts above in a small menu (tap / click). */
-export function ServerInfoButton({
-  server,
-  admin,
-}: {
-  server: LandingServer;
-  admin: boolean;
-}) {
-  const facts = serverInfoFacts(server, admin);
-
-  return (
-    <Dropdown placement="bottom-end">
-      <DropdownTrigger>
-        <button
-          aria-label={`服务器信息：${server.name}`}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-500/10 text-slate-600 hover:bg-slate-500/20 dark:bg-slate-400/15 dark:text-slate-300"
-          data-server-info=""
-          title="服务器信息"
-          type="button"
-        >
-          <Info size={15} />
-        </button>
-      </DropdownTrigger>
-      <DropdownMenu>
-        <div
-          className="flvx-landing w-[min(20rem,86vw)] p-2.5"
-          data-server-info-panel=""
-        >
-          <p className="mb-1.5 truncate text-sm font-bold">{server.name}</p>
-          <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
-            {facts.map(([label, value]) => (
-              <InfoFact key={label} label={label} value={value} />
-            ))}
-          </dl>
-        </div>
-      </DropdownMenu>
-    </Dropdown>
-  );
-}
-
-function InfoFact({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <>
-      <dt className="text-default-500">{label}</dt>
-      <dd className="min-w-0 break-words text-foreground">{value}</dd>
-    </>
-  );
 }
 
 /** Why 创建节点 cannot be used here ("" = it can). */
@@ -618,10 +309,10 @@ export function createBlockReason(server: LandingServer, admin: boolean) {
   return "";
 }
 
-/** Round 2: the blocked 创建节点 button's own short label (why, in 2–5 字). */
+/** The blocked 「＋ 节点」 pill's own short label (why, ≤ 4 字: fits 360 px). */
 export function createBlockShort(server: LandingServer, admin: boolean) {
   if (server.status !== "active") return "已停用";
-  if (server.sharedAvailable === false) return "共享暂不可用";
+  if (server.sharedAvailable === false) return "共享暂停";
   if (!admin && server.scanCreateBlocked) return "扫描禁用";
   if (!admin && server.myRemaining === 0) return "已达上限";
 

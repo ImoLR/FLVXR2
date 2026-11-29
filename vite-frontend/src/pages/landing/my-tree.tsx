@@ -223,7 +223,9 @@ function KidRow({
           )}
           {!compact && <KidStatus forward={forward} />}
           <span className="shrink-0">
+            {/* Plan 339: 「复制链接 | ▦」 — every child row has its own QR. */}
             <ChainLinkButton
+              qr
               className="h-7 min-h-7 px-2"
               forward={forward}
               ring={glow}

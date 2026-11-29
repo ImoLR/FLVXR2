@@ -18,8 +18,8 @@ import {
 //   green  = online / 运行中 / 直连 / 剩余 > 7 天 / 长期有效
 //   slate  = offline / 已停用 / disabled / neutral info
 //   purple = 单向/双向 · 倍率, 规则 N, counts, 经规则转发, 妙妙屋共享
-//   teal   = other outbounds (rule actions); the 出站 chip itself is the
-//            solid blue EgressPill (plan 333 round 2)
+//   teal   = other outbounds (rule actions); the 出口 chip itself is the
+//            petrol-cyan EgressPill (plan 339)
 //   pink   = 协议
 //   cyan   = FLVX 自有落地 (same accent as the monitor tab)
 //   amber  = warnings (≤ 7 天, 待升级, 同步中 …)
@@ -116,15 +116,24 @@ export function Pill({
 }
 
 /**
- * Plan 333 round 2: 出站 (强制 IPv4 / 直连 / WARP / 强制 IPv6 …) = ONE solid
- * blue pill with white text wherever it shows (server header, empty-server
- * card, node card when it differs, phone node detail). The user asked for an
- * eye-catching colour that no other chip uses: green = 在线/正常, orange =
- * 链式代理, pink = 协议, purple = 双向 / counts, teal / cyan = tinted info.
- * White on blue-600 ≈ 5.3:1 (WCAG AA) in light and dark mode.
+ * Plan 339: the 出口 family (user: 「强制 IPv4」 not blue, still eye-catching,
+ * distinct from green 在线/正常/创建, orange 链式代理, pink 协议, purple 双向,
+ * amber 设置). One petrol-cyan family: every real choice (强制 IPv4 / 强制
+ * IPv6 / WARP / 代理 / FLVX 落地) = solid #007595 (Tailwind v4 cyan-700) with
+ * white text, ≈ 5.3:1 (WCAG AA) in light and dark mode; 直连 = the quiet
+ * member (tinted, cyan-800 / cyan-200 ink); 封锁 = red. Plan 333 round 2 had
+ * solid blue-600 here.
  */
 export const egressPillClass =
-  "bg-blue-600 text-white shadow-sm shadow-blue-700/25 dark:bg-blue-600 dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-blue-300/35";
+  "bg-[#007595] text-white shadow-sm shadow-cyan-900/25 dark:bg-[#007595] dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-cyan-200/35";
+
+export const egressQuietClass =
+  "bg-cyan-500/12 text-cyan-800 ring-1 ring-inset ring-cyan-600/20 dark:bg-cyan-400/12 dark:text-cyan-200 dark:ring-cyan-300/25";
+
+export type EgressKind = "strong" | "quiet" | "block";
+
+export const egressKind = (label?: string): EgressKind =>
+  !label || label === "直连" ? "quiet" : label === "封锁" ? "block" : "strong";
 
 export function EgressPill({
   label,
@@ -135,21 +144,29 @@ export function EgressPill({
   /** the outbound name, e.g. 「强制 IPv4」 ("" = 直连) */
   label?: string;
   title?: string;
-  /** show 「出站：」 before the name (node card override). */
+  /** show 「出口：」 before the name (node card override). */
   prefix?: boolean;
   className?: string;
 }) {
   const name = label || "直连";
+  const kind = egressKind(label);
+  const tone =
+    kind === "strong"
+      ? egressPillClass
+      : kind === "block"
+        ? landingToneClass.red
+        : egressQuietClass;
 
   return (
     <span
-      className={`${pillBase} ${egressPillClass} ${className}`}
+      className={`${pillBase} ${tone} ${className}`}
+      data-egress-kind={kind}
       data-landing-pill="egress"
-      title={title || `出站：${name}`}
+      title={title || `出口：${name}`}
     >
       <Globe aria-hidden className="h-3 w-3 shrink-0" strokeWidth={2.4} />
       <span className="min-w-0 truncate">
-        {prefix ? `出站：${name}` : name}
+        {prefix ? `出口：${name}` : name}
       </span>
     </span>
   );
