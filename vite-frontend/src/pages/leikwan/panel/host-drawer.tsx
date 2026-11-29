@@ -161,7 +161,8 @@ export function HostDetails({
                 title={`主机上还留着旧的手机备线文件（${s.phoneBackup.map((p) => p.note).join(" · ")}）；面板和 App 都不再用它`}
                 tone="slate"
               >
-                旧端口（不再使用） {s.phoneBackup.map((p) => p.port).join(" · ")}
+                旧端口（不再使用）{" "}
+                {s.phoneBackup.map((p) => p.port).join(" · ")}
               </Pill>
             </KV>
           )}

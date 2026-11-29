@@ -20,8 +20,8 @@ Task `app-phone-entry-one` (Claude xhigh worker, 11-29 night TW). Build + screen
 - [x] A3 换主入口 dialog, 手机本地 picked while not connected: one-line note + 「去连接」 (auto-connect on → connects at once)
 - [x] A4 server entry from 手机本地: setPhoneEntry("server"), toasts without 「断开」 wording (+ 「手机本地保持连接…」 when connected)
 - [x] A5 backend: 手机备线 (lkFilePhone) out of caps / whyAs / compare / ruleLimits / phone preview; CapPills; host drawer row hidden once retired; tests
-- [ ] A6 browser + normal user unchanged (one shot each)
-- [ ] Gates: tsc, build, eslint (changed files), go vet, go test handler + contract SQLite (+ PG -p 1 -timeout 60m), commit, push, CI green
+- [x] A6 browser + normal user unchanged (one shot each) — round 2: a7-browser-* + a7-user / b7-user (lab user test-344)
+- [x] Gates: tsc, build, eslint (changed files), go vet, go test handler + contract SQLite (+ PG -p 1 -timeout 60m), commit, push, CI green (details: round 2)
 
 ### B — App 1.0.11-panel
 - [x] B1 setEntry("server") only stores the entry (no ACTION_STOP)
@@ -30,29 +30,38 @@ Task `app-phone-entry-one` (Claude xhigh worker, 11-29 night TW). Build + screen
 - [x] B4 panel-flavor unit tests; signed APK + sha256 in runs/app-phone-entry-one/apk/ (no release)
 
 ### C — gallery (real data)
-- [ ] Lab panel on a prod-DB copy (unshare -n, no agents/DDNS/TG/share), App mode with the mocked bridge
-- [ ] Shots ①–⑦ (390 px, 100 % + 125 %, light + dark for main shots), before = prod fork.187 read-only
-- [ ] Gallery /root/mmwx-preview/app-phone-entry-one/ (Chinese captions); delete the DB copy
+- [x] Lab panel on a prod-DB copy (unshare -n, no agents/DDNS/TG/share), App mode with the mocked bridge
+- [x] Shots ①–⑦ (390 px, 100 % + 125 %, light + dark for main shots), before = prod fork.187 read-only
+- [x] Gallery /root/mmwx-preview/app-phone-entry-one/ (Chinese captions); delete the DB copy
 
 ### D — ops: retire 手机备线 ports
 - [x] Backups: host files/table/service (百度云广州, 火山广州 if reachable) + prod gost.db (.backup) under the run dir
 - [x] Confirm nothing uses 19263–19282 (phone plan, 利群原版 App code, subs, other forwards)
 - [x] Retire on 百度云广州 (+ 火山广州 if reachable); panel profile files.phone=false (no drift)
 - [x] After: 1926x no DNAT; one real round trip per 利群 line via 百度云广州; host page no drift; ROLLBACK.md
-- [ ] Ledger row 「344 + App 1.0.11-panel」 (待发布)
+- [x] Ledger row 「344 + App 1.0.11-panel」 (待发布) — updated in round 2
 
 ### Round 2 (task app-phone-entry-one-r2: finish gates, real APK, push + CI, lab 「之后」 shots + gallery)
 - [x] PG handler `TestRuleAlertsEndToEnd` (round 1 PG run: `forwards: []`): pre-existing timing flake — the test
       is SQLite-only (newFlowTestEnv) and fails on the base tree 69d3c4bd too (`-count=40` ×2: base 5/80, 344 3/80 + 1/10,
       different lines 355/379/399/407/414, always an empty send list = the 2 s idle wait misses the send). Not plan 344.
-- [ ] PG contract `-p 1 -timeout 60m` (round 1's PG log stopped before contract)
-- [ ] App panel-flavor unit tests: only the 14 known AppIconTest / BridgeNotificationTest failures
-- [ ] Real signed APK with the native cores (libultra-client.so arm64-v8a + x86_64 = the 1.0.10 libs), same cert, vc5 > vc4
-- [ ] Frontend build (tsc) + eslint on changed files after host-drawer.tsx's last edit; lab dist rebuilt
-- [ ] Commit plan doc, push FLVX branch, CI green (no tag); App branch pushed (e937557 already on origin)
-- [ ] Gallery: 「完整流程」 steps 1–8 first (before = fork.187 front + App 1.0.10 mock, after = branch + App 1.0.11 mock,
-      same lab DB copy, 125 % + 100 %), then ①–⑦ 「之后」 shots; every PNG checked; lab DB copies deleted
-- [ ] Ledger row updated; run-dir tmp cleaned
+- [x] PG contract `-p 1 -timeout 60m` (round 1's PG log stopped before contract): 769 s, all ok except
+      `TestUserAccessCleanupContract/postgres` (user_access_cleanup_contract_test.go:284 「after the last grant: names
+      active/,active/」) = pre-existing timing flake (plan 321 code, untouched by 344): reruns `-count` 5+5+15+15 per tree →
+      344 3/40, base 69d3c4bd 1/40, same line; CI's 「Go Backend PostgreSQL Contract」 job passed on the branch.
+- [x] App panel-flavor unit tests: 490 run, 14 failed = AppIconTest ×10 + BridgeNotificationTest ×4 (known, pre-existing);
+      PanelStateTest.infoNamesTheAppTheCoreAndTheReservedHook passes (round 1's run predates the test fix in e937557).
+- [x] Real signed APK with the native cores (libultra-client.so arm64-v8a + x86_64 = the 1.0.10 libs), same cert, vc5 > vc4:
+      runs/app-phone-entry-one/apk/imgamer-panel-1.0.11-panel-vc5-release.apk 14,382,226 B, sha256 0743a619…d60555b,
+      cert 6a78c0b2…0367 (= 1.0.10), versionCode 5 / 1.0.11-panel, v2+v3 + v4 idsig, check-apk-private --panel 0 hits.
+      Same byte size as 1.0.10 (same libs, dex +64 B, signing block padded to 4 KiB); dex hash differs.
+- [x] Frontend build (tsc) + eslint on changed files after host-drawer.tsx's last edit; lab dist rebuilt (eslint: 1 prettier warning in host-drawer.tsx fixed → 0)
+- [x] Commit plan doc, push FLVX branch, CI green (no tag); App branch pushed (e937557 already on origin) — CI run ids in the summary
+- [x] Gallery: 「完整流程」 steps 1–8 first (before = fork.187 front + App 1.0.10 mock, after = branch + App 1.0.11 mock,
+      same lab DB copy, 125 % + 100 %), then ①–⑦ 「之后」 shots; every PNG checked; lab DB copies deleted.
+      flow 120 PNG (lab/flow344.cjs + run-flow.sh, each pass on a fresh DB copy): before 19/19 ×2, after 21/21 ×2, 0 page errors;
+      items (shots344.cjs PHASE=after via run-items.sh) 38/38; user shots after lab setup fix (阿里广州 「在线」 loop needs ~1 s).
+- [x] Ledger row updated; run-dir tmp cleaned
 
 ## Notes
 - Pill wording (入口机 → 手机本地 row, unchanged from plan 301): 就绪 (connected, all forwards up) / 连接中 x/y (amber) /
@@ -69,3 +78,8 @@ Task `app-phone-entry-one` (Claude xhigh worker, 11-29 night TW). Build + screen
   built-in 备线 list (LabDestinations) and LogSwitchE2E0213Test (opt-in) dials 19263; pub and the im.gamer App never do.
 - Prod right after part D (still fork.187): 换主入口 百度云广州 → 阿里广州 = 0 lost / 0 gained already; fork.187 now lists
   「无手机备线」 on every entry's caps (cosmetic) until fork.188 drops the pill.
+- Round 2 (11-29 23:30 – 11-30 00:10 TW): the lab DB copy's 百度云广州 host snapshot is from 22:54 (before part D), so the
+  lab 入口机 → 百度云广州 details still list 「手机备线 旧端口（不再使用）」; prod after D has none (ops/host-list-after.json:
+  百度云广州 0, 火山广州 1 = 19047, untouched). The gallery caption says so.
+- Gallery http://104.145.236.29:8791/app-phone-entry-one/ — 「完整流程」 1–8 (125 % open, 100 % folded) first, then ①–⑦.
+  Lab scripts: runs/app-phone-entry-one/lab/{flow344.cjs, mockflow.js, run-flow.sh, run-items.sh, sheet.cjs, mksheets.py, gallery.py}.
