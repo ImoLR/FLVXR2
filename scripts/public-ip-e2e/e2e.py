@@ -292,7 +292,22 @@ table inet e2ecount {{
         assert self.ws_family(tag) == "IPv4", self.ws_family(tag)
         out = nsx(NS_NODE, "ss", "-Htn", "state", "established", "dst", f"{PAN_V4}:{PANEL_PORT}").stdout.split()
         port = [x for x in out if x.startswith(NODE_V4 + ":")][0].split(":")[1]
-        time.sleep(5)
+        # Hit the race on purpose: wait for a periodic check (the agent's whoami SYN over IPv4 at the
+        # router), then drop the WS and change the IP 45 s later. The next check comes 50-70 s after
+        # the previous one; the dead WS is noticed only 45 s after its last pong (pongs every 20 s),
+        # i.e. 70-90 s after that check -> the check sees the new IP while the WS is already dead.
+        # Other agent requests to the panel come right after connect: only a SYN >= 40 s after the
+        # connect report counts as the first periodic check (those start 50-70 s after connect).
+        t_conn, seen = time.time(), [self.syn_counts()[0]]
+
+        def periodic():
+            cur = self.syn_counts()[0]
+            if cur > seen[0] and time.time() - t_conn >= 40:
+                return True
+            seen[0] = cur
+            return False
+        self.wait("a periodic check", periodic, timeout=110, step=0.2)
+        time.sleep(45)
         t0 = time.time()
         nsx(NS_RTR, "nft", "insert", "rule", "inet", "e2ecount", "synfwd", "tcp", "sport", port, "ip", "saddr", NODE_V4, "drop")
         nsx(NS_RTR, "nft", "insert", "rule", "inet", "e2ecount", "synfwd", "tcp", "dport", port, "ip", "daddr", NODE_V4, "drop")
@@ -312,7 +327,11 @@ table inet e2ecount {{
                "agent_lines": [re.sub(r"\?[^ ]*", "", l)[:160] for l in log[-6:]]}
         self.stop(agent)
         self.wait("node offline", lambda: self.node_row()[2] == 0, timeout=40)
-        nsx(NS_RTR, "nft", "flush", "chain", "inet", "e2ecount", "synfwd")
+        for d in ("sport", "dport"):  # remove only the two drop rules (the SYN counters stay)
+            h = nsx(NS_RTR, "nft", "-a", "list", "chain", "inet", "e2ecount", "synfwd").stdout
+            for line in h.splitlines():
+                if f"tcp {d} {port}" in line and "drop" in line:
+                    nsx(NS_RTR, "nft", "delete", "rule", "inet", "e2ecount", "synfwd", "handle", line.rsplit("handle", 1)[1].strip())
         return res
 
     # ---- scenario ----
