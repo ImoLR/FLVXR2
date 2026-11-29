@@ -72,7 +72,7 @@ Stop-gap (kept): PQS TW + Fachost seednet 黑五 → 面板连接「优先 IPv4�
 - [x] OTA only the dynamic-IP nodes: PQS TW, Fachost seednet 黑五, Boil Hinet 马年, Boil HKT 99u,
       Tcscloud Seednet (idle → now; busy → 02–06 TW / quiet moment; never 03:45–04:25 TW);
       post-upgrade node checks
-- [ ] Live proof: Tcscloud Seednet has no IPv6 (no IPv6-WS test possible) → boil's 04:00 TW IP change
+- [x] Live proof: Tcscloud Seednet has no IPv6 (no IPv6-WS test possible) → boil's 04:00 TW IP change
       on PQS TW / Fachost / 马年 / Tcscloud with the new agent (journal + panel DDNS + CF API read)
 - [ ] Ledger → 已发布, memory notes, summary
 
@@ -150,6 +150,19 @@ Fleet sweep 11-29 ~02:45 TW (read-only, `curl -4/-6 …/whoami` from each host, 
   address is reported at once; unchanged values only when the 10-minute report is due). Unit tests
   TestPublicIPCheckerResendsReportLostWithItsSession / EverySessionReportsAChange; E2E `--silent N`
   (IPv4 WS silently dropped by the router + SNAT change, fixed vs fork.182 agent).
-- [ ] fork.183 release + panel swap
-- [ ] OTA fork.183: PQS TW, Fachost seednet 黑五 (back from rollback), Boil HKT 99u, Boil Hinet 马年,
-      Tcscloud Seednet
+- [x] fork.183 release: tag → c7a13784, Images 46185483551 success, Latest, 10 assets, gost-amd64
+      sha256 ok. Agent-only (fork.182 → 183 changes no panel code) → **no panel swap**; the fork.182
+      panel only OTAs its own version, so the verified release binary was installed directly
+      (work/install-183.sh: scp + sha256 check on the host + backup/restore-agent.sh + copy-and-rename +
+      restart flvxx only).
+- [x] Race proof (E2E `--silent`, 11-29 ~12:20 TW, drop the IPv4 WS 45 s after a periodic check):
+      fixed agent hit the race (「公网 IPv4 变化…已上报」 before 「WebSocket连接已关闭」) and resent at
+      reconnect (「重新上报公网 IP」) → reported + CF 39.7 s; fork.182 agent hit it and stayed on the old IP
+      for the full 240 s.
+- [x] fork.183 on all five, 11-29 12:32–12:34 TW: Tcscloud Seednet (182→183), Boil HKT 99u (182→183),
+      Boil Hinet 马年 (182→183), Fachost seednet 黑五 (176→183), PQS TW (177→183); landing Core PIDs
+      unchanged; 8 forwards 3/3 before and after, latency within ±3 ms. Backups
+      /root/flvxx-backup-20261129T0432*–0434*-pre-fork183/restore-agent.sh on each host.
+- Extra live data 11-29: 马年 04:25:48 WS RST → report + DNS 04:25:49–50; 05:58 new session → DNS
+  05:58:37; its IPv6 prefix change was found by the periodic check at 05:59:43 (panel + ip.sb) while the
+  WS stayed on IPv4.
