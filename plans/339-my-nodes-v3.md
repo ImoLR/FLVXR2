@@ -82,7 +82,7 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
 - [x] 19. Open region / user section = one rounded frame in the region colour (header + cards + 「收起」
       footer), light tint; collapsed keeps the pill; dark mode contrast.
 - [x] 20. Rounds 1–2 kept (⚠ popover, ⋯, 协议 · N, 订阅 bar, 复制链接 | ▦, whole-card tap, 转发页 「复制」).
-- [ ] R3-G. Gates: tsc, eslint changed files, build; go test (repo + handler) + contract; lab on a prod DB
+- [x] R3-G. Gates: tsc, eslint changed files, build; go test (repo + handler) + contract; lab on a prod DB
       copy (rare states forced in the copy, labelled); gallery section 「第三轮」 (①–⑧ + r2 ↔ r3 crop);
       lab copy deleted; commit, push, CI green; summary /root/flvx-workers/runs/my-nodes-v3-r3/summary.md.
 
@@ -169,4 +169,6 @@ fork.185). Build + screenshots only — no release, no tag, no prod write. User 
   simulated-time flake, unrelated); new repo test TestLandingOwnersTrafficMatchesUserCard + contract step 4.
 - Lab: branch paneld + dist on a prod DB copy (netns), read-only prod snapshot; lab-only test-v2 caps / pool /
   grants and overlays (共享暂停 / 停用 / 已到期 / 10 slots / 直连 / WARP / chain failed) — labelled in the
-  gallery. Checks A 83/83, B 47/47. Gallery section 「第三轮」 at the top of :8791/my-nodes-v3/.
+  gallery. Checks A 83/83, B 47/47. Gallery section 「第三轮」 at the top of :8791/my-nodes-v3/. Lab DB copy,
+  prod snapshot, lab paneld and dists deleted afterwards. Code commit f549caf9, CI 46259349048 green (incl.
+  Go Backend PostgreSQL Contract).
