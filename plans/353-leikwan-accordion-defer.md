@@ -20,6 +20,7 @@ Base: `maintenance/3.0.27-fork.191-leikwan-350-351` @ 0b51801b (prod fork.191). 
 - [x] Recordings (before | after) + 3-shot sequences + table → gallery /leikwan-accordion-defer/
 - [x] Commit, push, CI green, ledger row 353 (待发布)
 - [x] Delete lab DB copy + secrets; summary
+- [x] Released 11-30 23:28 TW as 3.0.27-fork.192 (user 「没什么问题，发布吧」; release doc plan 354)
 
 ## Notes
 - Mechanism (`pages/leikwan/panel/lk-accordion.ts`, `useLkAccordion(keys?)`): state = `open` (the last tapped row) +
