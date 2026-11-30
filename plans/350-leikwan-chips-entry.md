@@ -4,6 +4,8 @@ User 2026-11-30 ~18:20 TW (looking at the App 1.0.11-panel flow screenshots):
 1. 「小标签…总是用一些灰色…这个灰色毫无意义…一行前面三个是一个颜色，后面这一个是灰色」 — chip colours must mean something.
 2. 「修改」 and 「换主入口」 open the same dialog → 「修改就不需要了」.
 3. 换主入口 dropdown on the phone: the 手机本地 option fills the list — 「我不往上翻，我甚至都不知道下面还有其他选项」.
+4. (ADDENDUM 1, user 11-30 ~18:40 TW, round 2) 入口机 → 手机本地 「＋」: the four first-run cards —
+   「那四个小方块连接的时候…就每次都显示吧，然后试一下这个效果，每次都显示吧。」
 
 **Build + screenshots only.** No tag, no release, no prod writes. Goes into the next batch release after the user OKs the
 screenshots (「改完之后暂时跟其他的到时一起发布」). Frontend only; App 1.0.11-panel needs no new build (the page is the WebView).
@@ -21,6 +23,16 @@ worktree `/root/projects/flvxx/flvxx-350`. Gallery: http://104.145.236.29:8791/l
 - [x] Lab on a COPY of the prod DB (netns, no agents / DDNS / TG / share) + read-only prod shots → gallery with legend
 - [x] Commit, push, CI green
 - [x] Ledger row 350 (待发布), summary, delete the DB copy
+
+### Item 4 checklist (round 2)
+- [x] `phone-cards.tsx`: no localStorage (old `flvx_phone_card_done_*` / `_seen_*` keys removed once, not read); all 4 cards on
+      every mount; dismiss = this view only; battery / account ✓ state (green 已设置 / 已填) stays, tap still works
+- [x] Ring: one card at a time, skips ✓ cards; header comment = the new rule
+- [x] `phone-setup.tsx`: connect bar above the cards (连接 first), header comment
+- [x] Gates: tsc 0, build ok, eslint 0 errors on changed files
+- [x] Lab (prod DB copy, ports 19011–19013) → gallery section 「手机本地 关掉再打开 → 4 张卡片又出现」 (not connected + connected,
+      390 px 125 % first then 100 %, light + dark main shot) + re-shoot 3a–3f; checks: 4 cards after reopen and after reload, 0 errors
+- [x] Commit, push, CI green; ledger row 350 updated; summary; delete the DB copy
 
 ## Colour rule (coordinator decision, `LK` in shared.tsx)
 Grey only says off / none / not running. Same kind of information = same colour on every tab, drawer and dialog; within a
@@ -140,6 +152,40 @@ dialog is short, so at 390 px / 125 % the list got ~177–199 px — one 手机�
   Concept shot with the list capped at 220 px shows the hint (「下面还有 2 个入口 ↓」). Same select in grant mode and in the host
   drawer 「设为主入口…」 path (desktop shot 1g). 344/346 behaviour kept: offline not pickable, 手机本地 「去连接」 line, preview.
 
+## Item 4 — 手机本地 first-run cards every time (round 2, user 11-30 ~18:40 TW)
+Before (fork.190): `PhoneFirstRun` kept `flvx_phone_card_done_*` / `flvx_phone_card_seen_*` in the WebView's localStorage — a card
+read once (我知道了) never came back, and 电池 / 商家账号 retired unseen as soon as they were 无限制 / saved (or shattered when they
+became so on screen). On the user's phone all four were long gone.
+
+Now (`phone-cards.tsx`, `phone-setup.tsx`; frontend only, App 1.0.11-panel unchanged):
+- No storage at all. All four cards on every mount; the H5 「＋」 row renders its body only while open and the desktop drawer is a
+  Radix dialog (unmounts when closed), so each open of 手机本地 starts fresh. 我知道了 / shatter hides a card for this view only;
+  reopen or reload → four again, in 未连接 / 连接中 / 就绪 alike. The old flags are removed once per page (never read).
+- 电池 / 商家账号 done → the card stays with a green ✓ 已设置 / 已填 chip (amber ⚠ 未设置 / 未填 otherwise; 必看 stays amber).
+  Tap still works: battery → its sheet (now with a green 「✓ 已经是「无限制」，不用再改」 line when set; 去设置 still there),
+  account → the App's account dialog. The battery sheet's 我知道了 puts the card away (this view) only once it is 无限制; while
+  未设置 it just closes the sheet. 商家账号 has no 我知道了 (tap = the App dialog), so it is never put away. Turning 无限制 / saving the
+  account while the cards are on screen flips the chip to ✓ (no shatter any more).
+- Ring (decision): one card at a time = the first card not tapped in this view that is not ✓. With battery + account done
+  (the user's phone) it starts on 节点 127.0.0.1, then 分应用代理; with both unset it starts on 电池.
+- Connect bar (decision): moved ABOVE the cards — order is 127.0.0.1 line + gear → connect bar (连接 / 断开) → device-limit line →
+  4 cards → status (steps / forwards) → info. Before, the bar sat under the cards and glided up as they retired; with the cards
+  always there it would sit ~200 px lower, so 连接 is now the first thing to tap. Cards stay above the status so they are in view
+  without scrolling at 390 px / 125 % (the bar already carries the state word: 未连接 / 连接中… / 已连接).
+- prefers-reduced-motion path unchanged (fade, no shatter / glide). Header comments rewritten (plan 350 item 4, user 11-30).
+
+Gallery section 0 (new, 20 pairs): 未连接 and 已连接 sequences open → dismiss 127.0.0.1 → close → reopen → reload (390 px 125 %
+light; dark + 100 % for the reopen/reload shots), 连接中, and the ✓ states (unset amber → battery turns 无限制 on screen → tap the ✓
+card). Section 3 (3a–3f) re-shot. 「Before」 = fork.190 dist copied from the prod frontend container with a phone that never read
+the cards (otherwise fork.190 shows none at all). Lab = branch paneld on a read-only COPY of the prod DB in `unshare -n`, ports
+19011–19013, App = plan 344 mock bridge; script `lab/shots-r2.cjs` + `run-shots-r2.sh`, checks `lab/checks-r2-new.json`:
+**56/56, page errors 0** (4 cards after reopen and after reload in both states and all variants, ✓ chips, bar above cards, ring
+skips ✓, no old flags left). Base build for comparison: after reopen / reload 1 card (分应用代理) left, battery / account never shown.
+
+### Item 4 gates
+- `npx tsc --noEmit` 0 errors; `npm run build` ok; eslint on phone-cards.tsx + phone-setup.tsx: 0 errors, 0 warnings.
+- Code commit 681c1b8a; CI Build Check 46408201638 green first try (Go backend, agent, PostgreSQL contract, frontend).
+
 ## Gates
 - `npx tsc --noEmit` 0; `npm run build` ok; eslint on the 19 changed files: 0 errors; warnings = base (select.tsx 31 pre-existing).
 - Gallery checks (lab, new build): 9/9 (≥ 2 options fully visible at 125 % / 100 %, hint shown when the list is capped, gone at
@@ -155,3 +201,9 @@ dialog is short, so at 390 px / 125 % the list got ~177–199 px — one 手机�
   `/root/flvx-workers/runs/leikwan-chips-entry-350/lab`. Lab DB copy, JWT secret, paneld, dists and the worktree node_modules
   copy deleted. Ledger row 350 → 待发布 (batch with the next release after the user OKs the screenshots).
 
+## Done round 2 (11-30 ~19:30 TW, item 4)
+- Code 681c1b8a (phone-cards.tsx, phone-setup.tsx) on `feature/3.0.27-350-leikwan-chips-entry`; CI 46408201638 green. Still not
+  tagged / released, no prod writes (prod read only: the fork.190 dist via `docker cp` and a read-only `sqlite3` backup of the DB).
+- Gallery http://104.145.236.29:8791/leikwan-chips-entry/ — new section 0 (20 pairs), section 3 re-shot; 55 pairs in total.
+  Lab DB copy, JWT secret, lab paneld, both dists and the worktree node_modules / dist deleted again. Summary:
+  `/root/flvx-workers/runs/leikwan-chips-entry-350-r2/summary.md`. Ledger row 350 updated (backup `RELEASE-LEDGER.md.bak-350-r2`).
