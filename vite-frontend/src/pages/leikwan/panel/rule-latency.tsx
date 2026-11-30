@@ -159,8 +159,9 @@ export function RuleLatencyField({
   );
 }
 
-/** 「端内 X ms」 (amber like 诊断; plan 315 r4: in the opened 专线, lined up
- * with the 到落地 tags) — nothing without a reading. */
+/** 「端内 X ms」 (plan 315 r4: in the opened 专线, lined up with the 到落地
+ * tags; plan 350: coloured by the latency scale like them) — nothing
+ * without a reading. */
 export function LineEndInTag({
   endIn: e,
 }: {
@@ -185,7 +186,8 @@ export function LineEndInTag({
       data-leikwan-line-endin=""
       title={title.join(" · ")}
     >
-      <Pill tone="amber">端内 {fineMs(e.ms)} ms</Pill>
+      {/* Plan 350: the latency scale (was always amber). */}
+      <Pill tone={latencyTone(e.ms)}>端内 {fineMs(e.ms)} ms</Pill>
     </span>
   );
 }

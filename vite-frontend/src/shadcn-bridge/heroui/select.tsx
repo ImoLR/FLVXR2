@@ -48,6 +48,10 @@ export interface SelectProps<T = unknown> extends FieldMetaProps {
   isSearchable?: boolean;
   searchPlaceholder?: string;
   listboxVariant?: "grouped";
+  // Plan 350 (grouped list only, opt-in): while options sit below the visible part of the list, a
+  // bottom fade with this text (e.g. 「下面还有 3 个入口 ↓」) so nobody misses them. Other pickers
+  // pass nothing and look as before.
+  moreHint?: (count: number) => React.ReactNode;
   // Decoration drawn over the trigger (plan 146 onboarding ring). When set (even to null) the native
   // select gets a `relative` wrapper so the overlay can hug its border.
   triggerOverlay?: React.ReactNode;
@@ -314,6 +318,7 @@ export function Select<T>({
   isSearchable = false,
   searchPlaceholder = "搜索…",
   listboxVariant,
+  moreHint,
   triggerOverlay,
   "aria-label": ariaLabel,
 }: SelectProps<T>) {
@@ -333,6 +338,20 @@ export function Select<T>({
   const groupedFocusLast = React.useRef(false);
   // Plan 323: the grouped listbox opened on the other side of the trigger (more room there).
   const [groupedFlipped, setGroupedFlipped] = React.useState(false);
+  // Plan 350: options (partly) below the visible part of the grouped list (moreHint only).
+  const [moreBelow, setMoreBelow] = React.useState(0);
+  const countMoreBelow = React.useCallback(() => {
+    const listbox = listboxRef.current;
+
+    if (!moreHint || !listbox) return;
+    const bottom = listbox.getBoundingClientRect().bottom;
+    let below = 0;
+
+    listbox.querySelectorAll('[role="option"]').forEach((option) => {
+      if (option.getBoundingClientRect().bottom > bottom + 1) below += 1;
+    });
+    setMoreBelow(below);
+  }, [moreHint]);
   const visibleOptions = React.useMemo(() => {
     const keyword = search.trim().toLocaleLowerCase();
 
@@ -442,6 +461,7 @@ export function Select<T>({
     };
 
     resizeListbox();
+    countMoreBelow();
     window.addEventListener("resize", resizeListbox);
     window.addEventListener("scroll", onScroll, true);
 
@@ -469,6 +489,7 @@ export function Select<T>({
       listbox,
       selectedOption || buttons?.[groupedFocusLast.current ? buttons.length - 1 : 0],
     );
+    countMoreBelow();
   }, [isExpanded, isGrouped]);
   const selected = React.useMemo(() => toSet(selectedKeys), [selectedKeys]);
   const disabled = React.useMemo(() => toSet(disabledKeys), [disabledKeys]);
@@ -622,6 +643,7 @@ export function Select<T>({
         )}
         id={`${generatedId}-listbox`}
         role="listbox"
+        onScroll={isGrouped && moreHint ? countMoreBelow : undefined}
         aria-label={
           ariaLabel || (typeof label === "string" ? label : undefined)
         }
@@ -815,6 +837,21 @@ export function Select<T>({
               </React.Fragment>
             );
           })
+        )}
+        {isGrouped && moreHint && moreBelow > 0 && (
+          // Plan 350: a zero-height sticky anchor (adds no scroll height); the fade sits above it and
+          // lets taps / scrolling through to the options underneath.
+          <div
+            aria-hidden="true"
+            className="pointer-events-none sticky bottom-0 z-20 h-0"
+          >
+            <div
+              className="absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-gradient-to-t from-background from-35% via-background/85 to-transparent pb-1.5 text-xs font-semibold text-primary"
+              data-select-more={moreBelow}
+            >
+              {moreHint(moreBelow)}
+            </div>
+          </div>
         )}
       </div>
     );

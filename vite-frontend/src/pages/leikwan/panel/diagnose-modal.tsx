@@ -177,12 +177,23 @@ function InUseTag({ inUse }: { inUse: string }) {
   );
 }
 
+/** Plan 350: 端内 is a latency like every other one here — the latency
+ * scale of its (largest) number instead of the backend's fixed amber. */
+function endInTone(label: string, fallback: "amber" | "slate") {
+  const nums = (label.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+
+  return nums.length ? latencyTone(Math.max(...nums)) : fallback;
+}
+
 /** Plan 306 r2: 「端内 19 ms」 on the 利群专线入口 → 专线出口 row (every user). */
 function EndInPill({ e }: { e?: LeiKwanDiagEndIn }) {
   if (!e) return null;
 
   return (
-    <Pill title={e.title} tone={e.tone}>
+    <Pill
+      title={e.title}
+      tone={e.tone === "slate" ? "slate" : endInTone(e.label, e.tone)}
+    >
       {e.label}
     </Pill>
   );
@@ -368,7 +379,7 @@ function Section({
         )}
         {title}
         {collapsible && (
-          <Pill className="ml-1" tone="slate">
+          <Pill className="ml-1" tone="purple">
             {items.length}
           </Pill>
         )}
@@ -502,7 +513,12 @@ function HopValue({
   pending: boolean;
 }) {
   if (value === undefined || value === null)
-    return <Pill tone="slate">{pending ? "测试中" : "— ms"}</Pill>;
+    // Plan 350: 测试中 = in progress (amber); no value = grey.
+    return (
+      <Pill tone={pending ? "amber" : "slate"}>
+        {pending ? "测试中" : "— ms"}
+      </Pill>
+    );
   const tone = latencyTone(max ?? value);
   const text = (fine ? msFine : msText)(value, max);
 
@@ -613,7 +629,7 @@ function PathStrip({
               ? ` · 丢包 ${summary.totalLoss.toFixed(1)}%`
               : ""
           }`}
-          tone="violet"
+          tone={latencyTone(summary.totalMs)}
         >
           全程 {ms(summary.totalMs)} ms
         </Pill>

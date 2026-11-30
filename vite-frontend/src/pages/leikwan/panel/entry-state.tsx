@@ -6,6 +6,7 @@ import type {
 } from "@/api/leikwan-line";
 
 import { Pill } from "@/pages/landing/pill";
+import { LK } from "@/pages/leikwan/panel/shared";
 
 // Plan 295: one place for a 利群入口's state. Offline (node.online false)
 // wins over the last-known LeiKwan client snapshot: red dot + red 「离线」
@@ -28,7 +29,7 @@ export const hostStatusText = (h: HostItem) =>
       : h.node.leikwanStatus || "未检测到";
 
 export const hostStatusTone = (h: HostItem): LandingTone =>
-  !hostOnline(h) ? "red" : hostRunning(h) ? "green" : "slate";
+  !hostOnline(h) ? LK.bad : hostRunning(h) ? LK.ok : LK.off;
 
 /** 「11-22 23:58」 in 台湾 time. */
 export function twShort(ms?: number) {
@@ -61,7 +62,7 @@ export function OfflinePill({
   label?: string;
 }) {
   return (
-    <Pill title={offlineText(since)} tone="red" wrap={inline}>
+    <Pill title={offlineText(since)} tone={LK.bad} wrap={inline}>
       {inline && since ? `${label} · 自 ${twShort(since)}` : label}
     </Pill>
   );
@@ -97,7 +98,7 @@ export function CapPills({
   if (!caps) return null;
   if (!caps.known)
     return (
-      <Pill title="这台还没采用主机现值，面板不知道它能跑什么" tone="slate">
+      <Pill title="这台还没采用主机现值，面板不知道它能跑什么" tone={LK.off}>
         能力未知
       </Pill>
     );
@@ -106,11 +107,11 @@ export function CapPills({
     <>
       {(phone ? PHONE_CAP_ITEMS : CAP_ITEMS).map((c) =>
         caps[c.key] ? (
-          <Pill key={c.key} tone="green">
+          <Pill key={c.key} tone={LK.ok}>
             {c.label}
           </Pill>
         ) : (
-          <Pill key={c.key} title={`${caps.name} 没有${c.label}`} tone="slate">
+          <Pill key={c.key} title={`${caps.name} 没有${c.label}`} tone={LK.off}>
             无{c.label}
           </Pill>
         ),
@@ -119,14 +120,56 @@ export function CapPills({
   );
 }
 
-/** 「稳定版」 / 「测试版」 pill of the host's LeiKwan front. */
+/**
+ * Plan 350: the one-chip form of CapPills for the 换主入口 options (user
+ * 11-30: on the phone the first option filled the whole list) — green
+ * 「功能齐全」, or one grey 「无 预热池 · 快切触发」 naming what is missing.
+ * The full CapPills stay under the select for the picked entry.
+ */
+export function CapSummary({
+  caps,
+  phone = false,
+}: {
+  caps?: LeiKwanEntryCaps;
+  phone?: boolean;
+}) {
+  if (!caps) return null;
+  if (!caps.known)
+    return (
+      <Pill title="这台还没采用主机现值，面板不知道它能跑什么" tone={LK.off}>
+        能力未知
+      </Pill>
+    );
+  const items = phone ? PHONE_CAP_ITEMS : CAP_ITEMS;
+  const missing = items.filter((c) => !caps[c.key]);
+  const has = items.filter((c) => caps[c.key]);
+
+  if (!missing.length)
+    return (
+      <Pill title={`有 ${has.map((c) => c.label).join("、")}`} tone={LK.ok}>
+        功能齐全
+      </Pill>
+    );
+
+  return (
+    <Pill
+      title={`${caps.name} 没有${missing.map((c) => c.label).join("、")}${has.length ? `；有 ${has.map((c) => c.label).join("、")}` : ""}`}
+      tone={LK.off}
+    >
+      无 {missing.map((c) => c.label).join(" · ")}
+    </Pill>
+  );
+}
+
+/** 「稳定版」 / 「测试版」 pill of the host's LeiKwan front (plan 350: the
+ * client colour for both — the text says which; 「未知」 = grey). */
 export function ClientPill({ caps }: { caps?: LeiKwanEntryCaps }) {
   if (!caps) return null;
 
   return (
     <Pill
       title={caps.frontBuild ? `利群客户端 ${caps.frontBuild}` : undefined}
-      tone={caps.front === "test" ? "amber" : "slate"}
+      tone={caps.client === "未知" || !caps.client ? LK.off : LK.client}
     >
       {caps.client}
     </Pill>
@@ -156,7 +199,7 @@ export function EntryLimitPills({
     <Pill
       wrap
       title={list.map((l) => `${l.label}：${l.why}`).join("\n")}
-      tone="slate"
+      tone={LK.off}
     >
       入口不支持 {list.map((l) => l.label).join(" · ")}
     </Pill>
@@ -168,13 +211,13 @@ export function HostStatusPill({ host }: { host: HostItem }) {
   if (!hostOnline(host)) return <OfflinePill since={host.node.offlineSince} />;
   if (hostRunning(host))
     return (
-      <Pill title="在线，利群客户端在跑" tone="green">
+      <Pill title="在线，利群客户端在跑" tone={LK.ok}>
         就绪
       </Pill>
     );
 
   return (
-    <Pill title="节点在线，但没检测到利群客户端在跑" tone="slate">
+    <Pill title="节点在线，但没检测到利群客户端在跑" tone={LK.off}>
       {hostStatusText(host)}
     </Pill>
   );

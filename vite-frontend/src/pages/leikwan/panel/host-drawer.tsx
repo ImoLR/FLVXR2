@@ -75,7 +75,7 @@ export function HostDetails({
             台湾
           </span>
         ) : (
-          <Pill tone="amber">还没有快照</Pill>
+          <Pill tone="slate">还没有快照</Pill>
         )}
       </div>
       {s && (
@@ -93,31 +93,30 @@ export function HostDetails({
             )}
             <OnOff label="更新锁" on={s.updateLock} />
             <OnOff label="原生 UDP" on={s.nativeUdp} />
-            {s.selectionMode && (
-              <Pill tone="slate">选路 {s.selectionMode}</Pill>
-            )}
+            {s.selectionMode && <Pill tone="cyan">选路 {s.selectionMode}</Pill>}
           </KV>
+          {/* Plan 350: versions / channels = the client colour (the old
+              green 「2026.11…」 check would have turned every version grey on
+              12-01). */}
           <KV label="厂商版本" labelClassName={kvw}>
-            <Pill
-              tone={s.agentVersion.startsWith("2026.11") ? "green" : "slate"}
-            >
-              agent {s.agentVersion}
-            </Pill>
-            <Pill
-              tone={s.coreVersion.startsWith("2026.11") ? "green" : "slate"}
-            >
-              核心 {s.coreVersion}
-            </Pill>
+            <Pill tone="cyan">agent {s.agentVersion}</Pill>
+            <Pill tone="cyan">核心 {s.coreVersion}</Pill>
           </KV>
           <KV label="前端通道" labelClassName={kvw}>
-            <Pill tone={s.frontChannel === "test" ? "amber" : "slate"}>
+            <Pill tone={s.frontChannel ? "cyan" : "slate"}>
               {s.frontChannel === "test"
                 ? "测试版"
                 : s.frontChannel === "stable"
                   ? "稳定版"
                   : s.frontChannel || "—"}
             </Pill>
-            <Pill tone={s.fastFailover === "test" ? "amber" : "slate"}>
+            <Pill
+              tone={
+                s.fastFailover === "test" || s.fastFailover === "stable"
+                  ? "cyan"
+                  : "slate"
+              }
+            >
               快切 v4{" "}
               {s.fastFailover === "test"
                 ? "测试版"
@@ -225,7 +224,7 @@ export function HostDrawer({
               <OfflinePill since={host.node.offlineSince} />
             )}
             {host && host.mainEntryUsers > 0 && (
-              <Pill tone="teal">主入口 {host.mainEntryUsers} 人</Pill>
+              <Pill tone="purple">主入口 {host.mainEntryUsers} 人</Pill>
             )}
           </span>
         </ModalHeader>

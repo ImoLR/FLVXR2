@@ -152,6 +152,7 @@ export function FlowPill({ rule }: { rule: LeiKwanRule }) {
 
 // Plan 271: 备线流量 of the rule (its 备线 forward, since the owner's
 // reset); nothing while 0. A shared 备线 shows its full bytes (tooltip).
+// Plan 350: purple like every traffic amount (green = on / ready only).
 export function BackupFlowPill({ rule }: { rule: LeiKwanRule }) {
   const up = rule.backupInFlow || 0;
   const down = rule.backupOutFlow || 0;
@@ -173,7 +174,7 @@ export function BackupFlowPill({ rule }: { rule: LeiKwanRule }) {
   return (
     <Pill
       title={`备线流量：断线切到备线后走的流量（↑${fmtBytes(up)} ↓${fmtBytes(down)}），从上次重置算起，也算进总流量${shared}`}
-      tone="green"
+      tone="purple"
     >
       备线 {fmtBytes(up + down)}
       {others > 0 ? " · 共用" : ""}

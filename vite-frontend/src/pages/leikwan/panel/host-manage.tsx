@@ -318,7 +318,7 @@ export function HostManageBlock({
         <OnOff label="接管" on={m.manage} />
         <Pill
           title={m.learnedAt ? `采用于 ${twTime(m.learnedAt)}` : undefined}
-          tone={m.learned ? "teal" : "slate"}
+          tone={m.learned ? "green" : "slate"}
         >
           {m.learned ? "已采用主机现值" : "未采用主机现值"}
         </Pill>
@@ -370,7 +370,7 @@ export function HostManageBlock({
             <Pill tone={st.autoUpdateOff ? "green" : "amber"}>
               自动更新 {st.autoUpdateOff ? "关" : "开"}
             </Pill>
-            {st.coreVersion && <Pill tone="slate">核心 {st.coreVersion}</Pill>}
+            {st.coreVersion && <Pill tone="cyan">核心 {st.coreVersion}</Pill>}
             <Pill
               tone={
                 st.nativeUdp === "all"

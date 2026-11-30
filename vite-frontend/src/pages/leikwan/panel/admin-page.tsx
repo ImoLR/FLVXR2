@@ -119,7 +119,7 @@ import {
 } from "@/pages/leikwan/panel/rule-actions";
 import { LeiKwanSettingsModal } from "@/pages/leikwan/panel/settings-modal";
 import { LeiKwanSubDialog } from "@/pages/leikwan/panel/sub-dialog";
-import { OnOff, QuotaPill, fmtBytes } from "@/pages/leikwan/panel/shared";
+import { LK, OnOff, QuotaPill, fmtBytes } from "@/pages/leikwan/panel/shared";
 import {
   DevicesCard,
   DevicesPhoneList,
@@ -172,8 +172,9 @@ function WarmChip({ rule }: { rule: LeiKwanRule }) {
       </Pill>
     );
 
+  // Plan 350: 预热 on = a feature that is on (green); 不预热 = grey.
   return rule.accel.warmMain > 0 ? (
-    <Pill title={rule.accelOverride?.note} tone="amber">
+    <Pill title={rule.accelOverride?.note} tone={LK.ok}>
       预热 {rule.accel.warmMain}
     </Pill>
   ) : (
@@ -229,7 +230,7 @@ function LineChips({
           <Pill tone="slate">备线 不建</Pill>
         )}
         {a.warm.main > 0 ? (
-          <Pill tone="amber">
+          <Pill tone={LK.ok}>
             预热 {a.warm.main}/{a.warm.backup}/{a.warm.standby}
           </Pill>
         ) : (
@@ -251,7 +252,7 @@ function LineChips({
         备线隧道 · {backup || "不建"}
       </Pill>
       {a.warm.main > 0 ? (
-        <Pill tone="amber">
+        <Pill tone={LK.ok}>
           预热 主{a.warm.main} · 备{a.warm.backup} · 待{a.warm.standby}
         </Pill>
       ) : (
@@ -328,7 +329,7 @@ function LandingCell({
       )}
       <div className="flex flex-wrap gap-1">
         {manual ? (
-          <Pill title={rule.landingHint} tone="slate">
+          <Pill title={rule.landingHint} tone={LK.proto}>
             手动
           </Pill>
         ) : (
@@ -442,7 +443,7 @@ function AdminRuleRow({
           {pv ? <PhoneWarmChip view={pv} /> : <WarmChip rule={r} />}
           <EntryLimitPills limits={pv ? pv.limits : r.entryLimits} />
           <EntryClosedPill rule={r} />
-          {r.userName && <Pill tone="slate">{r.userName}</Pill>}
+          {r.userName && <Pill tone={LK.person}>{r.userName}</Pill>}
           {test && (
             <Pill title={test} tone="amber">
               测试
@@ -713,7 +714,7 @@ function GrantChips({
       {(g.backupFlow || 0) > 0 && (
         <Pill
           title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
-          tone="green"
+          tone={LK.count}
         >
           备线流量 {fmtBytes(g.backupFlow)}
         </Pill>
@@ -1039,7 +1040,7 @@ export function LeiKwanAdminView() {
     <>
       {!h5 &&
         (account ? (
-          <Pill title={account.name} tone="slate">
+          <Pill title={account.name} tone={LK.person}>
             账号 服务 {account.serviceId}
           </Pill>
         ) : (
@@ -1061,7 +1062,7 @@ export function LeiKwanAdminView() {
       ) : (
         <QuotaPill quota={data?.quota} />
       )}
-      <Pill tone="teal">专线 {lineCount}</Pill>
+      <Pill tone={LK.count}>专线 {lineCount}</Pill>
       <Pill tone="purple">转发 {ruleCount}</Pill>
       {!h5 && <Pill tone="purple">授权 {grants.length} 人</Pill>}
       <Pill
@@ -1087,11 +1088,14 @@ export function LeiKwanAdminView() {
       {pipes.map((p) => (
         <div key={p.forwardId} className="space-y-2">
           <div className="flex flex-wrap items-center gap-1">
-            <Pill tone="purple">利群 #{p.forwardId}</Pill>
-            <Pill title={p.routeLabel} tone="teal">
+            {/* Plan 350: the LeiKwan number is a name, not a chip. */}
+            <span className="font-mono text-xs font-semibold">
+              利群 #{p.forwardId}
+            </span>
+            <Pill title={p.routeLabel} tone={LK.place}>
               {routeShort(p.routeLabel)}
             </Pill>
-            <Pill wrap tone="slate">
+            <Pill wrap tone={p.tunnelId ? LK.place : LK.off}>
               {p.tunnelId
                 ? `隧道「${p.tunnelName || `#${p.tunnelId}`}」${p.tunnelRules ?? 0} 条转发`
                 : "管道没绑隧道"}
@@ -1128,11 +1132,13 @@ export function LeiKwanAdminView() {
       data-leikwan-grant-row={g.userName}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-purple-500/15 text-[13px] font-semibold text-purple-700 dark:bg-purple-400/20 dark:text-purple-300">
+        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-[13px] font-semibold text-blue-700 dark:bg-blue-400/20 dark:text-blue-300">
           {initial(g.userName)}
         </span>
         <span className="min-w-0 break-words font-semibold">{g.userName}</span>
-        {g.userName && g.userName === me && <Pill tone="purple">管理员</Pill>}
+        {g.userName && g.userName === me && (
+          <Pill tone={LK.person}>管理员</Pill>
+        )}
       </div>
       <div className="flex flex-wrap gap-1">
         <GrantChips
@@ -1142,15 +1148,9 @@ export function LeiKwanAdminView() {
         />
         <GracePill g={g} />
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        <Button
-          color="primary"
-          size="sm"
-          variant="flat"
-          onPress={() => openGrantDialog(g)}
-        >
-          修改
-        </Button>
+      {/* Plan 350 (user 11-30): 「修改」 is gone — it opened the same
+          dialog as 换主入口 (主入口 + 备线 only). */}
+      <div className="flex flex-wrap gap-1.5" data-leikwan-grant-buttons="">
         <Button
           color="secondary"
           data-leikwan-switch-entry={g.userName}
@@ -1263,7 +1263,6 @@ export function LeiKwanAdminView() {
           setTab={setTab}
           tab={tab}
           usage={usage}
-          onEditGrant={openGrantDialog}
           onEditLine={openLineDialog}
           onEntryGrant={openEntryDialog}
           onHostView={patchHost}
@@ -1560,14 +1559,14 @@ function AdminRuleCard({
           </HelpTip>
         )}
         <EntryClosedPill rule={r} />
-        <Pill tone={r.landing.kind === "manual" ? "slate" : "pink"}>
+        <Pill tone={LK.proto}>
           {r.landing.kind === "manual"
             ? "手动落地"
             : r.landing.kind === "external"
               ? externalProtocol(r.landing.protocol) || "外部节点"
               : protocolLabel(r.landing.protocol)}
         </Pill>
-        {r.userName && <Pill tone="slate">{r.userName}</Pill>}
+        {r.userName && <Pill tone={LK.person}>{r.userName}</Pill>}
         {testNote(r) && <Pill tone="amber">测试</Pill>}
         {r.userExpired && <Pill tone="red">已到期</Pill>}
         <FlowPill rule={r} />
@@ -1598,7 +1597,6 @@ function AdminPhone({
   revoke,
   dialogs,
   onEditLine,
-  onEditGrant,
   onEntryGrant,
   onNewGrant,
   onRevoke,
@@ -1627,7 +1625,6 @@ function AdminPhone({
   revoke: number | null;
   dialogs: ReactNode;
   onEditLine: (l: LeiKwanLine | null) => void;
-  onEditGrant: (g: LeiKwanGrant) => void;
   /** Plan 295: 换主入口 */
   onEntryGrant: (g: LeiKwanGrant) => void;
   onNewGrant: () => void;
@@ -1865,7 +1862,7 @@ function AdminPhone({
               }
               data-leikwan-grant-row={g.userName}
               leading={
-                <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-purple-500/15 text-[13px] font-semibold text-purple-700 dark:bg-purple-400/20 dark:text-purple-300">
+                <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-[13px] font-semibold text-blue-700 dark:bg-blue-400/20 dark:text-blue-300">
                   {initial(g.userName)}
                 </span>
               }
@@ -1888,41 +1885,37 @@ function AdminPhone({
                 )}
               </LkField>
               <LkField label="备线">
-                <Pill tone={g.backupLine ? "green" : "slate"}>
+                <Pill tone={g.backupLine ? LK.ok : LK.off}>
                   {g.backupLine ? "开 · 每条转发自动带备线" : "关"}
                 </Pill>
+                {/* Plan 350: the used traffic sits in this row (its own
+                    「备线流量」 label wrapped at 125 %); purple = an amount. */}
+                {(g.backupFlow || 0) > 0 && (
+                  <Pill
+                    title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
+                    tone={LK.count}
+                  >
+                    已用 {fmtBytes(g.backupFlow)}
+                  </Pill>
+                )}
               </LkField>
               <LkField label="转发">
-                <Pill tone="purple">{g.ruleCount} 条</Pill>
-                <Pill tone="slate">数量 / 到期跟账号</Pill>
-                {g.userName === me && <Pill tone="purple">管理员</Pill>}
-                {g.status !== 1 && <Pill tone="slate">已停用</Pill>}
+                <Pill tone={LK.count}>{g.ruleCount} 条</Pill>
+                {/* Plan 350: the old grey 「数量 / 到期跟账号」 chip was an
+                    explanation, not data → ⓘ. */}
+                <HelpTip label="转发">
+                  利群转发的数量和到期跟用户账号走：数量在用户编辑里设，用户到期后不能再添加。
+                </HelpTip>
+                {g.userName === me && <Pill tone={LK.person}>管理员</Pill>}
+                {g.status !== 1 && <Pill tone={LK.off}>已停用</Pill>}
               </LkField>
               {g.grace && (
                 <LkField label="旧入口">
                   <GracePill g={g} />
                 </LkField>
               )}
-              {(g.backupFlow || 0) > 0 && (
-                <LkField label="备线流量">
-                  <Pill
-                    title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
-                    tone="green"
-                  >
-                    {fmtBytes(g.backupFlow)}
-                  </Pill>
-                </LkField>
-              )}
-              <div className="flex gap-2 pt-1">
-                <Button
-                  className="min-w-0 flex-1"
-                  color="primary"
-                  size="sm"
-                  variant="flat"
-                  onPress={() => onEditGrant(g)}
-                >
-                  修改
-                </Button>
+              {/* Plan 350: 「修改」 is gone (same dialog as 换主入口). */}
+              <div className="flex gap-2 pt-1" data-leikwan-grant-buttons="">
                 <Button
                   className="min-w-0 flex-1"
                   color="secondary"

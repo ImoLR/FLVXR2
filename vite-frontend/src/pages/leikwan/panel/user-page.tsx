@@ -133,7 +133,7 @@ function UserLanding({
 
 function protocolChip(r: LeiKwanRule, compact = false) {
   return r.landing.kind === "manual" ? (
-    <Pill tone="slate">手动</Pill>
+    <Pill tone="pink">手动</Pill>
   ) : r.landing.kind === "external" ? (
     <Pill title={externalNote(r)} tone="pink">
       {externalProtocol(r.landing.protocol) || "外部节点"}
@@ -257,7 +257,7 @@ export function LeiKwanUserView() {
       {g && (g.backupFlow || 0) > 0 && (
         <Pill
           title="你的利群转发走备线用掉的流量，从上次重置算起，也算进总流量（共用的备线只算一次）"
-          tone="green"
+          tone="purple"
         >
           备线流量 {fmtBytes(g.backupFlow)}
         </Pill>
@@ -508,7 +508,7 @@ export function LeiKwanUserView() {
       <GraceNotice data={data} />
       <LkCard className="space-y-3 p-4" data-leikwan-lines="">
         <LkCardTitle
-          chip={<Pill tone="teal">{lines.length} 条</Pill>}
+          chip={<Pill tone="purple">{lines.length} 条</Pill>}
           tip="点一条，只看这条专线的转发"
           title="可用专线"
         />

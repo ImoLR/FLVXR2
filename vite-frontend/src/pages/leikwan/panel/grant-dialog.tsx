@@ -25,6 +25,7 @@ import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import { Pill } from "@/pages/landing/pill";
 import {
   CapPills,
+  CapSummary,
   ClientPill,
   OfflinePill,
 } from "@/pages/leikwan/panel/entry-state";
@@ -37,7 +38,7 @@ import {
   phoneSummary,
   usePhoneCtx,
 } from "@/pages/leikwan/panel/phone-entry";
-import { LabeledSwitch, QuotaPill } from "@/pages/leikwan/panel/shared";
+import { LabeledSwitch, LK, QuotaPill } from "@/pages/leikwan/panel/shared";
 import { setPhoneEntry } from "@/utils/app-bridge";
 
 // Plan 266: grant the tunnel group 「利群汇聚」 to one user. The 主入口 is picked
@@ -61,26 +62,44 @@ import { setPhoneEntry } from "@/utils/app-bridge";
 // connected: one line + 「去连接」 (save, then 入口机 → 手机本地), or 「保存后
 // 自动连接」 with 自动连接 on. Leaving 手机本地 never disconnects it (App
 // 1.0.11-panel "keep") — the notes / toasts say so while it is connected.
+// Plan 350 (user 11-30: on the phone 手机本地 filled the whole list, 「我不往
+// 上翻，我甚至都不知道下面还有其他选项」): every option is two short lines —
+// name · address, then status + 当前 + ONE capability chip (the status left
+// the right edge so the name keeps one line at 390 px / 125 %); the full
+// client / capability chips stay under the select for the picked entry; the
+// list opens inside the dialog (taller) and a bottom fade says how many
+// entries are still below. 「修改」 is gone: this
+// dialog (换主入口) is the only way to change a grant (主入口 + 备线).
 
 export type LeiKwanGrantDialogMode = "grant" | "entry";
 
+/** Plan 350: line 2 of a server option — status, 当前, what it can run. */
 function EntryOptionDetail({
+  entry,
   caps,
   current,
   currentLabel = "当前主入口",
 }: {
+  entry: LeiKwanEntryNode;
   caps?: LeiKwanEntryCaps;
   current: boolean;
   /** Plan 297: 「其他设备在用」 while this phone uses 手机本地 */
   currentLabel?: string;
 }) {
-  if (!caps && !current) return null;
-
   return (
     <span className="mt-1 flex flex-wrap gap-1">
-      {current && <Pill tone="teal">{currentLabel}</Pill>}
-      <ClientPill caps={caps} />
-      <CapPills caps={caps} />
+      {entry.online ? (
+        <Pill tone={LK.ok}>在线</Pill>
+      ) : (
+        <OfflinePill since={entry.offlineSince} />
+      )}
+      {current && <Pill tone={LK.place}>{currentLabel}</Pill>}
+      {entry.online && entry.leikwanStatus !== "running" && (
+        <Pill title="节点在线，但没检测到利群客户端在跑" tone={LK.off}>
+          客户端未检测到
+        </Pill>
+      )}
+      <CapSummary caps={caps} />
     </span>
   );
 }
@@ -117,7 +136,7 @@ function PreviewBlock({
           <Pill tone="green">功能不变</Pill>
         )}
         {preview.gainRules > 0 && (
-          <Pill tone="teal">{preview.gainRules} 条多了功能</Pill>
+          <Pill tone={LK.ok}>{preview.gainRules} 条多了功能</Pill>
         )}
         {changed.length > 0 && (
           <HelpTip label="换到新入口后">
@@ -433,14 +452,14 @@ export function LeiKwanGrantDialog({
       <SelectItem
         key={PHONE_KEY}
         description={
+          // Plan 350: line 2 = status, 当前, 只在这台手机, one capability chip.
           <span className="mt-1 flex flex-wrap gap-1">
-            {phoneLocal && <Pill tone="teal">当前入口</Pill>}
-            <Pill tone="violet">只在这台手机</Pill>
-            <ClientPill caps={phoneCaps(phoneCtx?.info || null)} />
-            <CapPills phone caps={phoneCaps(phoneCtx?.info || null)} />
+            <Pill tone={sum.tone}>{sum.text}</Pill>
+            {phoneLocal && <Pill tone={LK.place}>当前入口</Pill>}
+            <Pill tone={LK.phone}>只在这台手机</Pill>
+            <CapSummary phone caps={phoneCaps(phoneCtx?.info || null)} />
           </span>
         }
-        endContent={<Pill tone={sum.tone}>{sum.text}</Pill>}
         textValue={`${PHONE_NAME} · 127.0.0.1`}
       >
         {`${PHONE_NAME} · 127.0.0.1`}
@@ -503,7 +522,7 @@ export function LeiKwanGrantDialog({
           {!entryTitle && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl bg-teal-500/10 px-3 py-2 dark:bg-teal-400/10">
               <span className="text-sm font-medium">隧道组</span>
-              <Pill tone="teal">利群汇聚</Pill>
+              <Pill tone={LK.place}>利群汇聚</Pill>
               <span className="text-xs text-default-500">
                 {lineNames.length
                   ? lineNames.map((n) => n.replace(/^利群·/, "")).join(" · ")
@@ -512,7 +531,11 @@ export function LeiKwanGrantDialog({
               </span>
             </div>
           )}
+          {/* Plan 350: the list opens IN the dialog (it grows, up to ~62 vh)
+              — as an overlay it was clipped to the short dialog (~180 px at
+              390 px / 125 %: one 手机本地 option filled it). */}
           <Select
+            classNames={{ listbox: "static !max-h-[min(62vh,30rem)]" }}
             disabledKeys={disabledKeys}
             label={
               <TipLabel
@@ -521,6 +544,7 @@ export function LeiKwanGrantDialog({
               />
             }
             listboxVariant="grouped"
+            moreHint={(n) => `下面还有 ${n} 个入口 ↓`}
             placeholder="选择主入口"
             selectedKeys={entry ? [entry] : []}
             variant="bordered"
@@ -538,24 +562,14 @@ export function LeiKwanGrantDialog({
                       caps={caps?.[e.id]}
                       current={String(e.id) === String(g?.mainEntryNodeId)}
                       currentLabel={phoneLocal ? "其他设备在用" : undefined}
+                      entry={e}
                     />
-                  }
-                  endContent={
-                    e.online ? (
-                      <Pill tone="green">在线</Pill>
-                    ) : (
-                      <OfflinePill since={e.offlineSince} />
-                    )
                   }
                   textValue={`${e.name} · ${e.host}`}
                 >
-                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                    <span className="truncate">
-                      {`${e.name} · ${e.host}${!e.online || e.leikwanStatus === "running" ? "" : "（利群客户端未检测到）"}`}
-                    </span>
-                    {/* Plan 321: 电信 / 联通 / IPv6 of the entry */}
-                    <EntryLabelPills label={e.entryLabel} />
-                  </span>
+                  {/* The list shows textValue; 客户端未检测到 is on line 2 and
+                      电信 / 联通 / IPv6 under the select (plan 350). */}
+                  {`${e.name} · ${e.host}`}
                 </SelectItem>
               )),
             ]}
@@ -566,7 +580,7 @@ export function LeiKwanGrantDialog({
               data-leikwan-entry-picked={entryNode.id}
             >
               {entryNode.online ? (
-                <Pill tone="green">在线</Pill>
+                <Pill tone={LK.ok}>在线</Pill>
               ) : (
                 <OfflinePill inline since={entryNode.offlineSince} />
               )}
@@ -580,7 +594,7 @@ export function LeiKwanGrantDialog({
               className="-mt-2 flex flex-wrap items-center gap-1"
               data-leikwan-entry-picked="phone"
             >
-              <Pill tone="violet">只在这台手机</Pill>
+              <Pill tone={LK.phone}>只在这台手机</Pill>
               <Pill tone={phoneSummary(phoneCtx?.state || null).tone}>
                 {phoneSummary(phoneCtx?.state || null).text}
               </Pill>

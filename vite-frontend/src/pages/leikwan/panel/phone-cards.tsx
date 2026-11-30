@@ -109,15 +109,17 @@ const TONE: Record<CardKey, { badge: string; chip: string }> = {
       "bg-violet-500/15 text-violet-700 dark:bg-violet-400/20 dark:text-violet-300",
     chip: "bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300",
   },
+  // Plan 350: the 「必看」 chip is amber on both cards (= 要留意, like
+  // 未设置 / 未填); only the icon badge keeps the card's own colour.
   node: {
     badge:
       "bg-blue-500/15 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300",
-    chip: "bg-blue-500/15 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300",
+    chip: "bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300",
   },
   bypass: {
     badge:
       "bg-teal-500/15 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300",
-    chip: "bg-teal-500/15 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300",
+    chip: "bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300",
   },
 };
 

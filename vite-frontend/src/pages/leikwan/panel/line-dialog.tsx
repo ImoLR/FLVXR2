@@ -284,8 +284,7 @@ export function LeiKwanLineDialog({
 
           <div className="space-y-3 rounded-xl border border-divider p-3">
             <SectionTitle
-              right={<Pill tone="amber">默认值</Pill>}
-              tip="只有管理员可见；第一步只保存和显示，主机文件第二步由 agent 生成"
+              tip="这里是这条专线的默认值，单条转发可以另设；只有管理员可见；第一步只保存和显示，主机文件第二步由 agent 生成"
               title="利群加速"
             />
             <div className="space-y-2">

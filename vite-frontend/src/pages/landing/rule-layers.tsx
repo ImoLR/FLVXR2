@@ -30,6 +30,8 @@ const dotClass: Record<LandingTone, string> = {
   amber: "bg-amber-500 text-white dark:bg-amber-400 dark:text-amber-950",
   red: "bg-red-600 text-white dark:bg-red-400 dark:text-red-950",
   violet: "bg-violet-600 text-white dark:bg-violet-400 dark:text-violet-950",
+  // Plan 350: 利群汇聚 人和账号 (never used by the 落地 layers)
+  blue: "bg-blue-600 text-white dark:bg-blue-400 dark:text-blue-950",
 };
 
 /** Layer tones of the waterfall (plan-149 palette, no amber / red). */

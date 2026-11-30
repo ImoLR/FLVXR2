@@ -178,7 +178,7 @@ export function LeiKwanSettingsModal({
                     <div className="min-w-0">
                       <p className="break-words font-medium">{account.name}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
-                        <Pill tone="slate">服务 {account.serviceId}</Pill>
+                        <Pill tone="blue">服务 {account.serviceId}</Pill>
                         <Pill
                           tone={account.tokenConfigured ? "green" : "amber"}
                         >
@@ -299,14 +299,14 @@ export function LeiKwanSettingsModal({
                   <Pill tone="teal">
                     入口机分组「{data.setting.entryGroupName || "利群入口"}」
                   </Pill>
-                  <Pill tone="slate">隧道组「{data.setting.groupName}」</Pill>
+                  <Pill tone="teal">隧道组「{data.setting.groupName}」</Pill>
                   <Pill tone={g.coalesce.startsWith("on") ? "green" : "slate"}>
                     首包合并默认 {g.coalesce}
                   </Pill>
                   <Pill tone={g.nightOnly ? "amber" : "slate"}>
                     主机写入 {g.nightOnly ? "只在 02:00–06:00 台湾" : "随时"}
                   </Pill>
-                  <Pill tone={entryLock ? "amber" : "slate"}>
+                  <Pill tone={entryLock ? "green" : "slate"}>
                     只开主入口 {entryLock ? "开" : "关"}
                   </Pill>
                 </div>

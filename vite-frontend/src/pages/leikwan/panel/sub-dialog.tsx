@@ -298,11 +298,12 @@ export function LeiKwanSubDialog({
                 </div>
               )}
               <div className="flex flex-wrap gap-1.5">
-                <Pill tone="violet">利群转发 {sub.leikwanNodes} 条</Pill>
+                {/* Plan 350: counts purple, the subscription's name teal. */}
+                <Pill tone="purple">利群转发 {sub.leikwanNodes} 条</Pill>
                 {sub.total > sub.leikwanNodes && (
-                  <Pill tone="slate">订阅共 {sub.total} 个节点</Pill>
+                  <Pill tone="purple">订阅共 {sub.total} 个节点</Pill>
                 )}
-                <Pill title={sub.name} tone="slate">
+                <Pill title={sub.name} tone="teal">
                   {sub.name}
                 </Pill>
                 <SubEntryBadge mode={sub.entryMode} />

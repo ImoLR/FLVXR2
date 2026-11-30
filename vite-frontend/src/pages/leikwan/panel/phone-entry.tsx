@@ -13,10 +13,10 @@ import { Copy, Smartphone } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { Pill } from "@/pages/landing/pill";
-import { CapPills, ClientPill } from "@/pages/leikwan/panel/entry-state";
+import { CapPills } from "@/pages/leikwan/panel/entry-state";
 import { LkDot, LkExpandCard } from "@/pages/leikwan/panel/layout-parts";
 import { copyText } from "@/pages/leikwan/panel/rule-actions";
-import { KV } from "@/pages/leikwan/panel/shared";
+import { KV, LK } from "@/pages/leikwan/panel/shared";
 import { getLeiKwanPhonePlan } from "@/api/leikwan-line";
 import {
   appCall,
@@ -145,7 +145,8 @@ export function phoneSummary(s: PhoneState | null): {
         dot: "wait",
       };
     case "disconnecting":
-      return { tone: "slate", text: "正在断开", dot: "wait" };
+      // Plan 350: in progress = amber (like 连接中)
+      return { tone: "amber", text: "正在断开", dot: "wait" };
     case "failed":
       return { tone: "red", text: "连接失败", dot: "bad" };
   }
@@ -286,12 +287,13 @@ export function usePhoneRule(r: LeiKwanRule): PhoneRuleView | null {
 
 /** The 预热 chip of a row on 手机本地 (replaces the host's 预热 N). */
 export function PhoneWarmChip({ view }: { view: PhoneRuleView }) {
+  // Plan 350: 预热 on = a feature that is on (green, like the host rows).
   return view.warm.on ? (
-    <Pill title={view.warm.title} tone="amber">
+    <Pill title={view.warm.title} tone={LK.ok}>
       预热
     </Pill>
   ) : (
-    <Pill title={view.warm.title} tone="slate">
+    <Pill title={view.warm.title} tone={LK.off}>
       不预热
     </Pill>
   );
@@ -363,7 +365,7 @@ export function PhoneEntryField({ view }: { view: PhoneRuleView }) {
       >
         {view.address}
       </button>
-      <Pill tone="violet">手机本地</Pill>
+      <Pill tone={LK.phone}>手机本地</Pill>
       <PhoneRowStatus view={view} />
     </>
   );
@@ -385,7 +387,7 @@ export function PhoneMainChip({
     <Pill
       icon={<Smartphone size={11} />}
       title={`这台手机用手机本地；别的设备照常用 ${serverName || "服务器主入口"}${onPress ? " · 点一下换主入口" : ""}`}
-      tone="violet"
+      tone={LK.phone}
     >
       {prefix}
       {PHONE_NAME}
@@ -410,7 +412,10 @@ export function PhoneMainChip({
         pill
       )}
       {serverName && (
-        <Pill title="面板里的主入口没变：电脑和别的设备照常走它" tone="slate">
+        <Pill
+          title="面板里的主入口没变：电脑和别的设备照常走它"
+          tone={LK.place}
+        >
           其他设备 {serverName}
         </Pill>
       )}
@@ -545,7 +550,7 @@ export function PhoneInfo({ compact = false }: { compact?: boolean }) {
     <div className="divide-y divide-divider/60" data-leikwan-phone-details="">
       <KV label="利群客户端" labelClassName={kvw}>
         <Pill tone={pill.tone}>{pill.text}</Pill>
-        <Pill tone="slate">手机 App</Pill>
+        <Pill tone={LK.client}>手机 App</Pill>
         {info && (
           <span className="text-xs text-default-500">{info.device.name}</span>
         )}
@@ -555,13 +560,13 @@ export function PhoneInfo({ compact = false }: { compact?: boolean }) {
           <>
             <Pill
               title={`App ${info.app.version}（versionCode ${info.app.versionCode}）`}
-              tone="slate"
+              tone={LK.client}
             >
               App {info.app.version}
             </Pill>
-            <Pill tone="slate">核心 {info.core.version}</Pill>
+            <Pill tone={LK.client}>核心 {info.core.version}</Pill>
             {info.core.agentVersion && (
-              <Pill title="向商家上报的客户端版本" tone="slate">
+              <Pill title="向商家上报的客户端版本" tone={LK.client}>
                 上报 {info.core.agentVersion}
               </Pill>
             )}
@@ -570,8 +575,8 @@ export function PhoneInfo({ compact = false }: { compact?: boolean }) {
           <span className="text-xs text-default-500">读取中</span>
         )}
       </KV>
+      {/* Plan 350: no 「手机 App」 here — the 利群客户端 row says it. */}
       <KV label="支持功能" labelClassName={kvw}>
-        <ClientPill caps={caps} />
         <CapPills phone caps={caps} />
       </KV>
       {phoneFull(info) && (
@@ -580,14 +585,14 @@ export function PhoneInfo({ compact = false }: { compact?: boolean }) {
             <>
               <Pill
                 title="触发条件、预热池大小、备线都按面板给这个入口的设置"
-                tone="green"
+                tone={LK.ok}
               >
                 跟 {s.plan.ref || "入口机"} 一样
               </Pill>
-              <Pill tone="slate">{s.plan.forwards} 条转发</Pill>
+              <Pill tone={LK.count}>{s.plan.forwards} 条转发</Pill>
             </>
           ) : (
-            <Pill title="打开利群汇聚页面时面板会把设置发给 App" tone="amber">
+            <Pill title="打开利群汇聚页面时面板会把设置发给 App" tone={LK.wait}>
               还没拿到面板的设置（现在只有预热池）
             </Pill>
           )}
@@ -595,7 +600,7 @@ export function PhoneInfo({ compact = false }: { compact?: boolean }) {
       )}
       <KV label="预热池" labelClassName={kvw}>
         {s?.warm.supported ? (
-          <Pill tone={s.warm.on ? "green" : "slate"}>
+          <Pill tone={s.warm.on ? LK.ok : LK.off}>
             {s.warm.on ? "开" : "关"}
           </Pill>
         ) : (

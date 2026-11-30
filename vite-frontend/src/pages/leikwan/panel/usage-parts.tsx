@@ -99,10 +99,11 @@ export function UsageStatusPill({
     ? `显示的是 ${twWhen(status.fetchedAt)}（台湾）读到的数`
     : "还没读到过";
   // Old / failed: the last good read's time stays visible beside the chip.
+  // Plan 350: plain text (a grey chip would read as 「off」).
   const last = status.fetchedAt ? (
-    <Pill title={at} tone="slate">
+    <span className="text-xs text-default-500" title={at}>
       更新于 {twWhen(status.fetchedAt)}
-    </Pill>
+    </span>
   ) : null;
 
   if (status.error)
@@ -153,7 +154,7 @@ export function VendorFlowPill({ rule }: { rule: LeiKwanRule }) {
   ];
 
   return (
-    <Pill title={lines.join("\n")} tone="cyan">
+    <Pill title={lines.join("\n")} tone="purple">
       利群计费 {fmtBytes(v.total)}
       {v.stale ? " · 旧" : ""}
     </Pill>
@@ -343,7 +344,7 @@ export function PackagePhoneBlock({
                   ? "red"
                   : data.usageStatus?.stale
                     ? "amber"
-                    : "cyan"
+                    : "purple"
             }
           >
             {fmtBytes(u.usedBytes)} /{" "}
@@ -459,9 +460,11 @@ export function DevicesCard({ data }: { data: LeiKwanUsageView | null }) {
               >
                 {deviceTitle(d)}
               </span>
+              {/* Plan 350: Android / Linux = the client colour (was teal for
+                  our nodes, purple for phones). */}
               <Pill
                 title={d.osVersion ? `系统 ${d.osVersion}` : undefined}
-                tone={d.nodeName ? "teal" : "purple"}
+                tone="cyan"
               >
                 {platformText(d)}
               </Pill>
@@ -520,11 +523,7 @@ export function DevicesPhoneList({ data }: { data: LeiKwanUsageView | null }) {
         return (
           <LkExpandCard
             key={key}
-            chip={
-              <Pill tone={d.nodeName ? "teal" : "purple"}>
-                {platformText(d)}
-              </Pill>
-            }
+            chip={<Pill tone="cyan">{platformText(d)}</Pill>}
             className={d.online ? "" : "opacity-75"}
             data-leikwan-device={deviceTitle(d)}
             dot={<DeviceDot d={d} />}

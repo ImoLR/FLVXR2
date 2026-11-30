@@ -5,23 +5,50 @@ import type {
   LeiKwanTrigger,
 } from "@/api/leikwan-line";
 
-import { triggerSourceTone } from "@/api/leikwan-line";
 import { HelpTip } from "@/components/help-tip";
 import { Pill, type LandingTone } from "@/pages/landing/pill";
 import { Switch } from "@/shadcn-bridge/heroui/switch";
 
 // Plan 266: the small shared pieces of the 利群专线 screens. Colours follow
-// the tinted palette of the 落地 / 规则 pages (no white or solid-blue chips):
-// teal = 利群专线, slate = 管道 / neutral, purple = counts, green = on,
-// amber = 测试中 / attention, red = errors.
+// the tinted palette of the 落地 / 规则 pages (no white or solid-blue chips).
+
+/**
+ * Plan 350 (user 11-30: 「这个灰色毫无意义」): ONE colour per KIND of
+ * information on every 利群汇聚 tab, drawer and dialog. Grey only says
+ * off / none / not running; a chip with another colour in a row means
+ * another kind of thing. Latency numbers keep the latency scale (MsTag /
+ * latencyTone: green fast, amber slower, red slow).
+ */
+export const LK = {
+  /** 正常 / 开 / 有这个功能：就绪 在线 已连接 开 预热池 日志快切 预热 10 */
+  ok: "green",
+  /** 进行中 / 要留意：连接中 测试 已满 有差异 旧入口保留中 */
+  wait: "amber",
+  /** 坏了 / 不能用：离线 连接失败 读取失败 已到期 已暂停 */
+  bad: "red",
+  /** 没有 / 关 / 没在跑：未连接 关 已停用 不预热 无预热池 未检测到 */
+  off: "slate",
+  /** 数量和流量：7 条 转发 7 授权 1 人 名额 7/8 ↑↓ GB 备线 87 MB 单向 ×1 */
+  count: "purple",
+  /** 入口机 / 专线 / 分组的名字：主入口 百度云广州 CAN→HKG 利群专线 */
+  place: "teal",
+  /** 手机本地（只在这台手机） */
+  phone: "violet",
+  /** 利群客户端和版本：稳定版 测试版 手机 App App 1.0.11 核心 … Android */
+  client: "cyan",
+  /** 人和账号：imolr 管理员 账号 服务 39 */
+  person: "blue",
+  /** 协议 / 落地类型：tcp+udp SS2022 手动 */
+  proto: "pink",
+} as const satisfies Record<string, LandingTone>;
 
 export function LineChip() {
-  return <Pill tone="teal">利群专线</Pill>;
+  return <Pill tone={LK.place}>利群专线</Pill>;
 }
 
 export function PipeChip() {
   return (
-    <Pill title="plan 094 的管道模式隧道，不在利群汇聚组里" tone="slate">
+    <Pill title="plan 094 的管道模式隧道，不在利群汇聚组里" tone={LK.place}>
       管道模式
     </Pill>
   );
@@ -31,7 +58,7 @@ export function QuotaPill({ quota }: { quota?: LeiKwanQuota }) {
   if (!quota) return null;
   if (quota.error)
     return (
-      <Pill title={quota.error} tone="amber">
+      <Pill title={quota.error} tone={LK.bad}>
         名额读取失败
       </Pill>
     );
@@ -40,7 +67,7 @@ export function QuotaPill({ quota }: { quota?: LeiKwanQuota }) {
   return (
     <Pill
       title="名额是整个利群账号共用的；授权时不扣，添加转发时才扣"
-      tone={full ? "amber" : "purple"}
+      tone={full ? LK.wait : LK.count}
     >
       利群名额 {quota.active} / {quota.limit}
       {full ? " · 已满" : ""}
@@ -50,7 +77,7 @@ export function QuotaPill({ quota }: { quota?: LeiKwanQuota }) {
 
 export function OnOff({ on, label }: { on: boolean; label?: string }) {
   return (
-    <Pill tone={on ? "green" : "slate"}>
+    <Pill tone={on ? LK.ok : LK.off}>
       {label ? `${label} ` : ""}
       {on ? "开" : "关"}
     </Pill>
@@ -167,10 +194,10 @@ export function TriggerList({ triggers }: { triggers: LeiKwanTrigger[] }) {
     <ul className="space-y-1.5">
       {triggers.map((t) => (
         <li key={t.key} className="flex flex-wrap items-center gap-1.5 text-xs">
-          <Pill tone={triggerSourceTone(t.source) as LandingTone}>
-            {t.source}
-          </Pill>
-          {t.recover && <Pill tone="amber">恢复：{t.recover}</Pill>}
+          {/* Plan 350: the signal source is the LeiKwan client's own
+              (one colour); 恢复 = back to normal. */}
+          <Pill tone={LK.client}>{t.source}</Pill>
+          {t.recover && <Pill tone={LK.ok}>恢复：{t.recover}</Pill>}
           <span className="font-medium">{t.name}</span>
           <span className="font-mono text-[11px] text-default-400">
             {t.key}
