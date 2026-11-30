@@ -24,6 +24,7 @@ Branch `feature/3.0.27-351-leikwan-accordion-line`, worktree `/root/projects/flv
 - [x] Gallery /leikwan-accordion-line/ (before = plan 350 build, after = 351), App mode + browser mode
 - [x] Commit, push, CI green, ledger row 351 (待发布, with 350 as fork.191)
 - [x] Delete lab DB copy + secrets; summary
+- [x] Released with plan 350 as **fork.191** 11-30 21:05 TW (plan 352: tag 3.0.27-fork.191 → 4529cfca, panel only, read-only prod UI check passed)
 
 ## Notes
 - Mechanism: `useKeepInPlace()` records the tapped header's `getBoundingClientRect().top` in the tap handler; the state change and a
@@ -63,3 +64,4 @@ Branch `feature/3.0.27-351-leikwan-accordion-line`, worktree `/root/projects/flv
   nested cards jump −301, 入口机 jumps −646.
 - Gallery http://104.145.236.29:8791/leikwan-accordion-line/ (3-shot sequences + 2 recordings + item 3 pairs + measurement table).
 - Ledger row 351 (待发布, release with 350 as fork.191 after the user OKs both).
+- **Released 11-30 21:05 TW as fork.191** together with plan 350 (release doc plan 352).

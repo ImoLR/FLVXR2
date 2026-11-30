@@ -33,6 +33,7 @@ worktree `/root/projects/flvxx/flvxx-350`. Gallery: http://104.145.236.29:8791/l
 - [x] Lab (prod DB copy, ports 19011–19013) → gallery section 「手机本地 关掉再打开 → 4 张卡片又出现」 (not connected + connected,
       390 px 125 % first then 100 %, light + dark main shot) + re-shoot 3a–3f; checks: 4 cards after reopen and after reload, 0 errors
 - [x] Commit, push, CI green; ledger row 350 updated; summary; delete the DB copy
+- [x] Released with plan 351 as **fork.191** 11-30 21:05 TW (plan 352: tag 3.0.27-fork.191 → 4529cfca, panel only, read-only prod UI check passed)
 
 ## Colour rule (coordinator decision, `LK` in shared.tsx)
 Grey only says off / none / not running. Same kind of information = same colour on every tab, drawer and dialog; within a
@@ -207,3 +208,4 @@ skips ✓, no old flags left). Base build for comparison: after reopen / reload 
 - Gallery http://104.145.236.29:8791/leikwan-chips-entry/ — new section 0 (20 pairs), section 3 re-shot; 55 pairs in total.
   Lab DB copy, JWT secret, lab paneld, both dists and the worktree node_modules / dist deleted again. Summary:
   `/root/flvx-workers/runs/leikwan-chips-entry-350-r2/summary.md`. Ledger row 350 updated (backup `RELEASE-LEDGER.md.bak-350-r2`).
+- **Released 11-30 21:05 TW as fork.191** together with plan 351 (release doc plan 352).
