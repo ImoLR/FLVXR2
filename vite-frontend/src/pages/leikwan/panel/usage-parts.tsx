@@ -6,7 +6,6 @@ import type {
   LeiKwanUsageView,
 } from "@/api/leikwan-line";
 
-import { useExpandOne } from "@/components/expand-row";
 import { HelpTip } from "@/components/help-tip";
 import { Pill } from "@/pages/landing/pill";
 import {
@@ -15,6 +14,7 @@ import {
   LkExpandCard,
   LkField,
 } from "@/pages/leikwan/panel/layout-parts";
+import { useLkAccordion } from "@/pages/leikwan/panel/lk-accordion";
 import { fmtBytes } from "@/pages/leikwan/panel/shared";
 
 // Plan 273 利群自己的流量: the vendor's billing numbers, read by the panel
@@ -501,7 +501,10 @@ export function DevicesCard({ data }: { data: LeiKwanUsageView | null }) {
 /** Admin H5 tab 「设备」: ＋/− rows, one open. */
 export function DevicesPhoneList({ data }: { data: LeiKwanUsageView | null }) {
   const items = data?.devices?.items || [];
-  const expand = useExpandOne(items.map((d) => `${d.clientId}:${d.deviceId}`));
+  // Plan 353: one open row; the tapped row never moves (lk-accordion).
+  const expand = useLkAccordion(
+    items.map((d) => `${d.clientId}:${d.deviceId}`),
+  );
 
   if (!data?.accountReady) return null;
 
@@ -528,8 +531,7 @@ export function DevicesPhoneList({ data }: { data: LeiKwanUsageView | null }) {
             data-leikwan-device={deviceTitle(d)}
             dot={<DeviceDot d={d} />}
             name={deviceTitle(d)}
-            open={expand.open === key}
-            onToggle={() => expand.toggle(key)}
+            {...expand.item(key)}
           >
             <LkField label="状态">
               <DeviceState d={d} />

@@ -10,7 +10,6 @@ import {
   markLeiKwanNavSeen,
   refreshLeiKwanNav,
 } from "@/api/leikwan-line";
-import { useExpandOne } from "@/components/expand-row";
 import { FlowStrip } from "@/components/flow-strip";
 import { HelpTip, TipLines } from "@/components/help-tip";
 import { useH5Mode } from "@/hooks/useH5Mode";
@@ -23,6 +22,7 @@ import {
   LkField,
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
+import { useLkAccordion } from "@/pages/leikwan/panel/lk-accordion";
 import {
   BlockedPill,
   BackupFlowPill,
@@ -221,7 +221,8 @@ export function LeiKwanUserView() {
     .map((l) => ({ line: l, rules: mine(l.id) }))
     .filter((g) => g.rules.length > 0 || line === g.line.id);
   const visibleCount = groups.reduce((n, g) => n + g.rules.length, 0);
-  const expand = useExpandOne(rules.map((r) => r.id));
+  // Plan 353: one open card; the tapped card never moves (lk-accordion).
+  const expand = useLkAccordion(rules.map((r) => r.id));
   const g = data?.grant;
 
   if (!data)
@@ -359,8 +360,7 @@ export function LeiKwanUserView() {
                 data-leikwan-rule={r.name}
                 dot={<RuleDot rule={r} />}
                 name={r.name}
-                open={expand.open === r.id}
-                onToggle={() => expand.toggle(r.id)}
+                {...expand.item(r.id)}
               >
                 <LkField label="入口">
                   {r.entry ? (

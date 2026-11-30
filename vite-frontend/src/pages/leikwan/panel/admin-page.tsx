@@ -37,10 +37,8 @@ import {
   getLeiKwanRules,
   getLeiKwanUsage,
 } from "@/api/leikwan-line";
-import { useExpandOne } from "@/components/expand-row";
 import { FlowStrip } from "@/components/flow-strip";
 import { HelpTip, TipLines } from "@/components/help-tip";
-import { useKeepInPlace } from "@/hooks/use-keep-in-place";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { AttentionIcon } from "@/pages/landing/admin-attention";
@@ -75,6 +73,10 @@ import {
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
+import {
+  type LkAccItem,
+  useLkAccordion,
+} from "@/pages/leikwan/panel/lk-accordion";
 import {
   PhoneEntryCopy,
   PhoneEntryField,
@@ -485,26 +487,28 @@ const lineGroupKey = (id: number) => `lk-line:${id}`;
 
 function LineGroupBlock({
   group: g,
-  open,
-  onToggle,
+  item,
   onChanged,
   actions,
 }: {
   group: LineGroup;
-  open: boolean;
-  onToggle: () => void;
+  /** Plan 353: this 专线's row of the list accordion (useLkAccordion) */
+  item: LkAccItem;
   onChanged: () => void;
   actions: LeiKwanRuleActions;
 }) {
   const line = g.line;
   const attention = g.rules.some((r) => r.backupError);
+  const { open, onTap, ...accAttrs } = item;
+  const onToggle = () => onTap(findGroupHeader(lineGroupKey(g.id)));
 
   return (
     <div
-      className="flvx-group-anchor border-b border-divider last:border-b-0"
+      className="flvx-group-anchor relative border-b border-divider last:border-b-0"
       data-group-key={lineGroupKey(g.id)}
       data-leikwan-line={g.name}
       data-open={open ? "" : undefined}
+      {...accAttrs}
     >
       {}
       <div
@@ -557,15 +561,18 @@ function LineGroupBlock({
           </div>
         )}
       </div>
-      {!open && (
-        <div className="px-4 pb-3 pl-10 text-xs leading-5 text-default-500">
-          {g.rules.length
-            ? g.rules.map((r) => r.name).join(" · ")
-            : "还没有转发"}
-        </div>
-      )}
+      {/* Plan 353: while open, the closed summary stays as an invisible,
+          out-of-flow twin (no layout / clicks) so the list knows exactly how
+          much this 专线 shrinks when it closes. */}
+      <div
+        aria-hidden={open || undefined}
+        className={`px-4 pb-3 pl-10 text-xs leading-5 text-default-500 ${open ? "pointer-events-none invisible absolute inset-x-0 top-0" : ""}`}
+        data-group-closed={open ? "" : undefined}
+      >
+        {g.rules.length ? g.rules.map((r) => r.name).join(" · ") : "还没有转发"}
+      </div>
       {open && (
-        <div className="space-y-2 pb-3 pl-8 pr-3 pt-1">
+        <div className="space-y-2 pb-3 pl-8 pr-3 pt-1" data-group-body="">
           {/* Plan 315 r4 (user 11-26): 「端内」 left the header — the opened
               专线 shows it in the 转发 column, same pill size and left edge as
               the 到落地 tags of the rows below (1 px = their border). */}
@@ -752,7 +759,9 @@ export function LeiKwanAdminView() {
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // Plan 286 r2: every 专线 starts collapsed (no first-line auto-open).
-  const [openLine, setOpenLine] = useState<number | null>(null);
+  // Plan 353: one open 专线; one above that cannot collapse without moving
+  // the tapped header stays open until it is off-screen (lk-accordion).
+  const lineAcc = useLkAccordion<number>();
   const [lineOpen, setLineOpen] = useState(false);
   // Plan 351: the 专线 dialog's first pick (a line id; null = 新建专线).
   const [linePick, setLinePick] = useState<number | null>(null);
@@ -915,14 +924,9 @@ export function LeiKwanAdminView() {
 
     return out;
   }, [data, rules]);
-  const currentOpen = openLine;
-  // Plan 351: no glide; the tapped 专线 header stays under the finger when
-  // the open one above collapses (accordion).
-  const keepInPlace = useKeepInPlace();
-  const toggleLine = (id: number) => {
-    keepInPlace(findGroupHeader(lineGroupKey(id)));
-    setOpenLine(currentOpen === id ? null : id);
-  };
+  // Plan 351: no glide; the tapped 专线 header stays under the finger.
+  // Plan 353: 「open」 = the last tapped 专线 (a pending one is not it).
+  const currentOpen = lineAcc.open;
 
   // Plan 269: one host's new 面板接管 view (from a host/* action reply).
   const patchHost = (nodeId: number, view: LeiKwanHostManage) =>
@@ -1361,9 +1365,8 @@ export function LeiKwanAdminView() {
                 key={g.id}
                 actions={actions}
                 group={g}
-                open={currentOpen === g.id}
+                item={lineAcc.item(g.id)}
                 onChanged={() => void load()}
-                onToggle={() => toggleLine(g.id)}
               />
             ))}
             {groups.length === 0 && (
@@ -1465,13 +1468,12 @@ export function LeiKwanAdminView() {
 function AdminRuleCard({
   rule: r,
   actions,
-  open,
-  onToggle,
+  item,
 }: {
   rule: LeiKwanRule;
   actions: LeiKwanRuleActions;
-  open: boolean;
-  onToggle: () => void;
+  /** Plan 353: the card's row of the list accordion */
+  item: LkAccItem;
 }) {
   const pv = usePhoneRule(r);
 
@@ -1495,8 +1497,7 @@ function AdminRuleCard({
           </span>
         </span>
       }
-      open={open}
-      onToggle={onToggle}
+      {...item}
     >
       <LkField label="入口">
         {pv ? (
@@ -1639,28 +1640,28 @@ function AdminPhone({
 }) {
   const [usageOpen, setUsageOpen] = useState(false);
   // Plan 286 r2: every 专线 starts collapsed (no first-line auto-open).
-  const [openLine, setOpenLine] = useState<number | null>(null);
-  const currentLine = openLine;
-  // Plan 351: no glide; the tapped 专线 stays under the finger.
-  const keepInPlace = useKeepInPlace();
-  const ruleExpand = useExpandOne(
+  // Plan 351: no glide; the tapped 专线 stays under the finger. Plan 353:
+  // also near the page top (an open 专线 above that cannot collapse yet
+  // stays open until it is off-screen); 「open」 = the last tapped one.
+  const lineAcc = useLkAccordion<number>();
+  const currentLine = lineAcc.open;
+  const ruleAcc = useLkAccordion(
     groups.flatMap((g) => g.rules.map((r) => r.id)),
   );
-  const grantExpand = useExpandOne(grants.map((g) => g.userId));
+  const grantAcc = useLkAccordion(grants.map((g) => g.userId));
   // Plan 297: 手机本地 = key -1 (App only, first row).
   const phoneCtx = usePhoneCtx();
-  const hostExpand = useExpandOne([
+  const hostAcc = useLkAccordion([
     ...(phoneCtx ? [-1] : []),
     ...hostList.map((h) => h.node.id),
   ]);
-  const phoneRowOpen = hostExpand.open === -1;
 
   // Plan 344: 「去连接」 (换主入口 dialog / a row's 「手机本地未连接」) opens
   // 入口机 → 手机本地 and brings it into view.
   useEffect(() => {
     if (!phoneOpenSeq || !phoneCtx) return;
     setTab("hosts");
-    if (!phoneRowOpen) hostExpand.toggle(-1);
+    hostAcc.show(-1);
     window.setTimeout(
       () =>
         document
@@ -1738,7 +1739,7 @@ function AdminPhone({
             </Button>
           </div>
           {groups.map((g) => {
-            const open = currentLine === g.id;
+            const { open, onTap, ...accAttrs } = lineAcc.item(g.id);
 
             return (
               <div
@@ -1746,15 +1747,13 @@ function AdminPhone({
                 className="flvx-group-anchor rounded-2xl border border-divider bg-content1"
                 data-group-key={lineGroupKey(g.id)}
                 data-leikwan-line={g.name}
+                {...accAttrs}
               >
                 {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
                 <div
                   className="flex min-h-[52px] cursor-pointer items-center gap-2 px-3 py-2"
                   data-group-header=""
-                  onClick={(e) => {
-                    keepInPlace(e.currentTarget);
-                    setOpenLine(open ? null : g.id);
-                  }}
+                  onClick={(e) => onTap(e.currentTarget)}
                 >
                   {/* Plan 315 r4 (user 11-26): the header is fork.173's again
                       (name as stored, route pill, count); 端内 sits in the
@@ -1781,7 +1780,7 @@ function AdminPhone({
                   </span>
                 </div>
                 {open && (
-                  <div className="space-y-2 px-2.5 pb-2.5">
+                  <div className="space-y-2 px-2.5 pb-2.5" data-group-body="">
                     {g.line && (
                       // Plan 315 r4: 「端内」 at the right end of the chip row
                       // (wrapping under the chips when they do not fit); its
@@ -1805,9 +1804,8 @@ function AdminPhone({
                       <AdminRuleCard
                         key={r.id}
                         actions={actions}
-                        open={ruleExpand.open === r.id}
+                        item={ruleAcc.item(r.id)}
                         rule={r}
-                        onToggle={() => ruleExpand.toggle(r.id)}
                       />
                     ))}
                     {g.rules.length === 0 && (
@@ -1863,8 +1861,7 @@ function AdminPhone({
                 </span>
               }
               name={g.userName}
-              open={grantExpand.open === g.userId}
-              onToggle={() => grantExpand.toggle(g.userId)}
+              {...grantAcc.item(g.userId)}
             >
               <LkField label="主入口">
                 {phoneCtx?.local && g.userId === myGrantId ? (
@@ -1957,10 +1954,7 @@ function AdminPhone({
             <HelpTip label="入口机">{HOSTS_TIP}</HelpTip>
           </div>
           {phoneCtx && (
-            <PhoneHostRow
-              open={hostExpand.open === -1}
-              onToggle={() => hostExpand.toggle(-1)}
-            >
+            <PhoneHostRow item={hostAcc.item(-1)}>
               <PhoneEntryDetails compact />
             </PhoneHostRow>
           )}
@@ -1987,8 +1981,7 @@ function AdminPhone({
                   <HostNameMarker manage={h.manage} />
                 </span>
               }
-              open={hostExpand.open === h.node.id}
-              onToggle={() => hostExpand.toggle(h.node.id)}
+              {...hostAcc.item(h.node.id)}
             >
               <HostDetails
                 compact

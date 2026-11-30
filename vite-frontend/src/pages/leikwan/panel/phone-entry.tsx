@@ -15,6 +15,7 @@ import toast from "react-hot-toast";
 import { Pill } from "@/pages/landing/pill";
 import { CapPills } from "@/pages/leikwan/panel/entry-state";
 import { LkDot, LkExpandCard } from "@/pages/leikwan/panel/layout-parts";
+import { type LkAccItem } from "@/pages/leikwan/panel/lk-accordion";
 import { copyText } from "@/pages/leikwan/panel/rule-actions";
 import { KV, LK } from "@/pages/leikwan/panel/shared";
 import { getLeiKwanPhonePlan } from "@/api/leikwan-line";
@@ -484,12 +485,11 @@ export function PhoneHostTile({ onOpen }: { onOpen: () => void }) {
 
 /** H5 入口机 row of 手机本地 (＋ = its details). */
 export function PhoneHostRow({
-  open,
-  onToggle,
+  item,
   children,
 }: {
-  open: boolean;
-  onToggle: () => void;
+  /** Plan 353: its row of the 入口机 list accordion (useLkAccordion) */
+  item: LkAccItem;
   children: ReactNode;
 }) {
   const ctx = usePhoneCtx();
@@ -515,8 +515,7 @@ export function PhoneHostRow({
           />
         </span>
       }
-      open={open}
-      onToggle={onToggle}
+      {...item}
     >
       {children}
     </LkExpandCard>

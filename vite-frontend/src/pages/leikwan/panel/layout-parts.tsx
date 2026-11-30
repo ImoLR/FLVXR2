@@ -9,7 +9,9 @@ import { useKeepInPlace } from "@/hooks/use-keep-in-place";
 // Plan 270: small layout pieces of the 利群汇聚 page (approved design
 // /leikwan-redesign/): the white card, the H5 tab pills and the H5 ＋/− card
 // row (blue ＋ closed, red − open, details under a dashed line; one open per
-// list via useExpandOne; plan 351: the tapped row stays where it was).
+// list; plan 351: the tapped row stays where it was; plan 353: lists use
+// useLkAccordion — a row above that cannot collapse without a jump stays open
+// until it is off-screen).
 
 export function LkCard({
   children,
@@ -132,6 +134,7 @@ export function LkExpandCard({
   leading,
   open,
   onToggle,
+  onTap,
   children,
   className = "",
   ...rest
@@ -141,17 +144,26 @@ export function LkExpandCard({
   chip?: ReactNode;
   leading?: ReactNode;
   open: boolean;
-  onToggle: () => void;
+  /** a single row (not in a one-open list): plain toggle, kept in place */
+  onToggle?: () => void;
+  /** Plan 353: the row of a useLkAccordion list (`{...acc.item(key)}`) —
+   *  the list keeps the tapped row still itself */
+  onTap?: (head?: HTMLElement | null) => void;
   children: ReactNode;
   className?: string;
 } & Record<`data-${string}`, unknown>) {
-  // Plan 351: a tap keeps this row under the finger when an open row above
-  // collapses (one open per list) — instant, before paint, no glide.
+  // Plan 351: a tap keeps this row under the finger — instant, before paint,
+  // no glide. Plan 353: rows of a one-open list hand the tap to the list.
   const rowRef = useRef<HTMLDivElement>(null);
   const keep = useKeepInPlace();
   const toggle = () => {
+    if (onTap) {
+      onTap(rowRef.current);
+
+      return;
+    }
     keep(rowRef.current);
-    onToggle();
+    onToggle?.();
   };
 
   return (
