@@ -306,14 +306,14 @@ export function LeiKwanLineDialog({
             </Select>
             {pendingPick !== null && (
               <div
-                className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:bg-amber-400/15 dark:text-amber-200"
+                className="space-y-2 rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:bg-amber-400/15 dark:text-amber-200"
                 data-leikwan-line-unsaved=""
               >
-                <span className="min-w-0 flex-1">
+                <p>
                   {line ? `「${line.name}」` : "新建专线"}
                   的改动还没保存，切到「{pendingName}」会丢掉。
-                </span>
-                <span className="flex shrink-0 gap-2">
+                </p>
+                <span className="flex flex-wrap justify-end gap-2">
                   <Button
                     color="warning"
                     size="sm"
