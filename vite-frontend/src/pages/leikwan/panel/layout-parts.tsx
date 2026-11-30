@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 
+import { useRef } from "react";
 import { ChevronRight, Minus, Plus } from "lucide-react";
 
 import { HelpTip } from "@/components/help-tip";
+import { useKeepInPlace } from "@/hooks/use-keep-in-place";
 
 // Plan 270: small layout pieces of the 利群汇聚 page (approved design
 // /leikwan-redesign/): the white card, the H5 tab pills and the H5 ＋/− card
 // row (blue ＋ closed, red − open, details under a dashed line; one open per
-// list via useExpandOne).
+// list via useExpandOne; plan 351: the tapped row stays where it was).
 
 export function LkCard({
   children,
@@ -143,6 +145,15 @@ export function LkExpandCard({
   children: ReactNode;
   className?: string;
 } & Record<`data-${string}`, unknown>) {
+  // Plan 351: a tap keeps this row under the finger when an open row above
+  // collapses (one open per list) — instant, before paint, no glide.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const keep = useKeepInPlace();
+  const toggle = () => {
+    keep(rowRef.current);
+    onToggle();
+  };
+
   return (
     <div
       className={`rounded-xl border border-divider bg-content1 ${className}`}
@@ -153,8 +164,10 @@ export function LkExpandCard({
       {/* The whole row toggles; the ＋ button is the accessible control. */}
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
       <div
+        ref={rowRef}
         className="flex min-h-[48px] cursor-pointer select-none items-center gap-2 py-1.5 pl-3 pr-2"
-        onClick={onToggle}
+        data-expand-head=""
+        onClick={toggle}
       >
         {leading}
         {dot}
@@ -162,7 +175,7 @@ export function LkExpandCard({
           {name}
         </span>
         {chip}
-        <LkToggle open={open} onToggle={onToggle} />
+        <LkToggle open={open} onToggle={toggle} />
       </div>
       {open && (
         <div

@@ -22,6 +22,7 @@ import {
   Link2,
   Plus,
   RefreshCw,
+  Route,
   Settings,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -39,7 +40,7 @@ import {
 import { useExpandOne } from "@/components/expand-row";
 import { FlowStrip } from "@/components/flow-strip";
 import { HelpTip, TipLines } from "@/components/help-tip";
-import { useGroupScrollSettle } from "@/hooks/use-group-scroll-settle";
+import { useKeepInPlace } from "@/hooks/use-keep-in-place";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { AttentionIcon } from "@/pages/landing/admin-attention";
@@ -129,6 +130,7 @@ import {
 } from "@/pages/leikwan/panel/usage-parts";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
+import { findGroupHeader } from "@/utils/group-accordion";
 import { getSessionName } from "@/utils/session";
 import { appHas, isAppMode } from "@/utils/app-bridge";
 
@@ -477,21 +479,20 @@ function AdminRuleRow({
   );
 }
 
-// Plan 287: the 转发 / 隧道 page position correction on a 专线 header tap.
+// Plan 287 / 351: the 专线 wrapper key (data-group-key); plan 351 keeps the
+// tapped header still on a tap (no glide to the top).
 const lineGroupKey = (id: number) => `lk-line:${id}`;
 
 function LineGroupBlock({
   group: g,
   open,
   onToggle,
-  onEdit,
   onChanged,
   actions,
 }: {
   group: LineGroup;
   open: boolean;
   onToggle: () => void;
-  onEdit: (l: LeiKwanLine) => void;
   onChanged: () => void;
   actions: LeiKwanRuleActions;
 }) {
@@ -538,23 +539,15 @@ function LineGroupBlock({
               />
             )}
           </div>
-          {line && (
+          {/* Plan 351: 「编辑专线」 moved into the top 「专线」 button (picker);
+              only the 备线 rebuild stays in the header. */}
+          {line && (line.backupStats?.stale || 0) > 0 && (
             // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
             <span
               className="flex shrink-0 flex-wrap items-center justify-end gap-1.5"
               onClick={(e) => e.stopPropagation()}
             >
-              {(line.backupStats?.stale || 0) > 0 && (
-                <BackupRebuildButton line={line} onDone={onChanged} />
-              )}
-              <Button
-                color="primary"
-                size="sm"
-                variant="flat"
-                onPress={() => onEdit(line)}
-              >
-                编辑专线
-              </Button>
+              <BackupRebuildButton line={line} onDone={onChanged} />
             </span>
           )}
         </div>
@@ -761,7 +754,8 @@ export function LeiKwanAdminView() {
   // Plan 286 r2: every 专线 starts collapsed (no first-line auto-open).
   const [openLine, setOpenLine] = useState<number | null>(null);
   const [lineOpen, setLineOpen] = useState(false);
-  const [editLine, setEditLine] = useState<LeiKwanLine | null>(null);
+  // Plan 351: the 专线 dialog's first pick (a line id; null = 新建专线).
+  const [linePick, setLinePick] = useState<number | null>(null);
   const [grantOpen, setGrantOpen] = useState(false);
   const [editGrant, setEditGrant] = useState<LeiKwanGrant | null>(null);
   // Plan 295: 换主入口 (grant row / 主入口 chip / host drawer 「设为主入口…」).
@@ -922,9 +916,11 @@ export function LeiKwanAdminView() {
     return out;
   }, [data, rules]);
   const currentOpen = openLine;
-  const queueGroupScroll = useGroupScrollSettle();
+  // Plan 351: no glide; the tapped 专线 header stays under the finger when
+  // the open one above collapses (accordion).
+  const keepInPlace = useKeepInPlace();
   const toggleLine = (id: number) => {
-    queueGroupScroll(lineGroupKey(id), currentOpen !== id);
+    keepInPlace(findGroupHeader(lineGroupKey(id)));
     setOpenLine(currentOpen === id ? null : id);
   };
 
@@ -964,8 +960,12 @@ export function LeiKwanAdminView() {
   const nightOnly = !!hosts?.global?.nightOnly;
   const drawer = hostList.find((h) => h.node.id === drawerHost) || null;
 
-  const openLineDialog = (l: LeiKwanLine | null) => {
-    setEditLine(l);
+  // Plan 351: one 「专线」 button; the dialog starts on the open group's line
+  // (a listed line only), otherwise on 新建专线.
+  const openLineDialog = (openGroupId: number | null) => {
+    const line = (data?.lines || []).find((l) => l.id === openGroupId);
+
+    setLinePick(line ? line.id : null);
     setLineOpen(true);
   };
   const openGrantDialog = (
@@ -1184,8 +1184,8 @@ export function LeiKwanAdminView() {
       {actions.modals}
       <LeiKwanLineDialog
         data={data}
+        initialLineId={linePick}
         isOpen={lineOpen}
-        line={editLine}
         onClose={() => setLineOpen(false)}
         onSaved={() => void load()}
       />
@@ -1263,9 +1263,9 @@ export function LeiKwanAdminView() {
           setTab={setTab}
           tab={tab}
           usage={usage}
-          onEditLine={openLineDialog}
           onEntryGrant={openEntryDialog}
           onHostView={patchHost}
+          onLineDialog={openLineDialog}
           onNewGrant={() => openGrantDialog(null)}
           onRevoke={(g) => void doRevoke(g)}
           onSettings={() => setSettingsOpen(true)}
@@ -1332,13 +1332,14 @@ export function LeiKwanAdminView() {
                   <div className="flex flex-wrap gap-2">
                     <Button
                       color="success"
-                      isDisabled={!data?.accountReady}
+                      isDisabled={!data?.accountReady && lineCount === 0}
                       size="sm"
-                      startContent={<Plus size={14} />}
+                      startContent={<Route size={14} />}
+                      title="新建专线，或改一条专线"
                       variant="flat"
-                      onPress={() => openLineDialog(null)}
+                      onPress={() => openLineDialog(currentOpen)}
                     >
-                      新建专线
+                      专线
                     </Button>
                     <Button
                       color="success"
@@ -1362,14 +1363,13 @@ export function LeiKwanAdminView() {
                 group={g}
                 open={currentOpen === g.id}
                 onChanged={() => void load()}
-                onEdit={openLineDialog}
                 onToggle={() => toggleLine(g.id)}
               />
             ))}
             {groups.length === 0 && (
               <div className="px-4 py-8 text-center text-sm text-default-500">
                 {data?.accountReady
-                  ? "还没有利群专线：点「新建专线」"
+                  ? "还没有利群专线：点「专线」新建"
                   : "先在「设置」里添加利群账号和 API Token"}
               </div>
             )}
@@ -1596,7 +1596,7 @@ function AdminPhone({
   me,
   revoke,
   dialogs,
-  onEditLine,
+  onLineDialog,
   onEntryGrant,
   onNewGrant,
   onRevoke,
@@ -1624,7 +1624,8 @@ function AdminPhone({
   me: string | null;
   revoke: number | null;
   dialogs: ReactNode;
-  onEditLine: (l: LeiKwanLine | null) => void;
+  /** Plan 351: the 专线 dialog (picker preset = the open 专线, if any) */
+  onLineDialog: (openGroupId: number | null) => void;
   /** Plan 295: 换主入口 */
   onEntryGrant: (g: LeiKwanGrant) => void;
   onNewGrant: () => void;
@@ -1640,7 +1641,8 @@ function AdminPhone({
   // Plan 286 r2: every 专线 starts collapsed (no first-line auto-open).
   const [openLine, setOpenLine] = useState<number | null>(null);
   const currentLine = openLine;
-  const queueGroupScroll = useGroupScrollSettle();
+  // Plan 351: no glide; the tapped 专线 stays under the finger.
+  const keepInPlace = useKeepInPlace();
   const ruleExpand = useExpandOne(
     groups.flatMap((g) => g.rules.map((r) => r.id)),
   );
@@ -1728,9 +1730,9 @@ function AdminPhone({
             <Button
               className="h-11"
               color="success"
-              startContent={<Plus size={16} />}
+              startContent={<Route size={16} />}
               variant="flat"
-              onPress={() => onEditLine(null)}
+              onPress={() => onLineDialog(currentLine)}
             >
               专线
             </Button>
@@ -1749,8 +1751,8 @@ function AdminPhone({
                 <div
                   className="flex min-h-[52px] cursor-pointer items-center gap-2 px-3 py-2"
                   data-group-header=""
-                  onClick={() => {
-                    queueGroupScroll(lineGroupKey(g.id), !open);
+                  onClick={(e) => {
+                    keepInPlace(e.currentTarget);
                     setOpenLine(open ? null : g.id);
                   }}
                 >
@@ -1781,28 +1783,22 @@ function AdminPhone({
                 {open && (
                   <div className="space-y-2 px-2.5 pb-2.5">
                     {g.line && (
-                      // Plan 315 r4: 「编辑专线 · 端内」 at the right end of
-                      // the chip row (wrapping under the chips when they do
-                      // not fit); 端内's right edge on the 到落地 tags of the
-                      // forward cards below (their border 1 + padding 8 +
-                      // ＋/− 32 + gap 8 = 49 px = row padding 2 + 47 margin).
+                      // Plan 315 r4: 「端内」 at the right end of the chip row
+                      // (wrapping under the chips when they do not fit); its
+                      // right edge on the 到落地 tags of the forward cards
+                      // below (their border 1 + padding 8 + ＋/− 32 + gap 8 =
+                      // 49 px = row padding 2 + 47 margin). Plan 351: 「编辑
+                      // 专线」 left this row (top 「专线」 button, picker).
                       <div
                         className="flex flex-wrap items-center gap-1 px-0.5"
                         data-leikwan-line-inner=""
                       >
                         <LineChips compact line={g.line} />
-                        <span
-                          className={`ml-auto flex items-center gap-2 ${g.line.endIn ? "mr-[47px]" : ""}`}
-                        >
-                          <button
-                            className="text-sm font-medium text-primary"
-                            type="button"
-                            onClick={() => onEditLine(g.line!)}
-                          >
-                            编辑专线
-                          </button>
-                          <LineEndInTag endIn={g.line.endIn} />
-                        </span>
+                        {g.line.endIn && (
+                          <span className="ml-auto mr-[47px] flex items-center gap-2">
+                            <LineEndInTag endIn={g.line.endIn} />
+                          </span>
+                        )}
                       </div>
                     )}
                     {g.rules.map((r) => (

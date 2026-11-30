@@ -4,7 +4,7 @@ import type {
   LeiKwanLineList,
 } from "@/api/leikwan-line";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import { saveLeiKwanLine } from "@/api/leikwan-line";
@@ -28,10 +28,25 @@ import {
   TriggerList,
 } from "@/pages/leikwan/panel/shared";
 import { BackupTunnelPicker } from "@/pages/leikwan/panel/backup-tunnel";
+import { routeShort } from "@/pages/leikwan/panel/rule-actions";
 
 // Plan 266: new / edit 「利群专线」 tunnel. Only name + LeiKwan route + the
 // 利群加速 defaults — there is no entry field: a user's entry comes from the
 // grant of the tunnel group 「利群汇聚」.
+// Plan 351: one dialog behind the page's single 「专线」 button. Its first
+// field picks 「＋ 新建专线」 or a line to edit; switching with unsaved
+// changes asks first (inline bar: 放弃改动，切换 / 留在这里).
+
+const NEW_PICK = "new";
+
+type LineForm = {
+  name: string;
+  routeId: string;
+  backupTunnelId: string;
+  accel: LeiKwanAccel;
+  flowMode: string;
+  ratio: string;
+};
 
 const defaultAccel: LeiKwanAccel = {
   warm: {
@@ -47,19 +62,58 @@ const defaultAccel: LeiKwanAccel = {
   returnCheck: true,
 };
 
+/** The saved values of a line (or the 新建专线 defaults). */
+function formOf(
+  line: LeiKwanLine | null,
+  data: LeiKwanLineList | null,
+): LineForm {
+  let backupTunnelId = "";
+
+  if (line) backupTunnelId = String(line.backupTunnelId || "");
+  else {
+    // Default 备线隧道 = the 深港ixp1 port-forward tunnel.
+    const pick =
+      data?.backupTunnels.find(
+        (t) =>
+          t.type === 1 &&
+          /深港ixp ?1/.test(t.entryNames) &&
+          !/测试/.test(t.name),
+      ) || data?.backupTunnels.find((t) => t.type === 1);
+
+    backupTunnelId = pick ? String(pick.id) : "";
+  }
+
+  return {
+    name: line?.name || "",
+    routeId: line ? String(line.routeId) : "",
+    backupTunnelId,
+    accel: line?.accel || defaultAccel,
+    flowMode: String(line?.flowMode === 2 ? 2 : 1),
+    ratio: String(
+      line?.trafficRatio && line.trafficRatio > 0 ? line.trafficRatio : 1,
+    ),
+  };
+}
+
 export function LeiKwanLineDialog({
   data,
-  line,
+  initialLineId,
   isOpen,
   onClose,
   onSaved,
 }: {
   data: LeiKwanLineList | null;
-  line: LeiKwanLine | null;
+  /** Plan 351: the first pick (a line id; null = 新建专线) */
+  initialLineId: number | null;
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const lines = data?.lines || [];
+  const [pick, setPick] = useState(NEW_PICK);
+  // Plan 351: a pick waiting for 「放弃改动，切换」 (unsaved edits).
+  const [pendingPick, setPendingPick] = useState<string | null>(null);
+  const line = lines.find((l) => String(l.id) === pick) || null;
   const [name, setName] = useState("");
   const [routeId, setRouteId] = useState("");
   const [backupTunnelId, setBackupTunnelId] = useState("");
@@ -69,33 +123,58 @@ export function LeiKwanLineDialog({
   // Plan 269: 利群流量 billing (same meaning as tunnels).
   const [flowMode, setFlowMode] = useState("1");
   const [ratio, setRatio] = useState("1");
+  // What the form held right after loading the pick (unsaved-edit check).
+  const loaded = useRef("");
+  const current: LineForm = {
+    name,
+    routeId,
+    backupTunnelId,
+    accel,
+    flowMode,
+    ratio,
+  };
+  const dirty = isOpen && JSON.stringify(current) !== loaded.current;
 
+  const loadPick = (next: string) => {
+    const f = formOf(lines.find((l) => String(l.id) === next) || null, data);
+
+    setPick(next);
+    setPendingPick(null);
+    setName(f.name);
+    setRouteId(f.routeId);
+    setBackupTunnelId(f.backupTunnelId);
+    setAccel(f.accel);
+    setFlowMode(f.flowMode);
+    setRatio(f.ratio);
+    setShowTriggers(false);
+    loaded.current = JSON.stringify(f);
+  };
+
+  // Each opening starts on the given pick with the saved values (a list
+  // reload while the dialog is open does not wipe what is being typed).
   useEffect(() => {
     if (!isOpen) return;
-    setFlowMode(String(line?.flowMode === 2 ? 2 : 1));
-    setRatio(
-      String(
-        line?.trafficRatio && line.trafficRatio > 0 ? line.trafficRatio : 1,
-      ),
-    );
-    setName(line?.name || "");
-    setRouteId(line ? String(line.routeId) : "");
-    setAccel(line?.accel || defaultAccel);
-    setShowTriggers(false);
-    if (line) setBackupTunnelId(String(line.backupTunnelId || ""));
-    else {
-      // Default 备线隧道 = the 深港ixp1 port-forward tunnel.
-      const pick =
-        data?.backupTunnels.find(
-          (t) =>
-            t.type === 1 &&
-            /深港ixp ?1/.test(t.entryNames) &&
-            !/测试/.test(t.name),
-        ) || data?.backupTunnels.find((t) => t.type === 1);
+    const first =
+      initialLineId !== null && lines.some((l) => l.id === initialLineId)
+        ? String(initialLineId)
+        : NEW_PICK;
 
-      setBackupTunnelId(pick ? String(pick.id) : "");
+    loadPick(first);
+  }, [isOpen, initialLineId]);
+
+  const choose = (next: string) => {
+    if (!next || next === pick) {
+      setPendingPick(null);
+
+      return;
     }
-  }, [isOpen, line, data]);
+    if (dirty) setPendingPick(next);
+    else loadPick(next);
+  };
+  const pendingName =
+    pendingPick === NEW_PICK
+      ? "新建专线"
+      : lines.find((l) => String(l.id) === pendingPick)?.name || "";
 
   const used = new Set(
     (data?.lines || []).filter((l) => l.id !== line?.id).map((l) => l.routeId),
@@ -177,10 +256,80 @@ export function LeiKwanLineDialog({
     >
       <ModalContent>
         <ModalHeader className="flex items-center gap-2">
-          {line ? `编辑隧道 · ${line.name}` : "新建隧道"}
+          <span className="min-w-0 break-words" data-leikwan-line-title="">
+            {line ? `编辑专线 · ${line.name}` : "新建专线"}
+          </span>
           <LineChip />
         </ModalHeader>
         <ModalBody className="space-y-4">
+          <div className="space-y-2" data-leikwan-line-pick="">
+            <Select
+              disabledKeys={data?.accountReady ? [] : [NEW_PICK]}
+              label="专线"
+              listboxVariant="grouped"
+              selectedKeys={[pick]}
+              variant="bordered"
+              onSelectionChange={(keys) =>
+                choose(String(Array.from(keys)[0] || ""))
+              }
+            >
+              <SelectItem
+                key={NEW_PICK}
+                description={
+                  data?.accountReady
+                    ? undefined
+                    : "先在「设置」里添加利群账号和 API Token"
+                }
+                textValue="＋ 新建专线"
+              >
+                ＋ 新建专线
+              </SelectItem>
+              {lines.map((l) => (
+                <SelectItem
+                  key={String(l.id)}
+                  endContent={
+                    <span className="inline-flex items-center gap-1">
+                      {l.status !== 1 && <Pill tone="slate">已停用</Pill>}
+                      <Pill title={l.routeLabel} tone="teal">
+                        {routeShort(l.routeLabel)}
+                      </Pill>
+                    </span>
+                  }
+                  textValue={l.name}
+                >
+                  {l.name}
+                </SelectItem>
+              ))}
+            </Select>
+            {pendingPick !== null && (
+              <div
+                className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:bg-amber-400/15 dark:text-amber-200"
+                data-leikwan-line-unsaved=""
+              >
+                <span className="min-w-0 flex-1">
+                  {line ? `「${line.name}」` : "新建专线"}
+                  的改动还没保存，切到「{pendingName}」会丢掉。
+                </span>
+                <span className="flex shrink-0 gap-2">
+                  <Button
+                    color="warning"
+                    size="sm"
+                    variant="flat"
+                    onPress={() => loadPick(pendingPick)}
+                  >
+                    放弃改动，切换
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="flat"
+                    onPress={() => setPendingPick(null)}
+                  >
+                    留在这里
+                  </Button>
+                </span>
+              </div>
+            )}
+          </div>
           <Input
             label="隧道名称"
             placeholder="利群·广港"
@@ -421,7 +570,7 @@ export function LeiKwanLineDialog({
             variant="flat"
             onPress={() => void save()}
           >
-            {line ? "保存" : "建好隧道"}
+            {line ? "保存" : "建好专线"}
           </Button>
         </ModalFooter>
       </ModalContent>
