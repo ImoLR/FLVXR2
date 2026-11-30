@@ -475,10 +475,10 @@ const SERVER_OUTLINE: "thin" | "none" = "thin";
 
 // Plan 348 round 2 C: the outermost frame of 我的节点 (an open 地区 frame in
 // 只看我的, an open 用户 frame in 全部用户). "normal" = 1.5 px declared, drawn
-// 1 px by Chromium (shipped, A); "thick" = 3 px in the same region / user
-// colour (gallery variant C; the line grows inwards, so every box inside
-// stays where it is).
-const OUTER_FRAME: "normal" | "thick" = "normal";
+// 1 px by Chromium (gallery variant A); "thick" = 3 px in the same region /
+// user colour (variant C, shipped — user pick 11-30; the line grows inwards,
+// so every box inside stays where it is).
+const OUTER_FRAME: "normal" | "thick" = "thick";
 
 export default function LandingPage() {
   const admin = isAdmin();

@@ -218,3 +218,12 @@ colour. Nothing else differs from A. Code default stays A; C is one constant (`O
 ## 第二轮 C — status
 
 Built, not released (ships later with a batch). Not tagged, nothing written to prod, no OTA, no panel swap.
+
+## Release — version C (fork.190)
+
+User 11-30 TW after the gallery 「第二轮」: 「可以，这个 C 没什么问题。你安排一下发布吧。」 → ship **C**.
+The 全部用户 「以下服务器没有用户节点 · N 台」 line was not answered → kept as built. Release doc = plan 349.
+
+- [x] `OUTER_FRAME = "thick"` as the code default (C); `SERVER_OUTLINE` stays "thin"; nothing else
+- [ ] tsc + eslint + build on the switch commit
+- [ ] Merged into `maintenance/3.0.27-fork.190-my-nodes-flat` and released as 3.0.27-fork.190 (plan 349)
