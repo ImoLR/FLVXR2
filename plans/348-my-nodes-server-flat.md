@@ -225,5 +225,5 @@ User 11-30 TW after the gallery 「第二轮」: 「可以，这个 C 没什么�
 The 全部用户 「以下服务器没有用户节点 · N 台」 line was not answered → kept as built. Release doc = plan 349.
 
 - [x] `OUTER_FRAME = "thick"` as the code default (C); `SERVER_OUTLINE` stays "thin"; nothing else
-- [ ] tsc + eslint + build on the switch commit
-- [ ] Merged into `maintenance/3.0.27-fork.190-my-nodes-flat` and released as 3.0.27-fork.190 (plan 349)
+- [x] tsc + eslint + build on the switch commit
+- [x] Merged into `maintenance/3.0.27-fork.190-my-nodes-flat` and released as 3.0.27-fork.190 (plan 349), prod swap 11-30 15:28 TW
