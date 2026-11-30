@@ -467,6 +467,19 @@ const parseFocus = (value: string | null): FocusTarget | null => {
 const EXTERNAL_GROUP_KEY = "externals";
 const GLOW_MS = 15000;
 
+// Plan 348 round 2: the 我的节点 server boxes (and the 外部节点 groups) keep
+// the fork.188 card + green open look — without the thick accent bar on the
+// left of an open box (styles/globals.css `flvx-mytree-box`). "thin" = the box
+// keeps its thin outline (shipped); "none" = no outline (gallery variant B).
+const SERVER_OUTLINE: "thin" | "none" = "thin";
+
+// Plan 348 round 2 C: the outermost frame of 我的节点 (an open 地区 frame in
+// 只看我的, an open 用户 frame in 全部用户). "normal" = 1.5 px declared, drawn
+// 1 px by Chromium (gallery variant A); "thick" = 3 px in the same region /
+// user colour (variant C, shipped — user pick 11-30; the line grows inwards,
+// so every box inside stays where it is).
+const OUTER_FRAME: "normal" | "thick" = "thick";
+
 export default function LandingPage() {
   const admin = isAdmin();
   const h5 = useH5Mode();
@@ -1916,7 +1929,7 @@ export default function LandingPage() {
     return (
       <div
         key={group.key}
-        className={`${treeGroupWrapperClass(collapsed)} flvx-landing-user-group flvx-mytree-server${glowKey === group.key || glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        className={`${treeGroupWrapperClass(collapsed)} flvx-landing-user-group flvx-mytree-server flvx-mytree-box${glowKey === group.key || glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
         data-group-key={group.key}
         data-landing-server-group={group.key}
         data-mytree-server={group.serverId}
@@ -1961,7 +1974,7 @@ export default function LandingPage() {
     return (
       <div
         key={group.key}
-        className={`${treeGroupWrapperClass(true)} flvx-mytree-server flvx-mytree-server-empty${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
+        className={`${treeGroupWrapperClass(true)} flvx-mytree-server flvx-mytree-server-empty flvx-mytree-box${glowKey === `server:${group.serverId}` ? " flvx-mytree-glow" : ""}`}
         data-group-key={group.key}
         data-landing-server-card={server.source}
         data-landing-server-group={group.key}
@@ -1989,23 +2002,24 @@ export default function LandingPage() {
       <span className="h-px flex-1 bg-divider" />
     </div>
   );
-  // Servers of one list: with nodes, the quiet divider, then the servers
-  // without nodes (same card). Plan 339: one column, no indent, no lines.
+  // Servers of one list: with nodes first, then the servers without nodes
+  // (same card). Plan 339: one column, no indent, no lines. Plan 348 r2: no
+  // 「以下服务器还没有节点」 divider — an empty server's ＋节点 and slot pips
+  // already say it; only a list with a `label` (全部用户 「以下服务器没有用户
+  // 节点」, servers outside every user frame) keeps its quiet divider.
   const serverItems = (
     withNodes: NodeServerGroup[],
     empty: NodeServerGroup[],
     level: "top" | "mid",
-    emptyText = "以下服务器还没有节点",
-    alwaysDivider = false,
+    label = "",
     owner: CardOwner = meOwner,
   ) => [
     ...withNodes.map((group) => ({
       key: group.key,
       node: renderServerGroup(group, level, owner),
     })),
-    // The divider only separates: no servers with nodes above → no divider.
-    ...(empty.length && (withNodes.length || alwaysDivider)
-      ? [{ key: `divider:${emptyText}`, node: divider(emptyText) }]
+    ...(label && empty.length
+      ? [{ key: `divider:${label}`, node: divider(label) }]
       : []),
     ...empty.map((group) => ({
       key: group.key,
@@ -2299,7 +2313,7 @@ export default function LandingPage() {
     return (
       <div
         key={key}
-        className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-ext`}
+        className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-ext flvx-mytree-box`}
         data-group-key={key}
         data-mytree-external-group={key}
       >
@@ -2500,9 +2514,11 @@ export default function LandingPage() {
         <div
           className="space-y-3"
           data-mytree=""
+          data-mytree-frame={OUTER_FRAME}
           data-mytree-layout={
             !mineOnly ? "users" : mineRegionMode ? "regions" : "flat"
           }
+          data-mytree-outline={SERVER_OUTLINE}
         >
           {mineOnly &&
             mineRegionMode &&
@@ -2527,7 +2543,6 @@ export default function LandingPage() {
                 allTree.bare,
                 "mid",
                 `以下服务器没有用户节点 · ${allTree.bare.length} 台`,
-                true,
               ),
             )}
         </div>

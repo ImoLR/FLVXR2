@@ -3260,6 +3260,38 @@ td.flvx-rule-tree-dim > * {
   margin-top: 10px;
 }
 
+/* Plan 348 round 2 (user 11-30): 我的节点 server boxes (and the 外部节点
+   groups) keep the fork.188 look — card, green (teal; 外部节点 indigo) open
+   border + sticky header + 「收起」 footer, hover tint, the line from the
+   chevron to the node cards — but an open box has no thick accent bar on its
+   left (「服务器最左边那条很粗的边框可以去掉」). The rules / 隧道 groups keep it. */
+.flvx-rule-group.flvx-mytree-box.flvx-rule-group-open::before {
+  display: none;
+}
+
+/* The line is translucent: its pieces meet end to end (no darker overlap) —
+   a node's trunk reaches up exactly the grid gap (gap-3). */
+.flvx-mytree-box .flvx-landing-tree-one {
+  --flvx-tree-gap: 12px;
+}
+
+/* Variant B (gallery, `SERVER_OUTLINE = "none"`): no thin outline around the
+   box; fill, green open header / footer and shadow stay. */
+[data-mytree-outline="none"] .flvx-mytree-box.border {
+  border-width: 0;
+}
+
+/* Variant C (shipped, `OUTER_FRAME = "thick"`): the outermost frame (open
+   地区 / 全部用户 用户 frame) 3 px, same region / user colour. Today's 1.5 px
+   is drawn 1 px by Chromium (border widths snap down to whole px), so A's
+   border + padding = 5.5 px; C keeps that sum (3 + 2.5): the line grows
+   inwards, the header, server boxes and sticky offsets do not move and the
+   frame takes no extra width. */
+[data-mytree-frame="thick"] .flvx-mytree-section-open {
+  border-width: 3px;
+  padding: 2.5px;
+}
+
 /* Plan 339 r3 → r4: the slots on 「＋ 节点」 as a small vertical meter
    (battery look): one short bar per slot, filled from the bottom = used,
    outline = still free, faint = held back by the user's total node cap.
