@@ -15,11 +15,11 @@ Base: `maintenance/3.0.27-fork.191-leikwan-350-351` @ 0b51801b (prod fork.191). 
 - [x] 专线 groups: desktop (`<main>` scroller) + phone/App (window) use it; 「专线」 button preselect = last tapped
 - [x] LkExpandCard lists: 转发 cards (admin phone + user view), 授权, 入口机 (incl. 手机本地, 「去连接」 jump), 利群在线设备
 - [x] tsc + build + eslint (changed files)
-- [ ] Lab on a prod-DB copy (isolated, 351 scripts), before = fork.191 build, after = this branch
-- [ ] Measurements: user case (沪日/广台 → 福台 near bottom), 351 clamp cases, scroll-stop close, scroll-up, desktop, regression
-- [ ] Recordings (before | after) + 3-shot sequences + table → gallery /leikwan-accordion-defer/
-- [ ] Commit, push, CI green, ledger row 353 (待发布)
-- [ ] Delete lab DB copy + secrets; summary
+- [x] Lab on a prod-DB copy (isolated, 351 scripts), before = fork.191 build, after = this branch
+- [x] Measurements: user case (沪日/广台 → 福台 near bottom), 351 clamp cases, scroll-stop close, scroll-up, desktop, regression
+- [x] Recordings (before | after) + 3-shot sequences + table → gallery /leikwan-accordion-defer/
+- [x] Commit, push, CI green, ledger row 353 (待发布)
+- [x] Delete lab DB copy + secrets; summary
 
 ## Notes
 - Mechanism (`pages/leikwan/panel/lk-accordion.ts`, `useLkAccordion(keys?)`): state = `open` (the last tapped row) +
@@ -42,3 +42,32 @@ Base: `maintenance/3.0.27-fork.191-leikwan-350-351` @ 0b51801b (prod fork.191). 
 - Scope: only 利群汇聚 files (admin-page, layout-parts LkExpandCard `onTap`, phone-entry PhoneHostRow, user-page,
   usage-parts devices). `useExpandOne` (components/expand-row), `use-keep-in-place`, `group-accordion` unchanged;
   LkExpandCard without `onTap` (套餐流量 single row) = 351 behaviour.
+
+## Results (round 2, 11-30 22:20–22:45 TW)
+Lab = round-1 scripts (`runs/leikwan-accordion-defer-353/lab`): lab paneld on a COPY of the prod DB in `unshare -n -m`
+(no outbound), base = fork.191 dist (prod container copy), new = this branch (rebuilt from b521000e — round 1's dist-new
+predated the last lk-accordion.ts edit). Phone 390×844 125 % App (mock bridge) + browser mode, 412×915, 100 %, desktop
+1366×800. Δ = tapped header top, before tap → settled; every rAF frame sampled (max deviation also 0 for every `new` tap).
+Checks: real 51/51, long (concept: 广台 +10 cloned forwards) 10/10, user (concept: wings owns 2 rules) 2/2, page errors 0.
+
+| case | before Δ | after Δ |
+|---|---|---|
+| App: 沪日 open → near bottom → 福台 (user's case) | −46 | 0 (沪日 pending) |
+| App: 广台 → 福台 / 沪日 + card → 福台 | −46 / −46 | 0 / 0 |
+| browser mode: same three | −46 ×3 | 0 ×3 |
+| 412×915: 沪日 → 福台 (near bottom / at bottom) | −108 / −57 | 0 / 0 |
+| 100 %: 沪日 → 福台 / 广港 → 沪日 / 广台+card → 福台 | −76 / −95 / −16 | 0 / 0 / 0 |
+| 351 clamp: 广港 → 沪日 / 广港+card → 沪日 (App + browser) | −65 / −245 | 0 / 0 |
+| nested 转发 card → card at top / 入口机 手机本地 → next / 授权 1 → 2 | −60 / −313 / −163 | 0 / 0 / 0 |
+| user view (concept) card → card | −128 | 0 |
+| desktop: 广台 open, 福台 near screen bottom → 福台 | −13 | 0 |
+| 351 room cases (s1–s5, s7, desktop s1/s2/s2c/s7, long desktop) | 0 | 0 |
+
+Scroll after the tap: up 200 px → 沪日 stays open, max frame step 0; then 广台 → 福台 closes, 沪日 stays (page at top),
+广台 Δ 0; tap 沪日 itself → closes, Δ 0. Down, real phone data → page too short for 沪日 to leave the screen → stays open
+until the next tap (B-like). Down, desktop real (`<main>`) → 广台 closes 83–100 ms after the stop, on-screen row Δ 0
+(scroll 1061 → 693 same frame). Down, phone concept → closes 83 ms after the stop, Δ 0; finger held → still open after
+0.7 s, closes after release, Δ 0. Regression 转发 / 隧道 / 落地 (phone + desktop): same end position, glide vs still the
+same; mid-glide samples jitter run to run (same base build twice: −166 vs −218 at 0.1 s). Bundle compare (chunk-hash
+names normalised): only `leikwan.js` differs (+ `site.js` = version string). Gallery
+http://104.145.236.29:8791/leikwan-accordion-defer/ (recordings before | after first). Lab DB copies + jwt.secret deleted.
