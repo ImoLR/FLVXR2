@@ -154,10 +154,13 @@ export function LeiKwanLineDialog({
   // reload while the dialog is open does not wipe what is being typed).
   useEffect(() => {
     if (!isOpen) return;
+    // Without a 利群 account 新建 cannot work: start on the first line then.
     const first =
       initialLineId !== null && lines.some((l) => l.id === initialLineId)
         ? String(initialLineId)
-        : NEW_PICK;
+        : !data?.accountReady && lines.length
+          ? String(lines[0].id)
+          : NEW_PICK;
 
     loadPick(first);
   }, [isOpen, initialLineId]);
@@ -566,6 +569,7 @@ export function LeiKwanLineDialog({
           </Button>
           <Button
             color="success"
+            isDisabled={!line && !data?.accountReady}
             isLoading={saving}
             variant="flat"
             onPress={() => void save()}
