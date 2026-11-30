@@ -34,7 +34,8 @@ import { appCall, appStateCall } from "@/utils/app-bridge";
 
 // Plan 315 r3 (user 11-26: 「信息量太大了，不够简洁，没有层次感」): 授权 → 我的入口
 // with 手机本地 = three layers under the dropdown —
-//   1. the old App's first-run cards (phone-cards.tsx), gone once read;
+//   1. the old App's first-run cards (phone-cards.tsx) — gone once read until
+//      plan 350 item 4, now shown every time (see below);
 //   2. one connect row: 商家账号 (tap = the App's account dialog) + a big
 //      连接 / 断开 (no account → the account first; battery not 「无限制」 → a
 //      small quick-fix sheet: 去设置 / 仍然连接);
@@ -45,14 +46,18 @@ import { appCall, appStateCall } from "@/utils/app-bridge";
 // 我的入口 card (PhoneGearSheet).
 // Plan 315 r4 (user 11-26): 商家账号 became the 2nd first-run card (and a row
 // of the gear sheet); layer 2 is a small connect bar — status dot + word on
-// the left, a mint flat 连接 (red flat 断开) on the right — that glides up as
-// the cards leave. 连接 with no account and / or the battery not 「无限制」 →
+// the left, a mint flat 连接 (red flat 断开) on the right — that glided up as
+// the cards left (until plan 350 item 4). 连接 with no account and / or the battery not 「无限制」 →
 // one quick-fix sheet naming what is missing (填商家账号; 去设置 + 仍然连接
 // only when the account is there).
 // Plan 344 (user 11-29): all of this moved from 授权 → 我的入口 into
 // 入口机 → 手机本地 (PhoneEntryDetails: desktop drawer, H5 「＋」 row), and it no
 // longer depends on the chosen entry — connecting is the phone's own state,
 // the entry only says which address this phone's forwards use.
+// Plan 350 item 4 (user 11-30: 「那四个小方块…每次都显示吧」): the four cards
+// show every time 手机本地 opens (phone-cards.tsx), so the connect bar moved
+// above them — 连接 is the first thing under the 127.0.0.1 line, then the
+// device-limit line, the cards, the status.
 
 /** The old App's connect steps (BridgeService stages, panel flavor words). */
 const STEPS = ["读取账号", "连接商家", "等待商家授权", "启动入口"];
@@ -291,6 +296,7 @@ function PhoneStatus({ s, rules }: { s: PhoneState; rules: LeiKwanRule[] }) {
 /**
  * Plan 315 r3: the three layers (first-run cards, connect bar, status).
  * Plan 344: inside 入口机 → 手机本地, whatever this phone's entry is.
+ * Plan 350 item 4: connect bar first, then the cards (every time), status.
  */
 export function PhoneSetupPanel({
   rules,
@@ -376,15 +382,9 @@ export function PhoneSetupPanel({
 
   return (
     <div data-phone-connect-panel="" id="phone-connect-panel">
-      <PhoneFirstRun
-        rules={rules}
-        s={s}
-        onCredentials={() => void editCredentials()}
-        onSub={onSub}
-      />
-
       {/* Layer 2 (r4): a small connect bar — state on the left, the button
-          on the right (mint, flat; 断开 red flat). */}
+          on the right (mint, flat; 断开 red flat). Plan 350 item 4: on top,
+          above the cards that now show every time. */}
       <div
         className="flex min-h-[52px] items-center gap-2.5 rounded-2xl bg-content1 py-2 pl-3.5 pr-2 shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-black/[0.04] dark:bg-default-100 dark:ring-white/[0.06]"
         data-phone-connect-bar={bar.key}
@@ -437,6 +437,13 @@ export function PhoneSetupPanel({
           商家设备名额已满（{dev!.count}/{dev!.limit}），这台手机可能连不上
         </p>
       )}
+
+      <PhoneFirstRun
+        rules={rules}
+        s={s}
+        onCredentials={() => void editCredentials()}
+        onSub={onSub}
+      />
 
       <div className="empty:hidden mt-4" data-phone-status="">
         <PhoneStatus rules={rules} s={s} />

@@ -25,50 +25,50 @@ import {
 } from "@/shadcn-bridge/heroui/modal";
 import { appCall } from "@/utils/app-bridge";
 
-// Plan 315 r3 (user 11-26: 「要简洁明了、有层次感」): layer 1 of 授权 → 我的入口
-// with 手机本地 = the old App's first-run cards (im.gamer PubOnboarding +
-// OnboardingViews, 1.0.5–1.0.7), ported to the page:
-//   - three small cards in a 2-column grid: 电池设为「无限制」 / 节点地址
-//     127.0.0.1 / 分应用代理里绕过 (no 彩蛋 card); each = tinted icon badge +
-//     one chip + one-line face;
-//   - the panel's onboarding ring (plan 146/169) on the first card not tapped
-//     yet, one at a time; it moves on after a tap, never plays while a sheet
-//     is open or while the grid reflows;
-//   - tap → a sheet with the tip text; 「我知道了」 → the card shatters
-//     (~0.6 s, fragments of the card itself) and the others reflow (FLIP);
-//     the battery card's 「我知道了」 only closes the sheet: it leaves when the
-//     battery really is 「无限制」 and never comes back once it was (also when
-//     it already was the first time: nothing to see then);
-//   - state in the WebView's localStorage (this phone only, try/catch);
-//     prefers-reduced-motion → a short fade, no shatter, no glide.
-// All gone → layer 1 takes no space.
-// Plan 315 r4 (user 11-26): + 「填写商家账号」 as the 2nd card (2 × 2 grid on a
-// phone): a tap opens the App's own account dialog (no sheet); it shatters
-// only when the account really is saved (live credentials.set), like the
-// battery card, and never comes back. The 127.0.0.1 card leads with the
-// subscription (its addresses already are 127.0.0.1).
+// Plan 315 r3 (user 11-26: 「要简洁明了、有层次感」): the old App's first-run
+// cards (im.gamer PubOnboarding + OnboardingViews, 1.0.5–1.0.7), ported to the
+// page: four small cards in a 2-column grid — 电池设为「无限制」 / 填写商家账号
+// (r4) / 节点 127.0.0.1 / 分应用代理里绕过 (no 彩蛋 card); each = tinted icon
+// badge + one chip + one-line face. Tap → a sheet with the tip text (商家账号:
+// straight to the App's own account dialog, no sheet); 「我知道了」 → the card
+// shatters (~0.6 s, fragments of the card itself) and the others reflow
+// (FLIP); prefers-reduced-motion → a short fade, no shatter, no glide. The
+// 127.0.0.1 sheet leads with the subscription (its addresses already are
+// 127.0.0.1).
+// Plan 350 item 4 (user 11-30: 「那四个小方块…每次都显示吧」): the four cards
+// show EVERY time 入口机 → 手机本地 opens (the H5 「＋」 row and the desktop
+// drawer both mount this anew), in every connection state:
+//   - nothing is stored — 「我知道了」 / the shatter hides a card for this view
+//     only; the next open or a page reload shows all four again (the old
+//     「read once」 flags flvx_phone_card_done_* / _seen_* are not read; they
+//     are dropped once);
+//   - 电池 / 商家账号 never leave by themselves: once 无限制 / saved they stay
+//     with a green ✓ 已设置 / 已填 chip (amber ⚠ 未设置 / 未填 before), and a tap
+//     still opens the battery sheet (去设置) / the account dialog; the battery
+//     sheet's 「我知道了」 puts that card away only when it is 无限制 (until then
+//     it only closes the sheet);
+//   - the panel's onboarding ring (plan 146/169) is on one card at a time: the
+//     first not tapped in this view that is not ✓ yet; never while a sheet is
+//     open or while cards leave / reflow;
+//   - the connect bar sits above the cards (phone-setup.tsx), so 连接 stays
+//     the first thing to tap.
 
 type CardKey = "battery" | "cred" | "node" | "bypass";
-/** The cards that leave by themselves once the phone state says so. */
-type LiveKey = "battery" | "cred";
-
 const ORDER: CardKey[] = ["battery", "cred", "node", "bypass"];
-const DONE = (k: CardKey) => `flvx_phone_card_done_${k}`;
-const SEEN = (k: CardKey) => `flvx_phone_card_seen_${k}`;
 
-const lsOn = (k: string) => {
+// Plan 350 item 4: the old 「read once」 flags (plan 315) are never read any
+// more; drop them once per page so they do not linger in the WebView.
+let oldFlagsDropped = false;
+const dropOldFlags = () => {
+  if (oldFlagsDropped) return;
+  oldFlagsDropped = true;
   try {
-    return localStorage.getItem(k) === "1";
+    for (const k of ORDER) {
+      localStorage.removeItem(`flvx_phone_card_done_${k}`);
+      localStorage.removeItem(`flvx_phone_card_seen_${k}`);
+    }
   } catch {
-    return false;
-  }
-};
-
-const lsSet = (k: string) => {
-  try {
-    localStorage.setItem(k, "1");
-  } catch {
-    /* storage off: the flag lives for this page only */
+    /* storage off: nothing to drop */
   }
 };
 
@@ -183,9 +183,18 @@ function BatterySheetBody({ s }: { s: PhoneState }) {
         <b className="text-foreground">锁屏后系统会冻结或关掉它</b>
         ，代理客户端就会断线。
       </p>
-      <p>
-        点「去设置」，在弹出的窗口里选「允许」（有的手机叫「无限制」）。设好以后，这张卡片会自己消失。
-      </p>
+      {s.battery.unrestricted ? (
+        <p
+          className="rounded-xl bg-green-500/10 px-3 py-2.5 font-semibold text-green-800 dark:bg-green-400/10 dark:text-green-200"
+          data-phone-battery-ok=""
+        >
+          ✓ 已经是「无限制」，不用再改
+        </p>
+      ) : (
+        <p>
+          点「去设置」，在弹出的窗口里选「允许」（有的手机叫「无限制」）。设好以后，这张卡片会显示「已设置」。
+        </p>
+      )}
       {s.battery.hint && (
         <div className="rounded-xl bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">
           <div className="font-semibold">有的手机还有自己的开关：</div>
@@ -444,16 +453,13 @@ export function PhoneFirstRun({
 }) {
   const unrestricted = !!s.battery.unrestricted;
   const credSet = !!s.credentials.set;
-  const [cards, setCards] = useState<CardKey[]>(() => {
-    // 「无限制」 / account saved already: that card retires for good, unseen.
-    if (unrestricted) lsSet(DONE("battery"));
-    if (credSet) lsSet(DONE("cred"));
-
-    return ORDER.filter((k) => !lsOn(DONE(k)));
-  });
-  const [seen, setSeen] = useState<CardKey[]>(() =>
-    ORDER.filter((k) => lsOn(SEEN(k))),
-  );
+  /** ✓ cards: 电池 无限制 / 商家账号 saved (they stay, green). */
+  const isSet = (k: CardKey) =>
+    k === "battery" ? unrestricted : k === "cred" && credSet;
+  // Plan 350 item 4: all four on every mount; what is put away or tapped
+  // lives in this view only.
+  const [cards, setCards] = useState<CardKey[]>(ORDER);
+  const [seen, setSeen] = useState<CardKey[]>([]);
   const [leaving, setLeaving] = useState<CardKey[]>([]);
   const [settling, setSettling] = useState(false);
   const [sheet, setSheet] = useState<CardKey | null>(null);
@@ -540,30 +546,12 @@ export function PhoneFirstRun({
     window.setTimeout(() => start(key), delayMs);
   };
 
-  // The battery turned 「无限制」 / the account got saved with its card on
-  // screen: ✓ 已设置 / 已填, then it breaks away (once; never comes back).
-  const settle = (key: LiveKey) => {
-    lsSet(DONE(key));
-    if (cardsRef.current.includes(key) && !leaving.includes(key)) {
-      setSheet((k) => (k === key ? null : k));
-      leave(key, 650);
-    }
-  };
-
-  useEffect(() => {
-    if (unrestricted) settle("battery");
-  }, [unrestricted]);
-  useEffect(() => {
-    if (credSet) settle("cred");
-  }, [credSet]);
+  useEffect(dropOldFlags, []);
 
   const tap = (key: CardKey) => {
     if (leaving.includes(key)) return;
-    // The first tap stops this card's ring for good; it moves on.
-    if (!seen.includes(key)) {
-      lsSet(SEEN(key));
-      setSeen((v) => [...v, key]);
-    }
+    // The first tap stops this card's ring (for this view); it moves on.
+    if (!seen.includes(key)) setSeen((v) => [...v, key]);
     // 商家账号: straight to the App's dialog, no sheet.
     if (key === "cred") {
       onCredentials();
@@ -575,26 +563,26 @@ export function PhoneFirstRun({
   };
   const ok = (key: CardKey) => {
     setSheet(null);
-    // 节点 / 分应用代理 go for good; the battery card waits for 「无限制」.
-    if (key === "battery" || key === "cred") return;
-    lsSet(DONE(key));
+    // 节点 / 分应用代理 (and the battery once 「无限制」) go for this view; a
+    // battery still 未设置 stays (the sheet only closes).
+    if (key === "cred" || (key === "battery" && !unrestricted)) return;
     leave(key, 200);
   };
 
   if (cards.length === 0 && !settling) return null;
-  // The ring: the first card that stays and was not tapped yet; never while a
-  // sheet is open or while cards leave / reflow.
+  // The ring: the first card not tapped in this view and not ✓ yet; never
+  // while a sheet is open or while cards leave / reflow.
   const ringOn =
     sheet || settling || leaving.length
       ? null
-      : cards.find((k) => !seen.includes(k)) || null;
+      : cards.find((k) => !seen.includes(k) && !isSet(k)) || null;
 
   return (
-    <div ref={wrapRef} className="pb-4" data-phone-cards="">
+    <div ref={wrapRef} className="pt-3" data-phone-cards="">
       <div className="grid max-w-md grid-cols-2 gap-2.5">
         {cards.map((k) => {
           const live = k === "battery" || k === "cred";
-          const set = k === "battery" ? unrestricted : k === "cred" && credSet;
+          const set = isSet(k);
           const chip =
             k === "battery"
               ? set
@@ -617,6 +605,7 @@ export function PhoneFirstRun({
               className="relative flex min-h-[84px] flex-col items-stretch gap-2.5 rounded-2xl bg-content1 p-3 text-left text-foreground shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-black/[0.04] transition-transform active:scale-[0.98] dark:bg-default-100 dark:ring-white/[0.06]"
               data-phone-card={k}
               data-phone-card-ring={ringOn === k ? "" : undefined}
+              data-phone-card-set={set ? "" : undefined}
               type="button"
               onClick={() => tap(k)}
             >
