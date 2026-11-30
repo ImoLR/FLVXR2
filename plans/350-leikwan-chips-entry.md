@@ -19,8 +19,8 @@ worktree `/root/projects/flvxx/flvxx-350`. Gallery: http://104.145.236.29:8791/l
 - [x] 换主入口 dropdown: compact two-line options, list opens inside the dialog (taller), 「下面还有 N 个入口 ↓」 fade
 - [x] Gates: tsc 0, `npm run build` ok, eslint 0 errors (changed files: no new warnings vs base)
 - [x] Lab on a COPY of the prod DB (netns, no agents / DDNS / TG / share) + read-only prod shots → gallery with legend
-- [ ] Commit, push, CI green
-- [ ] Ledger row 350 (待发布), summary, delete the DB copy
+- [x] Commit, push, CI green
+- [x] Ledger row 350 (待发布), summary, delete the DB copy
 
 ## Colour rule (coordinator decision, `LK` in shared.tsx)
 Grey only says off / none / not running. Same kind of information = same colour on every tab, drawer and dialog; within a
@@ -145,3 +145,13 @@ dialog is short, so at 390 px / 125 % the list got ~177–199 px — one 手机�
 - Gallery checks (lab, new build): 9/9 (≥ 2 options fully visible at 125 % / 100 %, hint shown when the list is capped, gone at
   the end) + prod read-only set 3/3 (no 修改 on 授权 p125 / dark / p100). Page errors 0.
 - Prod read-only proxy log: 162 PASS reads, blocked only probe/host, package/store-status, system/check-updates (all reads).
+- CI Build Check 46404125986 on 1c51937e: green (Go backend, agent, PostgreSQL contract, frontend). The first frontend attempt
+  failed in `npm install`: rollup 4.69.1 was published 10:51:07Z and its tarball still 404'd on the registry at 10:53Z (no
+  lock file; nothing in this change touches packages) → re-ran the failed job, green.
+
+## Done (11-30 ~19:30 TW)
+- Code 1c51937e (19 frontend files), branch `feature/3.0.27-350-leikwan-chips-entry`; not tagged, not released, no prod writes.
+- Gallery http://104.145.236.29:8791/leikwan-chips-entry/ (41 pairs + legend); lab scripts / checks in
+  `/root/flvx-workers/runs/leikwan-chips-entry-350/lab`. Lab DB copy, JWT secret, paneld, dists and the worktree node_modules
+  copy deleted. Ledger row 350 → 待发布 (batch with the next release after the user OKs the screenshots).
+
