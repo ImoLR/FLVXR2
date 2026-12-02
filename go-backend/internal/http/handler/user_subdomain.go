@@ -173,12 +173,6 @@ func (h *Handler) UserSubdomainKicker(next http.Handler) http.Handler {
 			return
 		}
 		path := r.URL.Path
-		// Plan 370: user / grant / order changes may pause, resume or retire
-		// a 利群 entry name (one channel send; the pass is cheap when idle).
-		if strings.HasPrefix(path, "/api/v1/user/") || strings.HasPrefix(path, "/api/v1/leikwan") ||
-			strings.HasPrefix(path, "/api/v1/order/") || strings.HasPrefix(path, "/api/v1/package/") || strings.HasPrefix(path, "/api/v1/billing/") {
-			h.lkEntryDomainKick()
-		}
 		if strings.HasPrefix(path, "/api/v1/node/user-subdomain/") || strings.HasPrefix(path, "/api/v1/node/user-access/") {
 			return // runs its own pass (plan 321: the orphan dry run must stay a dry run)
 		}
@@ -200,6 +194,12 @@ func (h *Handler) UserSubdomainKicker(next http.Handler) http.Handler {
 			if strings.Contains(last, word) {
 				return
 			}
+		}
+		// Plan 370: user / grant / order changes may pause, resume or retire
+		// a 利群 entry name (one channel send; reads never get here).
+		if strings.HasPrefix(path, "/api/v1/user/") || strings.HasPrefix(path, "/api/v1/leikwan") ||
+			strings.HasPrefix(path, "/api/v1/order/") || strings.HasPrefix(path, "/api/v1/package/") || strings.HasPrefix(path, "/api/v1/billing/") {
+			h.lkEntryDomainKick()
 		}
 		// Round 3: reserve new names now (DB only, before the response
 		// leaves), so the very next list already shows the final name.
