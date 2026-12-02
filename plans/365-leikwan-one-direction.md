@@ -30,9 +30,9 @@ Unchanged: tapping a pending row's own header closes it; 「去连接」 `show`;
 - [x] Measurements: tapped header Δy = 0, above-moved = 0 after (non-zero before); A off-screen case; 353/355 regressions
 - [x] Gallery `/root/mmwx-preview/leikwan-one-direction/`
 - [x] Delete lab DB copy + secret
-- [ ] Commit + push, CI green
-- [ ] RELEASE-LEDGER row (待发布, frontend only, no DB, no OTA)
-- [ ] Memory `leikwan-accordion-defer-353` updated
+- [x] Commit + push, CI green (code bd29e3cf, CI Build Check 46885192529 success)
+- [x] RELEASE-LEDGER row (待发布, frontend only, no DB, no OTA; ships with 364 as fork.196)
+- [x] Memory `leikwan-accordion-defer-353` updated
 
 ## Results (lab, real prod-copy data; concept = page made longer where real data is too short)
 Per tap: tapped header Δy / anything above it on screen moved (fork.195 → plan 365). Checks 43/43.
