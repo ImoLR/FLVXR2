@@ -11,9 +11,9 @@ DB: new table `leikwan_entry_domain`, new column `leikwan_grant.entry_dns_wait` 
 default 0 — fork.197 ignores both, so a rollback needs no DB step). No agent OTA, App unchanged.
 
 ## Checklist
-- [ ] Gates: go vet, go test ./... (SQLite), new contract test, tsc, eslint (changed files), npm build
-- [ ] Real-CF check: one test record (create / re-point / type change / delete, authoritative)
-- [ ] Push branch, CI green (incl. PG contract)
+- [x] Gates: go vet ok, go test ./... SQLite 30/30 ok, new contract test ok, tsc 0, eslint 0 on changed files (84 errors elsewhere = untouched files, same rules as before), npm build ok
+- [x] Real-CF check: flvxtest370-eb8744775b.imgamer.top created TTL 60 → auth 2.5 s; re-point → auth 5 s; CNAME→A via PUT → auth 4.6 s; deleted (API 404, zone 80 → 80)
+- [x] Push branch, CI green 46927196929 (backend, agent, frontend, PG contract)
 - [ ] Tag 3.0.27-fork.198; Images green; Latest; 10 assets = fork.197 set; PINNED/REPO; gost sha256
 - [ ] Pre-swap baseline (states, subs, light check, nft, probe, 利群 tables); no grace running
 - [ ] Swap (deploy-198.sh), rollback dir pre-fork198-*, prune to 2 newest

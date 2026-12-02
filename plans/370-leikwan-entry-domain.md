@@ -34,23 +34,23 @@ uniqueness (both tables), the 303 zone cache (`userSubCheckZone`: quota/room, au
 listing), CF client, error texts / backoff, authoritative check (extended to read the answer).
 
 ## Tasks
-- [ ] Model `LeiKwanEntryDomain` (`leikwan_entry_domain`, TableName, portable columns) +
+- [x] Model `LeiKwanEntryDomain` (`leikwan_entry_domain`, TableName, portable columns) +
       `LeiKwanGrant.EntryDNSWait`; AutoMigrate.
-- [ ] ddns: `AuthoritativeAnswer` (CNAME / A rdata) + entry record create/update/delete
+- [x] ddns: `AuthoritativeAnswer` (CNAME / A rdata) + entry record create/update/delete
       (TTL 60, own comment, read-back delete guard).
-- [ ] Repo: entry-domain CRUD, label taken across both tables, grace queries honour
+- [x] Repo: entry-domain CRUD, label taken across both tables, grace queries honour
       `entry_dns_wait`, release / restart helpers.
-- [ ] Handler: loop (kick + 10-min pass; idle = 1 COUNT), reserve, CF sync (create / re-point /
+- [x] Handler: loop (kick + 10-min pass; idle = 1 COUNT), reserve, CF sync (create / re-point /
       delete, cap), authoritative confirm, grace release, admin ⚠, views.
-- [ ] Hooks: grant save (re-point + wait), grant delete / user delete (retire), user
+- [x] Hooks: grant save (re-point + wait), grant delete / user delete (retire), user
       停用 / 到期 / renew (pause / resume via pass), sub pull (no grace end when named),
       303 zone listing counts our records as ours.
-- [ ] Addresses: lkEntry.Domain → subs, rule link, landing links, rule rows, diag, sub editor.
-- [ ] Frontend: grant dialog + admin grant rows + user page 「入口域名」 pill/state;
+- [x] Addresses: lkEntry.Domain → subs, rule link, landing links, rule rows, diag, sub editor.
+- [x] Frontend: grant dialog + admin grant rows + user page 「入口域名」 pill/state;
       换主入口 text for named owners; GraceNotice while DNS re-points.
-- [ ] Tests: reserve, re-point on 换主入口, grace held until confirm then 3 min, sub pull does
+- [x] Tests: reserve, re-point on 换主入口, grace held until confirm then 3 min, sub pull does
       not end a named grace, sub output (all formats) name vs IP, lifecycle; SQLite contract.
-- [ ] Gates: vet, go test ./..., SQLite contract, tsc, eslint, build.
-- [ ] Real-CF check: one test record (create / re-point / delete, authoritative) — listed in
+- [x] Gates: vet, go test ./..., SQLite contract, tsc, eslint, build.
+- [x] Real-CF check: one test record (create / re-point / delete, authoritative) — listed in
       the summary.
 - [ ] Release fork.198 (plan 371), prod migration (imolr name → baidu-gz), checks.
