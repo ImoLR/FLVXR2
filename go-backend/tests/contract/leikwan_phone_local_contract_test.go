@@ -1,7 +1,10 @@
 package contract_test
 
 // Plan 297 (im.gamer App = web + 手机本地):
-//   - an admin is never held to one entry by 「只开主入口」 (normal users are);
+//   - plan 366: an admin is held to one entry by 「只开主入口」 exactly like a
+//     normal user (plan 297's admin exemption is gone): other entries close,
+//     换主入口 keeps the old entry until a sub pull; 「所有利群入口都可用」
+//     still exempts the rule;
 //   - a subscription follows the entry it was made / updated under
 //     (user_subscription.entry_mode): main (default) = unchanged output,
 //     local = the 利群 nodes on 127.0.0.1 + a derived 「手机本地」 client title;
@@ -82,26 +85,62 @@ func leiKwanPhoneLocalFlow(t *testing.T, dialect string) {
 	mainNode := model.Node{}
 	e.must(e.r.DB().First(&mainNode, grant.MainEntryNodeID).Error)
 
-	// --- 只开主入口: admin open everywhere, normal user still held ---
+	// --- 只开主入口 (plan 366): the admin is held like a normal user ---
 	global := map[string]interface{}{"holdS": 30, "leaseSettleS": 30, "grace": "switch", "returnCheckS": 2.5, "ioError": "record", "coalesce": "off", "entryLock": true}
 	e.ok("/api/v1/leikwan/setting/save", e.admin, map[string]interface{}{"global": global})
+	oldMain := grant.MainEntryNodeID
 	for _, n := range []int64{52, 58, 60, 61} {
 		b := e.blocks(n)
-		if b[pm] {
-			t.Fatalf("admin rule blocked on entry %d by 只开主入口: %v", n, b)
+		if want := n != oldMain; b[pm] != want {
+			t.Fatalf("admin rule on entry %d (主入口 %d): blocked=%v, want %v", n, oldMain, b[pm], want)
 		}
 		if want := n != 60; b[pa] != want {
 			t.Fatalf("alice on entry %d: blocked=%v, want %v", n, b[pa], want)
 		}
 	}
-	owner := map[int64]interface{}{}
 	for _, it := range e.ok("/api/v1/leikwan-rule/list", e.admin, map[string]interface{}{})["rules"].([]interface{}) {
-		m := it.(map[string]interface{})
-		owner[num(m["id"])] = m["ownerAdmin"]
+		if m := it.(map[string]interface{}); m["ownerAdmin"] != nil {
+			t.Fatalf("rule view still carries ownerAdmin: %v", m)
+		}
 	}
-	if owner[xm.ID] != true || owner[xa.ID] != nil {
-		t.Fatalf("ownerAdmin: admin %v alice %v", owner[xm.ID], owner[xa.ID])
+	// 「所有利群入口都可用」 still exempts an admin's rule (and only that rule).
+	e.ok("/api/v1/leikwan/rule/all-entries", e.admin, map[string]interface{}{"id": xm.ID, "on": true})
+	for _, n := range []int64{52, 58, 60, 61} {
+		if e.blocks(n)[pm] {
+			t.Fatalf("exempt admin rule blocked on %d", n)
+		}
 	}
+	e.ok("/api/v1/leikwan/rule/all-entries", e.admin, map[string]interface{}{"id": xm.ID, "on": false})
+
+	// 换主入口 by the admin for himself: the old entry keeps a grace (ended by
+	// the pull of a sub with his 利群 nodes below), the rest stay closed.
+	newMain := int64(60)
+	if oldMain == 60 {
+		newMain = 58
+	}
+	e.ok("/api/v1/leikwan/grant/save", e.admin, map[string]interface{}{"userId": 1, "mainEntryNodeId": newMain, "backupLine": false})
+	for _, n := range []int64{52, 58, 60, 61} {
+		if want := n != oldMain && n != newMain; e.blocks(n)[pm] != want {
+			t.Fatalf("admin grace: entry %d blocked=%v, want %v (old %d new %d)", n, !want, want, oldMain, newMain)
+		}
+	}
+	adminGrant := func() map[string]interface{} {
+		for _, it := range e.ok("/api/v1/leikwan/grant/list", e.admin, map[string]interface{}{})["grants"].([]interface{}) {
+			if g := it.(map[string]interface{}); num(g["userId"]) == 1 {
+				if g["ownerAdmin"] != nil {
+					t.Fatalf("grant view still carries ownerAdmin: %v", g)
+				}
+				return g
+			}
+		}
+		t.Fatal("admin grant missing")
+		return nil
+	}
+	if gr, _ := adminGrant()["grace"].(map[string]interface{}); gr == nil || num(gr["prevEntryNodeId"]) != oldMain {
+		t.Fatalf("admin grace view: %v", adminGrant()["grace"])
+	}
+	mainNode = model.Node{}
+	e.must(e.r.DB().First(&mainNode, newMain).Error)
 
 	// --- subscriptions: default main = unchanged ---
 	s1 := e.ok("/api/v1/leikwan-rule/sub", e.admin, map[string]interface{}{})
@@ -117,6 +156,13 @@ func leiKwanPhoneLocalFlow(t *testing.T, dialect string) {
 	mainBody, mainTitle := e.pullTitle(tok1)
 	if !strings.Contains(mainBody, mainNode.ServerIP) || strings.Contains(mainBody, "127.0.0.1") || mainTitle != "利群汇聚" {
 		t.Fatalf("main sub (%s):\n%s", mainTitle, mainBody)
+	}
+	// That pull (利群 nodes on the new 主入口) ends the admin's grace.
+	if !e.blocks(oldMain)[pm] || e.blocks(newMain)[pm] {
+		t.Fatalf("admin grace not ended by the pull: old %v new %v", e.blocks(oldMain), e.blocks(newMain))
+	}
+	if adminGrant()["grace"] != nil {
+		t.Fatal("admin grace still shown after the pull")
 	}
 
 	// 手机本地 is admin-only: users can't ask for it anywhere.

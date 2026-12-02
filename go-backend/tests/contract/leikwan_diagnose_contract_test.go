@@ -137,9 +137,9 @@ func leiKwanEntryLockSubFlow(t *testing.T, dialect string) {
 		t.Fatalf("grant list entryLock: %v", gl["entryLock"])
 	}
 	// alice: 主入口 阿里广州 (60) open, every other entry blocked; admin's
-	// imported rules (主入口 百度云广州 58): plan 297 — an admin is never held
-	// to one entry, open on every entry host.
-	if b := e.blocks(60); b[p1] || b[p2] || b[p263] {
+	// imported rules (主入口 百度云广州 58): plan 366 — the admin is held to
+	// his 主入口 like every user (plan 297's exemption is gone).
+	if b := e.blocks(60); b[p1] || b[p2] || !b[p263] {
 		t.Fatalf("阿里广州 blocks: %v", b)
 	}
 	for _, n := range []int64{52, 58, 61} {
@@ -148,8 +148,8 @@ func leiKwanEntryLockSubFlow(t *testing.T, dialect string) {
 		}
 	}
 	for _, n := range []int64{52, 58, 60, 61} {
-		if b := e.blocks(n); b[p263] {
-			t.Fatalf("admin rule blocked on %d: %v", n, b)
+		if b := e.blocks(n); b[p263] != (n != 58) {
+			t.Fatalf("admin rule on %d: blocked=%v, want %v", n, b[p263], n != 58)
 		}
 	}
 	// Exemption 「所有利群入口都可用」 (admin only) on alice's rule.

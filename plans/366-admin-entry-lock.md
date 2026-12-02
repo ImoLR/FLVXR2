@@ -13,11 +13,11 @@ User 12-02 20:40 TW: 「把管理员也跟用户一样：换了订阅之后旧�
   admin-only views (诊断 extras, 备线, other users' rows, plan 301 viewer-entry rows).
 
 ## Checklist
-- [ ] 1. Backend: drop `lkGen.admins` + admin skip in `entryLocked`; drop `AdminUserIDs` repo method
-- [ ] 2. Backend: drop `ownerAdmin` from grant view + rule view; `entryClosed` without admin skip
-- [ ] 3. Backend: grant save / grace end on sub pull — confirm no admin skip (comment 297 refs)
-- [ ] 4. Frontend: drop `ownerAdmin` (api types, AllEntriesPill, grant-dialog notes); admin own grant shows
+- [x] 1. Backend: drop `lkGen.admins` + admin skip in `entryLocked`; drop `AdminUserIDs` repo method
+- [x] 2. Backend: drop `ownerAdmin` from grant view + rule view; `entryClosed` without admin skip
+- [x] 3. Backend: grant save / grace end on sub pull — confirm no admin skip (comment 297 refs)
+- [x] 4. Frontend: drop `ownerAdmin` (api types, AllEntriesPill, grant-dialog notes); admin own grant shows
       the amber 换主入口 notice (GraceNotice) like the user page
-- [ ] 5. Tests: plan 297 "admin not locked" → "admin locked like users"; all_entries still exempts; 手机本地 unaffected
+- [x] 5. Tests: plan 297 "admin not locked" → "admin locked like users"; all_entries still exempts; 手机本地 unaffected
 - [ ] 6. Gates: go build, vet, handler tests, SQLite contract; tsc, eslint, npm run build
 - [ ] 7. Commit + push branch

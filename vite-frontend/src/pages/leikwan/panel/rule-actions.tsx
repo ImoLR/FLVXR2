@@ -332,10 +332,8 @@ export function AllEntriesPill({
 }) {
   const on = !!rule.allEntries;
 
-  // Plan 297: an admin's own forwards are never held to one entry by
-  // 「只开主入口」. Plan 301: no static 「所有入口可用」 pill on those rows
-  // (the row shows the chosen entry only; nothing to switch).
-  if (rule.ownerAdmin) return null;
+  // Plan 366: an admin's own forwards are held like a user's (plan 297's
+  // admin exemption is gone), so they show the same switchable pill.
   if (!on && !actions.entryLock) return null;
 
   return (

@@ -2,8 +2,11 @@ import type { LandingTone } from "@/pages/landing/pill";
 import type {
   LeiKwanEntryCaps,
   LeiKwanEntryLimit,
+  LeiKwanGrant,
   LeiKwanHostList,
 } from "@/api/leikwan-line";
+
+import { AlertTriangle } from "lucide-react";
 
 import { Pill } from "@/pages/landing/pill";
 import { LK } from "@/pages/leikwan/panel/shared";
@@ -220,5 +223,46 @@ export function HostStatusPill({ host }: { host: HostItem }) {
     <Pill title="节点在线，但没检测到利群客户端在跑" tone={LK.off}>
       {hostStatusText(host)}
     </Pill>
+  );
+}
+
+// Plan 276 (F04): MM-DD HH:mm in the viewer's time zone.
+function fmtGraceUntil(ms: number) {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
+ * Plan 276 (F04): amber notice while the old 主入口 is still open after a
+ * 换主入口. Plan 366: also on the admin page for the admin's own grant.
+ */
+export function GraceNotice({
+  grant: g,
+  entryLock,
+}: {
+  grant?: LeiKwanGrant | null;
+  entryLock: boolean;
+}) {
+  const gr = g?.grace;
+
+  if (!g || !gr || !entryLock || gr.until <= Date.now()) return null;
+  const from = gr.prevEntryName || "原入口";
+  const to = g.mainEntryName || "新入口";
+
+  return (
+    <div
+      className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200"
+      data-leikwan-grace=""
+      role="status"
+    >
+      <AlertTriangle className="mt-0.5 shrink-0" size={16} />
+      <span className="min-w-0 break-words">
+        主入口已从 <b>{from}</b> 换到 <b>{to}</b>；旧地址最晚{" "}
+        <b>{fmtGraceUntil(gr.until)}</b>{" "}
+        停用。用订阅的刷新一次即可，用节点链接的请重新复制
+      </span>
+    </div>
   );
 }

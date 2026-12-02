@@ -53,6 +53,7 @@ import { Pill } from "@/pages/landing/pill";
 import { BackupRebuildButton } from "@/pages/leikwan/panel/backup-tunnel";
 import {
   EntryLimitPills,
+  GraceNotice,
   OfflinePill,
   hostOnline,
   hostRunning,
@@ -875,6 +876,9 @@ export function LeiKwanAdminView() {
     });
   }, [phone.app, features]);
   const myGrant = grants.find((g) => !!me && g.userName === me);
+  // Plan 366: the admin's own 换主入口 keeps the old entry only for the
+  // normal grace (like every user) → the same amber notice as the user page.
+  const graceNotice = <GraceNotice entryLock={entryLock} grant={myGrant} />;
   const phoneOn = phone.app && !!myGrant;
   const phoneLocal = phoneOn && phone.local;
 
@@ -1267,6 +1271,7 @@ export function LeiKwanAdminView() {
         <AdminPhone
           actions={actions}
           dialogs={dialogs}
+          grace={graceNotice}
           grants={grants}
           groups={groups}
           headerChips={headerChips}
@@ -1337,6 +1342,7 @@ export function LeiKwanAdminView() {
         </header>
         {/* Plan 346: one picture instead of the header line (341's strip). */}
         <FlowStrip admin page="leikwan" />
+        {graceNotice}
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_288px]">
           <LkCard className="min-w-0 overflow-hidden" data-leikwan-tree="">
             <div className="border-b border-divider px-4 py-3.5">
@@ -1621,7 +1627,10 @@ function AdminPhone({
   usage,
   myGrantId,
   phoneOpenSeq = 0,
+  grace,
 }: {
+  /** Plan 366: the admin's own 换主入口 grace notice (amber) */
+  grace?: ReactNode;
   /** Plan 297: the admin's own grant (手机本地 lives there) */
   myGrantId?: number;
   /** Plan 344: bumped by 「去连接」 → 入口机 tab, 手机本地 row open */
@@ -1691,6 +1700,7 @@ function AdminPhone({
     <div className="space-y-3" data-leikwan-admin="h5">
       <FlowStrip admin page="leikwan" />
       <div className="flex flex-wrap gap-1.5">{headerChips}</div>
+      {grace}
       <PackagePhoneBlock
         data={usage}
         open={usageOpen}

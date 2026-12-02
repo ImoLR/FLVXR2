@@ -241,8 +241,6 @@ export interface LeiKwanLineList {
 export interface LeiKwanGrant {
   id: number;
   userId: number;
-  /** Plan 297 (admin list): the user is an admin (not held by 只开主入口) */
-  ownerAdmin?: boolean;
   userName?: string;
   mainEntryNodeId: number;
   mainEntryName?: string;
@@ -379,9 +377,6 @@ export interface LeiKwanRule {
   // Plan 297 (admin, im.gamer App): the same for 手机本地 (own rules only,
   // when the list was asked with `phone`).
   phoneLimits?: LeiKwanEntryLimit[];
-  // Plan 297 (admin view): the owner is an admin — open on every entry
-  // (not held by 「只开主入口」).
-  ownerAdmin?: boolean;
   // Plan 301 (admin): 「只开主入口」 keeps it closed on the shown entry.
   entryClosed?: boolean;
   // Plan 310 (admin + owner): 全程 of the shown entry (入口机 → 利群专线出口,

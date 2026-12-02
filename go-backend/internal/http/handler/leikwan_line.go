@@ -786,15 +786,11 @@ func (h *Handler) leikwanGrantList(w http.ResponseWriter, r *http.Request) {
 	}
 	names := h.repo.LeiKwanUserNames(ids)
 	refs, _ := h.repo.ListLeiKwanBackupRefs()
-	admins, _ := h.repo.AdminUserIDs()
 	out := make([]map[string]interface{}, 0, len(grants))
 	for _, g := range grants {
 		n, _ := h.repo.CountLeiKwanRules(g.UserID)
 		gv := h.leiKwanGrantView(g, entries, n, names[g.UserID])
 		gv["backupFlow"] = leiKwanUserBackupFlow(refs, g.UserID) // plan 271 备线流量
-		if admins[g.UserID] {
-			gv["ownerAdmin"] = true // plan 297: never held by 「只开主入口」
-		}
 		out = append(out, gv)
 	}
 	response.WriteJSON(w, response.OK(map[string]interface{}{"grants": out, "entryNodes": entries, "entryGroupId": setting.EntryGroupID,
@@ -1143,9 +1139,6 @@ type leiKwanRuleCtx struct {
 	limits map[int64][]lkCapLimit
 	// Plan 297 (admin, App): own rule id → what 手机本地 cannot run.
 	phoneLimits map[int64][]lkCapLimit
-	// Plan 297 (admin view): owners that are admins (never held to one
-	// entry by 「只开主入口」).
-	admins map[int64]bool
 	// Plan 301 (admin list): the viewer's own 主入口 — every row shows that
 	// entry only (0 = each owner's 主入口, as before).
 	viewerEntry int64
@@ -1236,7 +1229,6 @@ func (h *Handler) leiKwanRuleContextView(rules []model.LeiKwanRule, admin bool, 
 	if admin {
 		c.hosts = h.leiKwanHostContexts()
 		c.limits = h.leiKwanRuleEntryLimits(rules, c)
-		c.admins, _ = h.repo.AdminUserIDs()
 	}
 	return c
 }
@@ -1263,7 +1255,7 @@ func (c *leiKwanRuleCtx) entryFor(userID int64) *leiKwanEntryNode {
 // entryClosed (plan 301, admin rows on the viewer's entry): 「只开主入口」
 // keeps this rule's port closed on that entry (lkGen.entryLocked's rule).
 func (c *leiKwanRuleCtx) entryClosed(x model.LeiKwanRule) bool {
-	if c.viewerEntry <= 0 || !c.entryLock || x.AllEntries == 1 || c.admins[x.UserID] {
+	if c.viewerEntry <= 0 || !c.entryLock || x.AllEntries == 1 {
 		return false
 	}
 	g, ok := c.grants[x.UserID]
@@ -1399,9 +1391,6 @@ func (h *Handler) leiKwanRuleView(x model.LeiKwanRule, c *leiKwanRuleCtx, admin 
 	}
 	v["userId"], v["userName"], v["forwardId"], v["source"] = x.UserID, c.users[x.UserID], x.ForwardID, x.Source
 	v["allEntries"] = x.AllEntries == 1
-	if c.admins[x.UserID] {
-		v["ownerAdmin"] = true // plan 297: open on every entry (not 「只开主入口」)
-	}
 	accel := parseLeiKwanAccel(line.Accel)
 	over := parseLeiKwanRuleAccel(x.Accel)
 	eff := map[string]interface{}{"warmMain": accel.Warm.Main, "warmBackup": accel.Warm.Backup, "ssFilter": accel.SSFilter, "logswitch": accel.Logswitch, "returnCheck": accel.ReturnCheck}

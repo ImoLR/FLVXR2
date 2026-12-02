@@ -668,17 +668,14 @@ export function LeiKwanGrantDialog({
             <p className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
               {g?.ruleCount || 0} 条利群转发的地址改成 {entryNode?.host}
               :端口，用户刷新订阅或重新复制链接即可。
-              {g?.ownerAdmin
-                ? "管理员的转发不受「只开主入口」限制：旧入口照常能连。"
-                : entryLock
-                  ? `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新订阅（最多 24 小时）。`
-                  : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
+              {entryLock
+                ? `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新订阅（最多 24 小时）。`
+                : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
                   lines={[
                     `换主入口后，这个用户所有利群转发的地址都改成 ${entryNode?.host || ""}:端口 （共 ${g?.ruleCount || 0} 条）。利群那边不用改；用户刷新订阅或重新复制链接即可。`,
-                    !g?.ownerAdmin &&
-                      entryLock &&
+                    entryLock &&
                       `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 24 小时），然后停用。`,
                   ]}
                 />
