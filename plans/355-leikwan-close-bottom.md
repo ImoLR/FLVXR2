@@ -37,6 +37,8 @@ Base: `maintenance/3.0.27-fork.192-leikwan-defer` @ 296ec333 (prod fork.192). Br
       re-recorded with the new caption wording)
 - [x] Merge `maintenance/3.0.27-fork.193-flow-enforce` (653d5796, fork.193 = prod) into this branch (no rebase / force-push),
       tsc + build + eslint, push, CI green; ledger row → base fork.193, release as fork.194 after the user OKs
+- [x] User 12-02 「可以，你先发布上去吧」 → RELEASED as **3.0.27-fork.194** 12-02 17:13 TW (plan 360, task
+      release-fork194-leikwan-355; prod read-only UI: user case Δy 0, was +130 phone / +266 desktop on fork.193)
 
 ## Notes
 - Cause confirmed on the fork.192 build (lab, phone App 390×844 125 %, real data): 沪日 open → near bottom → 福台
