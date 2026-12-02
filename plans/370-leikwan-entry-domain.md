@@ -53,4 +53,9 @@ listing), CF client, error texts / backoff, authoritative check (extended to rea
 - [x] Gates: vet, go test ./..., SQLite contract, tsc, eslint, build.
 - [x] Real-CF check: one test record (create / re-point / delete, authoritative) — listed in
       the summary.
-- [ ] Release fork.198 (plan 371), prod migration (imolr name → baidu-gz), checks.
+- [x] Release fork.198 (plan 371), prod migration (imolr gxccuh7.imgamer.top → baidu-gz), checks.
+
+## Result
+Released as fork.198 (12-03 00:57 TW), see plan 371. Real-CF test record `flvxtest370-eb8744775b.imgamer.top`
+was created and deleted (TTL 60 accepted; re-point and CNAME→A via PUT both work; authoritative answers in 2.5–5 s).
+Polish after the release: df3a2e70 (H5 grant card field 「域名」) → next fork.
