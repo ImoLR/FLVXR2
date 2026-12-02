@@ -133,7 +133,7 @@ export function useLeiKwanMemberGuard(
                 {state.name} 正在被利群汇聚用作 {state.uses.join("、")}
                 ，请先到利群汇聚换主入口
                 {state.uses.some((u) => u.includes("宽限"))
-                  ? "（宽限中的旧入口等宽限结束后再移出）"
+                  ? "（宽限中的旧入口等宽限结束后再移出，最多 3 分钟）"
                   : ""}
                 。
               </p>

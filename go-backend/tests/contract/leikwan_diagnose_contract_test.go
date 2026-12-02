@@ -185,7 +185,7 @@ func leiKwanEntryLockSubFlow(t *testing.T, dialect string) {
 		t.Fatalf("other entry open: %v", b)
 	}
 	grace := aliceGrace(e)
-	if grace == nil || grace["prevEntryName"] != "阿里广州" || num(grace["until"])-num(grace["changedAt"]) != 864e5 {
+	if grace == nil || grace["prevEntryName"] != "阿里广州" || num(grace["until"])-num(grace["changedAt"]) != 18e4 {
 		t.Fatalf("grace view: %v", grace)
 	}
 
@@ -211,14 +211,14 @@ func leiKwanEntryLockSubFlow(t *testing.T, dialect string) {
 	if aliceGrace(e) != nil {
 		t.Fatal("grace still shown")
 	}
-	// 24 h without a pull also ends a grace.
+	// Plan 364: 3 min without a pull also ends a grace.
 	e.ok("/api/v1/leikwan/grant/save", e.admin, map[string]interface{}{"userId": 2, "mainEntryNodeId": 60, "backupLine": true})
 	if e.blocks(52)[p1] {
 		t.Fatal("grace missing after the second change")
 	}
-	e.must(e.r.DB().Model(&model.LeiKwanGrant{}).Where("user_id = ?", 2).UpdateColumn("entry_changed_at", time.Now().Add(-25*time.Hour).UnixMilli()).Error)
+	e.must(e.r.DB().Model(&model.LeiKwanGrant{}).Where("user_id = ?", 2).UpdateColumn("entry_changed_at", time.Now().Add(-4*time.Minute).UnixMilli()).Error)
 	if !e.blocks(52)[p1] {
-		t.Fatal("grace older than 24 h still open")
+		t.Fatal("grace older than 3 min still open")
 	}
 
 	// The 利群汇聚 sub is an ordinary sub: editable, deletable, re-created.

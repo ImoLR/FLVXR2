@@ -58,8 +58,8 @@ func TestNodeGroupTabsContract(t *testing.T) {
 				&model.LeiKwanLine{ID: 1, AccountID: 1, RouteID: 21, Name: "沪日", Status: 1},
 				&model.LeiKwanLine{ID: 2, AccountID: 1, RouteID: 22, Name: "沪台", Status: 1},
 				&model.LeiKwanGrant{UserID: 861, MainEntryNodeID: 813, BackupLine: 1, Status: 1},
-				// wings changed 主入口 816 → 814 an hour ago: 816 is still in its grace.
-				&model.LeiKwanGrant{UserID: 862, MainEntryNodeID: 814, PrevEntryNodeID: 816, EntryChangedAt: now - 3600_000, BackupLine: 1, Status: 1},
+				// wings changed 主入口 816 → 814 30 s ago: 816 is still in its grace (3 min, plan 364).
+				&model.LeiKwanGrant{UserID: 862, MainEntryNodeID: 814, PrevEntryNodeID: 816, EntryChangedAt: now - 30_000, BackupLine: 1, Status: 1},
 				&model.LeiKwanRule{UserID: 861, LineID: 2, ForwardID: 9001, Name: "a", ListenPort: 10018, Status: 1},
 				&model.LeiKwanRule{UserID: 861, LineID: 1, ForwardID: 9002, Name: "b", ListenPort: 10019, Status: 1},
 			} {

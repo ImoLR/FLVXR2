@@ -582,6 +582,14 @@ func (r *Repository) EndLeiKwanGrantGrace(userID, pulledAt int64) (bool, error) 
 	return res.RowsAffected > 0, res.Error
 }
 
+// HasExpiredLeiKwanGrantGrace: a running grace started before cutoff
+// (plan 364: the 1-min light pass reads this; the UPDATE runs only on a hit).
+func (r *Repository) HasExpiredLeiKwanGrantGrace(cutoff int64) (bool, error) {
+	var ids []int64
+	err := r.db.Model(&model.LeiKwanGrant{}).Where("prev_entry_node_id > 0 AND entry_changed_at < ?", cutoff).Limit(1).Pluck("id", &ids).Error
+	return len(ids) > 0, err
+}
+
 // ExpireLeiKwanGrantGrace ends every grace that started before cutoff.
 func (r *Repository) ExpireLeiKwanGrantGrace(cutoff int64) (int64, error) {
 	res := r.db.Model(&model.LeiKwanGrant{}).Where("prev_entry_node_id > 0 AND entry_changed_at < ?", cutoff).UpdateColumn("prev_entry_node_id", 0)

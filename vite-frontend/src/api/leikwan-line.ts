@@ -41,7 +41,7 @@ export interface LeiKwanGlobal {
   // (default off: they run right away).
   nightOnly?: boolean;
   // Plan 272: 「只开主入口」 — a 利群 rule only connects on its owner's 主入口
-  // (old entry kept until a subscription refresh or 24 h; default off).
+  // (old entry kept until a subscription refresh or 3 min, plan 364; default off).
   entryLock?: boolean;
 }
 

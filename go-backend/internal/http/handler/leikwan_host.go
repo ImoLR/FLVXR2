@@ -1113,8 +1113,9 @@ func (h *Handler) LeiKwanHostBlockPorts(nodeID int64) ([]int, error) {
 }
 
 // lkEntryGrace: how long the old 主入口 stays open after a change when the
-// owner does not refresh a subscription earlier (plan 272).
-const lkEntryGrace = 24 * time.Hour
+// owner does not refresh a subscription earlier (plan 272; plan 364: fixed
+// 3 min instead of 24 h, no setting — the 1-min light pass closes it).
+const lkEntryGrace = 3 * time.Minute
 
 // entryLocked (plan 272 「只开主入口」): the rule's port is closed on this
 // 利群入口 host because it is not the owner's 主入口. Open: lock off, rule
@@ -1345,7 +1346,7 @@ func (h *Handler) runLeiKwanHostLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-light.C:
-			h.leiKwanReconcileBlocks()
+			h.leiKwanLightPass(time.Now())
 			continue
 		case <-timer.C:
 			timer.Reset(lkLoopEvery)
@@ -1353,15 +1354,54 @@ func (h *Handler) runLeiKwanHostLoop(ctx context.Context) {
 			time.Sleep(2 * time.Second) // let a burst of edits settle
 		}
 		h.leiKwanReconcileBlocks()
-		// Plan 272: graces older than 24 h end here (a sub pull ends them sooner).
-		if n, err := h.repo.ExpireLeiKwanGrantGrace(time.Now().Add(-lkEntryGrace).UnixMilli()); err == nil && n > 0 {
-			log.Printf("利群：%d 个用户的旧主入口宽限已满 24 小时，旧入口停用", n)
-		}
-		for _, id := range h.leiKwanEntryNodeIDs() {
-			if h.wsServer != nil && h.wsServer.NodeOnline(id) {
-				if err := h.leiKwanHostPush(id); err != nil {
-					log.Printf("node %d: 利群主机同步失败: %v", id, err)
-				}
+		h.leiKwanExpireGrace(time.Now())
+		h.leiKwanPushEntryHosts()
+	}
+}
+
+// leiKwanLightPass is the 1-min pass: block states (plan 276) and, plan 364,
+// a 换主入口 grace (3 min) that ran out closes the old 主入口 within a minute
+// (the hosts get their sync now, not at the next 5-min full pass). True when
+// the hosts were pushed.
+func (h *Handler) leiKwanLightPass(now time.Time) bool {
+	h.leiKwanReconcileBlocks()
+	if h.leiKwanExpireGrace(now) == 0 {
+		return false
+	}
+	lkPushEntryHosts(h)
+	return true
+}
+
+// lkPushEntryHosts: test hook (the push needs live agents).
+var lkPushEntryHosts = (*Handler).leiKwanPushEntryHosts
+
+// leiKwanExpireGrace (plan 272, 364) ends the 换主入口 graces older than
+// lkEntryGrace (a sub pull ends them sooner). Idle cost: one LIMIT 1 read; the
+// UPDATE only runs when a grace ran out. Returns how many ended.
+func (h *Handler) leiKwanExpireGrace(now time.Time) int64 {
+	if h == nil || h.repo == nil {
+		return 0
+	}
+	cutoff := now.Add(-lkEntryGrace).UnixMilli()
+	if due, err := h.repo.HasExpiredLeiKwanGrantGrace(cutoff); err != nil || !due {
+		return 0
+	}
+	n, err := h.repo.ExpireLeiKwanGrantGrace(cutoff)
+	if err != nil {
+		return 0
+	}
+	if n > 0 {
+		log.Printf("利群：%d 个用户的旧主入口宽限已满 %d 分钟，旧入口停用", n, int(lkEntryGrace/time.Minute))
+	}
+	return n
+}
+
+// leiKwanPushEntryHosts sends every online 利群入口 host its sync now.
+func (h *Handler) leiKwanPushEntryHosts() {
+	for _, id := range h.leiKwanEntryNodeIDs() {
+		if h.wsServer != nil && h.wsServer.NodeOnline(id) {
+			if err := h.leiKwanHostPush(id); err != nil {
+				log.Printf("node %d: 利群主机同步失败: %v", id, err)
 			}
 		}
 	}

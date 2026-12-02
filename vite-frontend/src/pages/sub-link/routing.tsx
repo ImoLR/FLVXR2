@@ -1383,15 +1383,16 @@ export function RoutingPanel({
   return (
     <div
       data-routing-panel
-      className={isH5 ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"}
+      className={isH5 ? "flex flex-col gap-2" : "space-y-2"}
     >
       {!isH5 && (
         <p className="text-xs text-default-500">
           从上往下匹配，列表里每一行就是客户端里的一个分组。不需要的就删掉。
         </p>
       )}
+      {/* Plan 364: on H5 the list has natural height (the editor scrolls). */}
       <div
-        className={`overflow-y-auto rounded-2xl border border-divider ${isH5 ? "min-h-0 flex-1" : "max-h-[42vh]"}`}
+        className={`rounded-2xl border border-divider ${isH5 ? "overflow-hidden" : "max-h-[42vh] overflow-y-auto"}`}
       >
         {rows}
         {routing.length === 0 && (
