@@ -33,6 +33,14 @@ import { findScrollParent } from "@/utils/group-accordion";
  * Plan 355: closing a row by its own header (the open one or a pending one)
  * near the page bottom no longer moves it either — see the bottom filler
  * below (works the same with option B or C).
+ *
+ * Plan 365 (one direction per tap): a tap never changes anything visible
+ * above/below except the tapped row. Another open row closes on the tap only
+ * when its open part is entirely off-screen (above the screen + room to
+ * scroll back, or below the screen + page long enough); one that is still
+ * partly on screen stays pending and closes later (option C scroll stop once
+ * off-screen, or a later tap). So a tap only opens the tapped row downward or
+ * closes it upward — nothing above it slides at the same time.
  */
 export const LK_CLOSE_PENDING_ON_SCROLL_STOP = true;
 
@@ -311,6 +319,10 @@ export function useLkAccordion<K extends string | number>(keys?: readonly K[]) {
   // scroll back by that much, below it only while the page stays at least
   // as long as the current scroll position needs. Gone / unmounted rows
   // (closed 专线, other tab) close at once — nothing on screen changes.
+  // Plan 365: and only when that open part is entirely off-screen (above:
+  // its bottom at/above the screen top; below: its top at/below the screen
+  // bottom). Anything still visible stays pending (closes at a scroll stop
+  // once off-screen, option C, or on a later tap).
   const closableNow = useCallback(
     (pending: K[], head: HTMLElement) => {
       const map = items();
@@ -331,9 +343,11 @@ export function useLkAccordion<K extends string | number>(keys?: readonly K[]) {
         }
         const entry = { k, h: c.h, top: c.top };
 
-        if (el.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING)
-          above.push(entry);
-        else below.push(entry);
+        if (
+          el.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING
+        ) {
+          if (c.bottom <= view.top + 0.5) above.push(entry);
+        } else if (c.top >= view.bottom - 0.5) below.push(entry);
       });
       let room = view.scroll;
 
