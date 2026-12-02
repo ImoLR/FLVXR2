@@ -292,18 +292,28 @@ export interface LeiKwanRuleLatency {
   ageS: number;
   /** 全程: 入口机 → 利群专线出口 (UDP, the LeiKwan client's probe) */
   totalMs: number;
-  /** 专线出口 → 落地 (the landing's ping of the exit, each minute) */
+  /** 专线出口 → 落地 = max(0, connMs − endInMs) (plan 359, each minute) */
   landMs: number;
   landAgeS: number;
-  /** the exit does not answer ping: landMs = the connection rtt (may be high) */
-  approx?: boolean;
+  /** Plan 359: the landing's TCP min_rtt of the 利群 connections (C) */
+  connMs?: number;
+  /** Plan 359: the 端内 used for landMs */
+  endInMs?: number;
+  /** Plan 359: "own" = this forward on this entry, "line" = the 专线 header's */
+  endInSrc?: LeiKwanEndInSrc;
 }
 
-/** Plan 310 r3: 专线出口 → 落地 alone (the App's 手机本地 rows add the phone's 全程). */
+/** Plan 359: where 出口 → 落地's 端内 comes from. */
+export type LeiKwanEndInSrc = "own" | "line";
+
+/** Plan 310 r3: 专线出口 → 落地 alone (the App's 手机本地 rows add the phone's 全程).
+ * Plan 359: = max(0, connMs − endInMs). */
 export interface LeiKwanLandLatency {
   ms: number;
-  approx?: boolean;
   ageS: number;
+  connMs?: number;
+  endInMs?: number;
+  endInSrc?: LeiKwanEndInSrc;
 }
 
 /** Plan 310 r3: the 专线 header's 「端内」 = 全程 (UDP) − 入口段 of one 利群入口. */
@@ -719,6 +729,9 @@ export interface LeiKwanDiagSummary {
   endIn?: LeiKwanDiagEndIn;
   /** Plan 306 r2: 专线出口 → 落地 is the landing's ping (else the conn rtt) */
   landingPing?: boolean;
+  /** Plan 359: 专线出口 → 落地 = the landing's connection rtt − 端内 (the
+   * exit ping is only a reference in the row text) */
+  landingConn?: boolean;
   local?: boolean;
   hop2Ms?: number;
   hop2Estimate: boolean;

@@ -61,15 +61,16 @@ func TestLeiKwanRuleLatencyFor(t *testing.T) {
 	}
 	// Age = report age + the client's own age; the parts are in the value.
 	lat, _ := lkRuleLatencyFor(online, host(40*time.Second, lkLatencyFreshTraffic, 1, fw(udp, tcp)), 263, land, "", now)
-	if lat == nil || lat.AgeS < 44 || lat.AgeS > 46 || lat.TotalMs != 11 || lat.LandMs != 3.5 || lat.LandAgeS != 20 || lat.Approx {
+	if lat == nil || lat.AgeS < 44 || lat.AgeS > 46 || lat.TotalMs != 11 || lat.LandMs != 3.5 || lat.LandAgeS != 20 {
 		t.Fatalf("age %+v", lat)
 	}
-	// No landing value → no tag, the landing's reason; ≈ passes through.
+	// No landing value → no tag, the landing's reason; plan 359: C / 端内
+	// pass through (no ≈ any more).
 	if lat, note := lkRuleLatencyFor(online, host(0, lkLatencyFreshTraffic, 1, fw(udp, tcp)), 263, nil, lkLandManual, now); lat != nil || note != lkLandManual {
 		t.Fatalf("manual landing %+v %q", lat, note)
 	}
-	if lat, _ := lkRuleLatencyFor(online, host(0, lkLatencyFreshTraffic, 1, fw(udp, tcp)), 263, &lkLandValue{Ms: 24, Approx: true}, "", now); lat == nil || lat.Ms != 35 || !lat.Approx {
-		t.Fatalf("approx %+v", lat)
+	if lat, _ := lkRuleLatencyFor(online, host(0, lkLatencyFreshTraffic, 1, fw(udp, tcp)), 263, &lkLandValue{Ms: 24, ConnMs: 136, EndInMs: 112, EndInSrc: lkEndInOwn}, "", now); lat == nil || lat.Ms != 35 || lat.ConnMs != 136 || lat.EndInMs != 112 || lat.EndInSrc != lkEndInOwn {
+		t.Fatalf("parts %+v", lat)
 	}
 	// Round 2: an old UDP pick keeps its real age (selected_at + report age).
 	old := &lkAgentClient{RttMs: 11, Sent: 30, Recv: 30, AgeS: 3 * 3600}

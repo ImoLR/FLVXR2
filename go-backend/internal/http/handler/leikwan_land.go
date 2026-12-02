@@ -1,16 +1,20 @@
 package handler
 
-// Plan 310 r3 — two per-minute 利群 values, kept in memory only:
+// Plan 310 r3 / plan 359 — two per-minute 利群 values, kept in memory only:
 //
-//  1. 专线出口 → 落地 for the rule rows' 「到落地」 (= 全程 + this). On a rule's
-//     native landing node the exit IP is the 利群 source the landing sees on
-//     that rule's landing port (LandingPeerRtt: a passive sock_diag read on
-//     the landing, re-read at most every 10 min, picked like 诊断 with
-//     lkExitCands); then ONE ICMP echo per minute per (landing node, exit IP)
-//     pair through the agents' existing ServiceMonitorCheck (no landing OTA).
-//     An exit that does not answer ping → the landing's connection rtt
-//     (shown 「≈」, may be high); a single lost echo keeps the last answer
-//     ≤ 5 min. Rules sharing a (node, exit) pair share the echo.
+//  1. 专线出口 → 落地 for the rule rows' 「到落地」 (= 全程 + this). Plan 359
+//     (user 12-02): this is X = max(0, C − 端内). C = the landing's kernel TCP
+//     min_rtt of the 利群 vendor connections on the rule's own landing port
+//     (LandingPeerRtt: a passive sock_diag read on the landing, every pass =
+//     once a minute per (landing node, port), no packets); 端内 = the rule's
+//     own reading on the row's entry (UDP 全程 − 入口段 of the same report, so
+//     全程 + C − 端内 = 入口段 + C exactly), else the 专线 header's value
+//     (below). The TCP on the landing always ends at the vendor
+//     relay right behind the 专线入口, so C = 端内 + exit → landing whatever
+//     exit IP the vendor uses — the exit's ICMP ping (plan 310 r3) counted
+//     端内 twice when the exit is a front that answers ping from behind the
+//     专线 (利群京德 38.57.237.x: ping 112 ≈ 端内). No C or no 端内 → no value
+//     (never an ICMP fallback). A failed / empty read keeps the last C ≤ 5 min.
 //  2. 端内 = 全程 (UDP) − 入口段 per 专线 from the 利群入口 reports (agent
 //     plan 310 r3: rttUdp + seg). The 专线 header shows the auto pick and
 //     线路监测 「利群专线端内」 lines get one sample a minute from it (no
@@ -32,20 +36,19 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go-backend/internal/geoip"
 	"go-backend/internal/store/model"
 )
 
 const (
-	lkLandEvery        = time.Minute
-	lkLandPeersEvery   = 10 * time.Minute // LandingPeerRtt per landing port
-	lkLandPeersRetry   = 2 * time.Minute  // sooner while no exit is known / the echo fails
-	lkLandPeersMaxAge  = 30 * time.Minute // a known exit is dropped after this without a read
-	lkLandHoldOK       = 5 * time.Minute  // a lost echo keeps the last answer this long
-	lkLandStale        = 3 * time.Minute  // no attempt for this long → nothing shown
-	lkLandTargetEvery  = 10 * time.Minute // landing node → (FLVX node, port) cache
-	lkLandForget       = 30 * time.Minute // drop state nobody wanted for this long
-	lkLandWorkers      = 4
-	lkLandPingTimeoutS = 2
+	lkLandEvery       = time.Minute
+	lkLandHold        = 5 * time.Minute  // a failed / empty LandingPeerRtt read keeps the last C this long
+	lkLandStale       = 3 * time.Minute  // a 端内 pass older than this → nothing shown
+	lkLandTargetEvery = 10 * time.Minute // landing node → (FLVX node, port) cache
+	lkLandForget      = 30 * time.Minute // drop state nobody wanted for this long
+	lkLandWorkers     = 4                // LandingPeerRtt reads at a time
+	lkLandReadTimeout = 12 * time.Second
+	lkLandMaxConnMs   = 2000.0 // sanity cap of a connection rtt
 )
 
 // Reasons a row has no 出口 → 落地 (API latencyNote; the row shows no tag).
@@ -56,6 +59,13 @@ const (
 	lkLandOffline  = "落地机离线"
 	lkLandNoExit   = "落地机上现在没有专线出口的连接"
 	lkLandPending  = "落地延迟还没测到"
+	lkLandNoEndIn  = "这条专线现在没有端内读数，算不出出口 → 落地"
+)
+
+// Where the 端内 of 出口 → 落地 comes from (lkLandValue.EndInSrc).
+const (
+	lkEndInOwn  = "own"  // the rule's own forward on the row's entry
+	lkEndInLine = "line" // the 专线 header's reading (another forward / entry)
 )
 
 type lkLandKey struct {
@@ -63,21 +73,12 @@ type lkLandKey struct {
 	Port int
 }
 
-type lkPingKey struct {
-	Node int64
-	IP   string
-}
-
+// lkLandPort: the last LandingPeerRtt reads of one (landing node, port).
 type lkLandPort struct {
-	peersAt, tried, seenAt time.Time
-	exit                   lkLandingPeer
-	haveExit               bool
-}
-
-type lkLandPing struct {
-	at, okAt, seenAt time.Time
-	ms               float64
-	noAnswer         bool // the last echo got no answer
+	seenAt, okAt time.Time // okAt = last read with a vendor connection
+	connMs       float64   // C of the okAt read
+	exits        int       // vendor sources in the okAt read
+	empty        bool      // the last answered read had no vendor connection
 }
 
 type lkLandTarget struct {
@@ -86,11 +87,13 @@ type lkLandTarget struct {
 	at  time.Time
 }
 
-// lkLandValue: 专线出口 → 落地 of one rule's landing.
+// lkLandValue: 专线出口 → 落地 of one rule's landing (plan 359).
 type lkLandValue struct {
-	Ms     float64 `json:"ms"`
-	Approx bool    `json:"approx,omitempty"` // exit does not answer ping: the connection rtt (≈, may be high)
-	AgeS   int64   `json:"ageS"`
+	Ms       float64 `json:"ms"`       // max(0, ConnMs − EndInMs)
+	ConnMs   float64 `json:"connMs"`   // C: landing TCP min_rtt of the vendor connections
+	EndInMs  float64 `json:"endInMs"`  // 端内 used (EndInSrc)
+	EndInSrc string  `json:"endInSrc"` // lkEndInOwn / lkEndInLine
+	AgeS     int64   `json:"ageS"`     // age of the C read
 }
 
 // lkEndInCand: one 端内 reading (a forward of the 专线 on one 利群入口).
@@ -112,7 +115,6 @@ type lkStickyKey struct{ line, node int64 }
 type lkLandRuntime struct {
 	mu        sync.Mutex
 	ports     map[lkLandKey]*lkLandPort
-	pings     map[lkPingKey]*lkLandPing
 	targets   map[int64]lkLandTarget
 	nodeIPs   map[string]bool
 	nodeIPsAt time.Time
@@ -121,13 +123,12 @@ type lkLandRuntime struct {
 	auto      map[int64]lkEndInCand // 专线 → the auto pick of the last tick
 	tickAt    time.Time
 	errAt     atomic.Int64
-	echoes    atomic.Int64 // ICMP echoes sent (plan doc numbers)
-	peerReads atomic.Int64
+	peerReads atomic.Int64 // LandingPeerRtt reads sent (plan doc numbers)
 }
 
 func (rt *lkLandRuntime) init() {
 	if rt.ports == nil {
-		rt.ports, rt.pings, rt.targets = map[lkLandKey]*lkLandPort{}, map[lkPingKey]*lkLandPing{}, map[int64]lkLandTarget{}
+		rt.ports, rt.targets = map[lkLandKey]*lkLandPort{}, map[int64]lkLandTarget{}
 		rt.endIn, rt.sticky, rt.auto = map[int64][]lkEndInCand{}, map[lkStickyKey][2]int64{}, map[int64]lkEndInCand{}
 	}
 }
@@ -169,7 +170,7 @@ func (h *Handler) leiKwanLandTick(ctx context.Context, now time.Time) {
 		h.lkLandErr("rules: %v", err)
 		return
 	}
-	h.lkLandExits(ctx, rules, now)
+	h.lkLandConns(ctx, rules, now)
 	cands := h.lkEndInCands(rules, now)
 	rt := &h.lkLand
 	rt.mu.Lock()
@@ -257,7 +258,7 @@ func (h *Handler) lkLandSkipIPs(now time.Time) map[string]bool {
 // lkLandPeers: LandingPeerRtt on the landing port (passive read there).
 func (h *Handler) lkLandPeers(k lkLandKey) ([]lkLandingPeer, bool) {
 	h.lkLand.peerReads.Add(1)
-	res, err := h.sendNodeCommandWithTimeout(k.Node, "LandingPeerRtt", map[string]interface{}{"port": k.Port, "max": 16}, 12*time.Second, false, false)
+	res, err := h.sendNodeCommandWithTimeout(k.Node, "LandingPeerRtt", map[string]interface{}{"port": k.Port, "max": 16}, lkLandReadTimeout, false, false)
 	if err != nil || !res.Success || res.Data == nil {
 		return nil, false
 	}
@@ -272,28 +273,48 @@ func (h *Handler) lkLandPeers(k lkLandKey) ([]lkLandingPeer, bool) {
 	return d.Peers, true
 }
 
-// lkLandEcho: one ICMP echo from the landing node to the exit (诊断's
-// pingExit with a single echo). ok = answered.
-func (h *Handler) lkLandEcho(k lkPingKey) (float64, bool) {
-	h.lkLand.echoes.Add(1)
-	res, err := h.sendNodeCommandWithTimeout(k.Node, "ServiceMonitorCheck",
-		map[string]interface{}{"monitorId": 0, "type": "icmp", "target": k.IP, "timeoutSec": lkLandPingTimeoutS},
-		time.Duration(lkLandPingTimeoutS+3)*time.Second, false, false)
-	if err != nil || !res.Success || res.Data == nil {
-		return 0, false
+// lkVendorConn: C of a landing port = the median kernel min_rtt (the smoothed
+// rtt when the kernel has no min) of the 利群 vendor sources. Sources =
+// lkExitCands (public, not an FLVX node address → 备线 tunnel exits and other
+// forwards out); mainland addresses only when nothing else is there (every
+// 利群 exit is outside the mainland; a mainland source is a direct client),
+// like 诊断's lkPickExit. Median: the vendor's exits all end at the same relay
+// (京德's two FRA exits agree within a few ms), one odd source does not move it,
+// and the warm pool's connection count says nothing about the path. n = sources.
+func lkVendorConn(peers []lkLandingPeer, skip map[string]bool) (float64, int) {
+	var abroad, mainland []float64
+	for _, p := range lkExitCands(peers, skip) {
+		v := p.MinRttMs
+		if v <= 0 {
+			v = p.RttMs
+		}
+		if v <= 0 || v > lkLandMaxConnMs {
+			continue
+		}
+		if a, err := netip.ParseAddr(p.IP); err == nil && geoip.Lookup(a.Unmap()) == "CN" {
+			mainland = append(mainland, v)
+			continue
+		}
+		abroad = append(abroad, v)
 	}
-	ok, _ := res.Data["success"].(bool)
-	v, _ := res.Data["latencyMs"].(float64)
-	if !ok || v < 0 || v > 2000 {
-		return 0, false
+	vals := abroad
+	if len(vals) == 0 {
+		vals = mainland
 	}
-	if v == math.Trunc(v) {
-		v += 0.5 // the agent reports whole ms (floored)
+	if len(vals) == 0 {
+		return 0, 0
 	}
-	return v, true
+	sort.Float64s(vals)
+	n := len(vals)
+	if n%2 == 1 {
+		return vals[n/2], n
+	}
+	return (vals[n/2-1] + vals[n/2]) / 2, n
 }
 
-func (h *Handler) lkLandExits(ctx context.Context, rules []model.LeiKwanRule, now time.Time) {
+// lkLandConns: one LandingPeerRtt read per (landing node, port) of the 利群
+// rules with a native landing, ≤ lkLandWorkers at a time.
+func (h *Handler) lkLandConns(ctx context.Context, rules []model.LeiKwanRule, now time.Time) {
 	keys := map[lkLandKey]bool{}
 	for _, x := range rules {
 		if x.LandingNodeID <= 0 || x.ExternalNodeID > 0 {
@@ -304,7 +325,6 @@ func (h *Handler) lkLandExits(ctx context.Context, rules []model.LeiKwanRule, no
 		}
 	}
 	rt := &h.lkLand
-	want := map[lkPingKey]bool{}
 	if len(keys) > 0 {
 		skip := h.lkLandSkipIPs(now)
 		ordered := make([]lkLandKey, 0, len(keys))
@@ -314,9 +334,11 @@ func (h *Handler) lkLandExits(ctx context.Context, rules []model.LeiKwanRule, no
 		sort.Slice(ordered, func(i, j int) bool {
 			return ordered[i].Node < ordered[j].Node || ordered[i].Node == ordered[j].Node && ordered[i].Port < ordered[j].Port
 		})
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, lkLandWorkers)
 		for _, k := range ordered {
-			if ctx.Err() != nil || !h.lkLandOnline(k.Node) {
-				continue
+			if ctx.Err() != nil {
+				break
 			}
 			rt.mu.Lock()
 			rt.init()
@@ -326,88 +348,35 @@ func (h *Handler) lkLandExits(ctx context.Context, rules []model.LeiKwanRule, no
 				rt.ports[k] = p
 			}
 			p.seenAt = now
-			// Re-read at most every 2 min (a failing read too): every 10 min,
-			// while no exit is known, or when an exit that answered ping
-			// stopped answering (it may have rotated). An exit that never
-			// answers ping is only re-read every 10 min.
-			due := false
-			if now.Sub(p.tried) >= lkLandPeersRetry {
-				switch {
-				case now.Sub(p.peersAt) >= lkLandPeersEvery, !p.haveExit:
-					due = true
-				default:
-					pg := rt.pings[lkPingKey{k.Node, p.exit.IP}]
-					due = pg != nil && pg.noAnswer && !pg.okAt.IsZero()
+			rt.mu.Unlock()
+			if !h.lkLandOnline(k.Node) {
+				continue
+			}
+			wg.Add(1)
+			sem <- struct{}{}
+			go func(k lkLandKey, p *lkLandPort) {
+				defer wg.Done()
+				defer func() { <-sem }()
+				peers, ok := h.lkLandPeers(k)
+				if !ok {
+					return // keep the last C (≤ lkLandHold)
 				}
-			}
-			if due {
-				p.tried = now
-			}
-			rt.mu.Unlock()
-			if due {
-				if peers, ok := h.lkLandPeers(k); ok {
-					list := lkExitCands(peers, skip)
-					rt.mu.Lock()
-					old := p.exit.IP
-					p.peersAt, p.haveExit = now, len(list) > 0
-					if p.haveExit {
-						p.exit = list[0]
-						// Same exit, silent past the hold → from now on it is an
-						// exit that does not answer ping (≈, 10-min re-reads).
-						if pg := rt.pings[lkPingKey{k.Node, old}]; p.exit.IP == old && pg != nil && pg.noAnswer && now.Sub(pg.okAt) > lkLandHoldOK {
-							pg.okAt = time.Time{}
-						}
-					}
-					rt.mu.Unlock()
+				c, n := lkVendorConn(peers, skip)
+				rt.mu.Lock()
+				p.empty = n == 0
+				if n > 0 {
+					p.okAt, p.connMs, p.exits = now, c, n
 				}
-			}
-			rt.mu.Lock()
-			if p.haveExit && now.Sub(p.peersAt) > lkLandPeersMaxAge {
-				p.haveExit = false
-			}
-			if p.haveExit {
-				want[lkPingKey{k.Node, p.exit.IP}] = true
-			}
-			rt.mu.Unlock()
+				rt.mu.Unlock()
+			}(k, p)
 		}
+		wg.Wait()
 	}
-	// One echo per (landing node, exit IP), ≤ lkLandWorkers at a time.
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, lkLandWorkers)
-	for pk := range want {
-		if ctx.Err() != nil {
-			break
-		}
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(pk lkPingKey) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			ms, ok := h.lkLandEcho(pk)
-			rt.mu.Lock()
-			pg := rt.pings[pk]
-			if pg == nil {
-				pg = &lkLandPing{}
-				rt.pings[pk] = pg
-			}
-			pg.at, pg.seenAt, pg.noAnswer = now, now, !ok
-			if ok {
-				pg.okAt, pg.ms = now, ms
-			}
-			rt.mu.Unlock()
-		}(pk)
-	}
-	wg.Wait()
 	rt.mu.Lock()
 	rt.init()
 	for k, p := range rt.ports {
 		if now.Sub(p.seenAt) > lkLandForget {
 			delete(rt.ports, k)
-		}
-	}
-	for k, p := range rt.pings {
-		if now.Sub(p.seenAt) > lkLandForget {
-			delete(rt.pings, k)
 		}
 	}
 	for k, t := range rt.targets {
@@ -418,8 +387,10 @@ func (h *Handler) lkLandExits(ctx context.Context, rules []model.LeiKwanRule, no
 	rt.mu.Unlock()
 }
 
-// lkLandFor: 专线出口 → 落地 of a rule now, or why there is none.
-func (h *Handler) lkLandFor(x model.LeiKwanRule, now time.Time) (*lkLandValue, string) {
+// lkLandFor: 专线出口 → 落地 of a rule now (max(0, C − 端内)), or why there is
+// none. ownEndIn = the rule's own 端内 on the row's entry (lkOwnEndIn, < 0 =
+// none → the 专线 header's).
+func (h *Handler) lkLandFor(x model.LeiKwanRule, ownEndIn float64, now time.Time) (*lkLandValue, string) {
 	switch {
 	case x.ExternalNodeID > 0:
 		return nil, lkLandExternal
@@ -438,49 +409,35 @@ func (h *Handler) lkLandFor(x model.LeiKwanRule, now time.Time) (*lkLandValue, s
 		rt.mu.Unlock()
 		return nil, t.why
 	}
-	p := rt.ports[t.key]
-	var pg *lkLandPing
-	var exit lkLandingPeer
-	var peersAt time.Time
-	have := p != nil && p.haveExit
+	var p lkLandPort
+	have := rt.ports[t.key] != nil
 	if have {
-		exit, peersAt = p.exit, p.peersAt
-		if v := rt.pings[lkPingKey{t.key.Node, exit.IP}]; v != nil {
-			c := *v
-			pg = &c
-		}
+		p = *rt.ports[t.key]
 	}
-	tried := p != nil && !p.tried.IsZero()
+	e, haveEndIn := rt.endInLocked(x.LineID, now)
 	rt.mu.Unlock()
 	if !h.lkLandOnline(t.key.Node) {
 		return nil, lkLandOffline
 	}
-	if !have {
-		if tried {
+	if !have || p.okAt.IsZero() || now.Sub(p.okAt) > lkLandHold {
+		if have && p.empty {
 			return nil, lkLandNoExit
 		}
 		return nil, lkLandPending
 	}
-	if pg == nil || now.Sub(pg.at) > lkLandStale {
-		return nil, lkLandPending
-	}
-	age := func(t time.Time) int64 {
-		if s := int64(now.Sub(t).Seconds()); s > 0 {
-			return s
+	endIn, src := lkRound(ownEndIn), lkEndInOwn
+	if ownEndIn < 0 {
+		if !haveEndIn {
+			return nil, lkLandNoEndIn
 		}
-		return 0
+		endIn, src = lkRound(e.endIn()), lkEndInLine
 	}
-	if !pg.okAt.IsZero() && now.Sub(pg.okAt) <= lkLandHoldOK {
-		return &lkLandValue{Ms: lkRound(pg.ms), AgeS: age(pg.okAt)}, ""
+	age := int64(now.Sub(p.okAt).Seconds())
+	if age < 0 {
+		age = 0
 	}
-	conn := exit.MinRttMs
-	if conn <= 0 {
-		conn = exit.RttMs
-	}
-	if conn <= 0 {
-		return nil, lkLandPending
-	}
-	return &lkLandValue{Ms: lkRound(conn), Approx: true, AgeS: age(peersAt)}, ""
+	conn := lkRound(p.connMs)
+	return &lkLandValue{Ms: lkRound(math.Max(0, conn-endIn)), ConnMs: conn, EndInMs: endIn, EndInSrc: src, AgeS: age}, ""
 }
 
 // ---- 端内 ----
@@ -516,11 +473,8 @@ func (h *Handler) lkEndInCands(rules []model.LeiKwanRule, now time.Time) map[int
 		}
 		for _, x := range rules {
 			f := hr.forwards[x.ForwardID]
-			if f == nil || f.Seg == nil || f.Seg.Err != "" || f.Seg.Conns <= 0 || f.Seg.Ms <= 0 {
-				continue
-			}
-			src, c := lkClientPick(f.RttUDP, f.RttTCP)
-			if src != "udp" || c == nil {
+			c, ok := lkFwdEndIn(f)
+			if !ok {
 				continue
 			}
 			age := repAge
@@ -532,6 +486,37 @@ func (h *Handler) lkEndInCands(rules []model.LeiKwanRule, now time.Time) map[int
 		}
 	}
 	return out
+}
+
+// lkFwdEndIn: a forward's 端内 reading in a plan-310-r3 report — the
+// client's UDP 全程 (lkClientPick) and an 入口段 with a live connection. The
+// caller checks the entry (online) and the report (version, freshness).
+func lkFwdEndIn(f *lkForwardView) (*lkAgentClient, bool) {
+	if f == nil || f.Seg == nil || f.Seg.Err != "" || f.Seg.Conns <= 0 || f.Seg.Ms <= 0 {
+		return nil, false
+	}
+	src, c := lkClientPick(f.RttUDP, f.RttTCP)
+	if src != "udp" || c == nil {
+		return nil, false
+	}
+	return c, true
+}
+
+// lkOwnEndIn: 端内 of the rule's own forward on the row's entry (same report
+// and gates as the 专线 header's readings), −1 = none. Plan 359: with the
+// row's 全程 from the same report, 全程 + C − this = 入口段 + C exactly; the
+// header's reading may be another forward's whose 全程 differs by several ms
+// (prod 12-02: 福台 Hinet 全程 35 vs 福台 Seednet 27 on 百度云广州).
+func lkOwnEndIn(e *leiKwanEntryNode, hr *lkHostRtt, forwardID int64, now time.Time) float64 {
+	if e == nil || !e.Online || hr == nil || hr.rtt < lkHostSegVersion || forwardID <= 0 || now.Sub(time.UnixMilli(hr.reportedAt)) > hr.fresh {
+		return -1
+	}
+	f := hr.forwards[forwardID]
+	c, ok := lkFwdEndIn(f)
+	if !ok {
+		return -1
+	}
+	return math.Max(0, c.RttMs-f.Seg.Ms)
 }
 
 // pickLocked: the reading a 专线 shows (node 0 = any 利群入口): the one of
@@ -582,13 +567,24 @@ type lkEndInView struct {
 	Readings  int     `json:"readings"` // readings of this 专线 this minute
 }
 
+// endInLocked: the 专线 header's 端内 reading — the auto pick of the last pass
+// while that pass is ≤ lkLandStale old (also 到落地's 端内, plan 359). Callers
+// hold rt.mu.
+func (rt *lkLandRuntime) endInLocked(line int64, now time.Time) (lkEndInCand, bool) {
+	c, ok := rt.auto[line]
+	if !ok || now.Sub(rt.tickAt) > lkLandStale {
+		return lkEndInCand{}, false
+	}
+	return c, true
+}
+
 func (h *Handler) lkLineEndIn(lineID int64, admin bool, now time.Time) *lkEndInView {
 	rt := &h.lkLand
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	rt.init()
-	c, ok := rt.auto[lineID]
-	if !ok || now.Sub(rt.tickAt) > lkLandStale {
+	c, ok := rt.endInLocked(lineID, now)
+	if !ok {
 		return nil
 	}
 	age := c.AgeS + int64(now.Sub(rt.tickAt).Seconds())

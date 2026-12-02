@@ -636,13 +636,15 @@ function PathStrip({
         {measured && summary.endToEndMs !== undefined && (
           <Pill
             title={
-              summary.landingPing
-                ? "入口段 + 端内 + 专线出口 → 落地（落地机 ping 出口）"
-                : "入口段 + 端内 + 专线出口 → 落地（出口不回 ping，用落地机看到的连接延迟，可能偏高）"
+              summary.landingConn
+                ? "入口段 + 端内 + 专线出口 → 落地（落地机上利群连接 − 端内）"
+                : summary.landingPing
+                  ? "入口段 + 端内 + 专线出口 → 落地（落地机 ping 出口）"
+                  : "入口段 + 端内 + 专线出口 → 落地（出口不回 ping，用落地机看到的连接延迟，可能偏高）"
             }
             tone={latencyTone(summary.endToEndMaxMs ?? summary.endToEndMs)}
           >
-            到落地 {summary.landingPing ? "" : "≈"}
+            到落地 {summary.landingConn || summary.landingPing ? "" : "≈"}
             {msText(summary.endToEndMs, summary.endToEndMaxMs)} ms
           </Pill>
         )}
@@ -654,7 +656,7 @@ function PathStrip({
             : `全程 = ${local ? "手机" : "入口机"} → 利群专线，利群客户端实测`}
           {age > 120 ? `（${Math.round(age / 60)} 分钟前）` : ""}
           {measured
-            ? "；端内 = 全程减入口段，到落地 = 入口段 + 端内 + 出口 → 落地"
+            ? "；端内 = 全程减入口段，出口 → 落地 = 落地机上利群连接减端内，到落地 = 入口段 + 端内 + 出口 → 落地"
             : "；专线 → 落地是全程减第一跳的估算"}
         </HelpTip>
       </>

@@ -14,7 +14,8 @@ import { latencyText, latencyTone } from "@/utils/latency-tone";
 
 // Plan 310 r3 (user 11-26): the rule row tag is 「到落地」 = 全程 (入口机 →
 // 利群专线出口, the LeiKwan client's UDP probe, from the entry's report) + 专线
-// 出口 → 落地 (the landing pings the exit once a minute). No landing value
+// 出口 → 落地. Plan 359 (user 12-02): 出口 → 落地 = the landing's TCP rtt of
+// the 利群 connections − 端内 (≥ 0, each minute; no exit ping). No landing value
 // (手动落地 / 外部节点 / landing offline / no exit known) or no UDP 全程 → NO
 // tag (「没有落地的就不用显示」). The forward number lives only in the admin
 // hover text. 手机本地 rows (App): 本机 → 落地 = the phone client's own 全程
@@ -36,10 +37,16 @@ const ageText = (s: number) => {
 const fineMs = (v: number) =>
   v < 9.95 ? String(Math.round(v * 10) / 10) : String(Math.round(v));
 
-const landSrc = (approx?: boolean) =>
-  approx
-    ? "落地机连接延迟；出口不回 ping，用连接延迟，可能偏高"
-    : "落地机 ping，每分钟";
+/** One decimal at any size (the two parts of 出口 → 落地 are often close:
+ * 112.3 − 112.1, not 112 − 112 = 0.2). */
+const ms1 = (v: number) => String(Math.round(v * 10) / 10);
+
+/** Plan 359: 「落地机上利群连接 116.7 ms − 端内 112.1 ms」 (C − 端内); the
+ * 端内 is this forward's own reading, or the 专线's when it has none. */
+const landSrc = (l: LeiKwanRuleLatency) =>
+  l.connMs !== undefined && l.endInMs !== undefined
+    ? `落地机上利群连接 ${ms1(l.connMs)} ms − ${l.endInSrc === "line" ? "专线端内" : "端内"} ${ms1(l.endInMs)} ms，每分钟`
+    : "每分钟";
 
 /** The phone's own 全程 from the App state (an App that reports it). */
 const phoneTotal = (f?: PhoneForward | null) => {
@@ -73,7 +80,9 @@ function rowValue(r: LeiKwanRule, phone?: PhoneForward | null | false) {
     totalMs: t.rttMs,
     landMs: land.ms,
     landAgeS: land.ageS,
-    approx: land.approx,
+    connMs: land.connMs,
+    endInMs: land.endInMs,
+    endInSrc: land.endInSrc,
   };
 
   return { l, local: true };
@@ -90,8 +99,8 @@ export function ruleLatencyTitle(
     : r.entry?.nodeName
       ? `入口机 ${r.entry.nodeName}`
       : "入口机";
-  const head = `${local ? "本机 → 落地" : "到落地"} ${l.approx ? "≈ " : ""}${latencyText(l.ms)}`;
-  const parts = `${from} → 利群专线出口 ${fineMs(l.totalMs)} ms（UDP，${local ? "手机上的利群客户端" : "利群客户端"}选线时测的 · ${ageText(l.ageS)}）+ 专线出口 → 落地 ${fineMs(l.landMs)} ms（${landSrc(l.approx)}）`;
+  const head = `${local ? "本机 → 落地" : "到落地"} ${latencyText(l.ms)}`;
+  const parts = `${from} → 利群专线出口 ${fineMs(l.totalMs)} ms（UDP，${local ? "手机上的利群客户端" : "利群客户端"}选线时测的 · ${ageText(l.ageS)}）+ 出口 → 落地 ${fineMs(l.landMs)} ms（${landSrc(l)}）`;
   const tail = [
     r.forwardId ? `利群 #${r.forwardId}` : "",
     r.source === "import" ? "导入时登记的利群转发" : "",
@@ -101,8 +110,7 @@ export function ruleLatencyTitle(
 }
 
 /**
- * 「24 ms」 (「≈ 35 ms」 when the exit does not answer ping) — nothing when
- * there is no landing value. phone: the 手机本地 forward (false = 手机本地
+ * 「24 ms」 — nothing when there is no landing value. phone: the 手机本地 forward (false = 手机本地
  * without this forward) → 本机 → 落地; undefined = a server row.
  */
 export function RuleLatencyTag({
@@ -125,11 +133,7 @@ export function RuleLatencyTag({
       data-leikwan-latency-local={local ? "" : undefined}
       title={ruleLatencyTitle(r, l, local)}
     >
-      <MsTag
-        size="chip"
-        text={`${l.approx ? "≈ " : ""}${latencyText(l.ms)}`}
-        tone={tone}
-      />
+      <MsTag size="chip" text={latencyText(l.ms)} tone={tone} />
     </span>
   );
 }
@@ -153,7 +157,7 @@ export function RuleLatencyField({
       <RuleLatencyTag phone={phone} rule={r} />
       {/* Plan 346: the breakdown behind a ⓘ (the tag keeps the number). */}
       <HelpTip label="到落地">
-        {`${local ? "本机" : "入口机"} → 利群专线出口 ${fineMs(l.totalMs)} ms（UDP · ${ageText(l.ageS)}）+ 专线出口 → 落地 ${fineMs(l.landMs)} ms（${l.approx ? "出口不回 ping，用连接延迟，可能偏高" : "落地机 ping，每分钟"}）`}
+        {`${local ? "本机" : "入口机"} → 利群专线出口 ${fineMs(l.totalMs)} ms（UDP · ${ageText(l.ageS)}）+ 出口 → 落地 ${fineMs(l.landMs)} ms（${landSrc(l)}）`}
       </HelpTip>
     </LkField>
   );

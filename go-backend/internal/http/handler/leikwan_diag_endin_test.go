@@ -25,7 +25,8 @@ import (
 // user and any value (one decimal under 10 ms), never 估算 / ≈ / 含端内;
 // 到落地 = 入口段 + 端内 + ping. Shared landings: sources whose C − n is
 // longer than this line's 端内 are another line's; several plausible ones →
-// a range, never one wrong exit.
+// a range, never one wrong exit. Plan 359: 专线出口 → 落地 = C − 端内 (≥ 0)
+// like the rule rows; the ping is a reference in the row text only.
 
 type lkEndInLab struct {
 	t       *testing.T
@@ -186,19 +187,20 @@ func TestLeiKwanDiagEndIn(t *testing.T) {
 	l := newLKEndInLab(t)
 
 	// 广台-like, landing used by one rule: conn 24 vs ping 6 (whole ms → 6.5):
-	// C − n = 17.5 is inside the 专线; 端内 = 22 − 3 = 19, 到落地 = 3 + 19 + 6.5
-	// (not 22 + 24). A normal user sees the tag.
+	// C − n = 17.5 is inside the 专线; 端内 = 22 − 3 = 19. Plan 359: 出口 → 落地
+	// = C − 端内 = 5 (the ping is a reference only), 到落地 = 3 + 19 + 5 = 入口段
+	// + C (not 22 + 24). A normal user sees the tag.
 	l.peers = []map[string]interface{}{peer("43.199.143.188", 6, 18, 17.5), peer("210.61.104.139", 4, 25, 24)}
 	l.ping = map[string]float64{"210.61.104.139": 6}
 	o := l.diag(2, 1, 9)
 	noRoughWords(t, o)
-	if r := o.by["landing"]; r["success"] != true || r["averageTime"] != 6.5 || r["sub"] != "落地机实测（ping 专线出口）" {
+	if r := o.by["landing"]; r["success"] != true || r["averageTime"] != 5.0 || r["sub"] != "落地机上利群连接 24 ms − 端内 19 ms · 出口 IP ping 6.5 ms（参考，不代表实际延迟）" {
 		t.Fatalf("landing row: %v", r)
 	}
 	if v := o.by["vendor"]; v["averageTime"] != 19.0 || v["success"] != true || v["estimate"] != nil || endInLabel(v) != "端内 19 ms" || v["sub"] != "全程 22 ms − 入口段 3 ms" {
 		t.Fatalf("vendor row: %v", v)
 	}
-	if o.sum["landingMs"] != 6.5 || o.sum["endInMs"] != 19.0 || o.sum["vendorMs"] != 19.0 || o.sum["endToEndMs"] != 28.5 || o.sum["landingMaxMs"] != nil || o.sum["landingPing"] != true {
+	if o.sum["landingMs"] != 5.0 || o.sum["endInMs"] != 19.0 || o.sum["vendorMs"] != 19.0 || o.sum["endToEndMs"] != 27.0 || o.sum["landingMaxMs"] != nil || o.sum["landingConn"] != true || o.sum["landingPing"] != nil {
 		t.Fatalf("summary: %v", o.sum)
 	}
 	if e, _ := o.sum["endIn"].(map[string]interface{}); e == nil || e["label"] != "端内 19 ms" {
@@ -207,14 +209,15 @@ func TestLeiKwanDiagEndIn(t *testing.T) {
 	if strings.Contains(o.raw, "210.61.104.139") || l.pings != 3 {
 		t.Fatalf("user sees the exit IP / pings %d: %s", l.pings, o.raw)
 	}
-	// Admin: exit IP, ping and conn in the sub (no 「含端内」 any more).
+	// Admin: exit IP, conn and the reference ping in the sub (no 「含端内」 any more).
 	o = l.diag(1, 0, 9)
 	noRoughWords(t, o)
-	if s := o.by["landing"]["sub"].(string); !strings.Contains(s, "210.61.104.139 · ping 6.5 ms · 连接 24 ms · 4 条连接") {
+	if s := o.by["landing"]["sub"].(string); !strings.Contains(s, "210.61.104.139 · 连接 24 ms · 4 条连接 · 出口 IP ping 6.5 ms（参考，不代表实际延迟）") || !strings.HasPrefix(s, "落地机上利群连接 24 ms − 端内 19 ms") {
 		t.Fatalf("admin landing sub: %s", s)
 	}
 
-	// Tiny 端内 (福台-like: 入口段 21.6 of 全程 22): every user sees 「端内 0.4 ms」.
+	// Tiny 端内 (福台-like relay exit, C ≈ ping: 入口段 21.6 of 全程 22): every
+	// user sees 「端内 0.4 ms」; 出口 → 落地 = 10.4 − 0.4 = 10 (≈ the ping).
 	l.peers = []map[string]interface{}{peer("202.160.77.45", 4, 11, 10.4)}
 	l.ping = map[string]float64{"202.160.77.45": 10}
 	l.hop1[290] = 21.6
@@ -224,8 +227,8 @@ func TestLeiKwanDiagEndIn(t *testing.T) {
 		if v := o.by["vendor"]; endInLabel(v) != "端内 0.4 ms" || v["averageTime"] != 0.4 || v["success"] != true {
 			t.Fatalf("tiny 端内 role %d: %v", role, v)
 		}
-		if o.sum["endToEndMs"] != 32.5 || o.by["landing"]["averageTime"] != 10.5 {
-			t.Fatalf("tiny 端内 sum (21.6 + 0.4 + 10.5): %v", o.sum)
+		if o.sum["endToEndMs"] != 32.0 || o.by["landing"]["averageTime"] != 10.0 {
+			t.Fatalf("tiny 端内 sum (21.6 + 0.4 + 10): %v", o.sum)
 		}
 	}
 	// One decimal under 10 ms, whole above; 入口段 longer than 全程 → 0.
@@ -246,12 +249,13 @@ func TestLeiKwanDiagEndIn(t *testing.T) {
 		t.Fatalf("long 端内: %v %v", v, o.sum)
 	}
 
-	// The exit does not answer ping → today's numbers (conn rtt, 22 + 24); 端内 still shown.
+	// The exit does not answer ping → 端内 = 全程 − 入口段, 出口 → 落地 = 24 − 19 (plan
+	// 359; was the conn rtt on top: 22 + 24); 端内 still shown.
 	l.peers = []map[string]interface{}{peer("210.61.104.139", 4, 25, 24)}
 	l.ping = map[string]float64{}
 	o = l.diag(2, 1, 9)
 	noRoughWords(t, o)
-	if r := o.by["landing"]; r["averageTime"] != 24.0 || !strings.Contains(r["sub"].(string), "出口不回 ping") || o.sum["endToEndMs"] != 46.0 || o.sum["endInMs"] != 19.0 || o.sum["vendorMs"] != 19.0 || o.sum["landingPing"] != nil {
+	if r := o.by["landing"]; r["averageTime"] != 5.0 || !strings.Contains(r["sub"].(string), "出口 IP 不回 ping") || o.sum["endToEndMs"] != 27.0 || o.sum["endInMs"] != 19.0 || o.sum["vendorMs"] != 19.0 || o.sum["landingPing"] != nil {
 		t.Fatalf("no ping: %v %v", r, o.sum)
 	}
 	if endInLabel(o.by["vendor"]) != "端内 19 ms" {
@@ -259,7 +263,7 @@ func TestLeiKwanDiagEndIn(t *testing.T) {
 	}
 	// An agent without the command behaves the same (and is asked once only).
 	l.unknown, l.pings = true, 0
-	if o = l.diag(2, 1, 9); o.sum["endToEndMs"] != 46.0 || l.pings != 1 {
+	if o = l.diag(2, 1, 9); o.sum["endToEndMs"] != 27.0 || l.pings != 1 {
 		t.Fatalf("unknown ping command: %v pings %d", o.sum, l.pings)
 	}
 	l.unknown = false
@@ -282,16 +286,19 @@ func TestLeiKwanDiagSharedLanding(t *testing.T) {
 	l.ping = map[string]float64{"118.194.253.199": 5, "202.160.77.45": 10, "43.199.143.188": 17}
 
 	// 福台 (全程 35 − 入口段 24 = 端内 11): the source with C − n = 17.5 is a longer line's → the relay one.
+	// Plan 359: 出口 → 落地 = max(0, 10.4 − 11) = 0 (a relay exit whose C is
+	// shorter than 端内 counts 0; the ping 10.5 is shown as a reference).
 	o := l.diag(1, 0, 6)
 	noRoughWords(t, o)
-	if r := o.by["landing"]; r["averageTime"] != 10.5 || r["ambiguous"] != nil || !strings.Contains(r["sub"].(string), "202.160.77.45") || !strings.Contains(r["sub"].(string), "排除了 1 个别的线路的来源") || !strings.Contains(r["sub"].(string), "利群广台 Hinet") {
+	if r := o.by["landing"]; r["averageTime"] != 0.0 || r["ambiguous"] != nil || !strings.Contains(r["sub"].(string), "202.160.77.45") || !strings.Contains(r["sub"].(string), "排除了 1 个别的线路的来源") || !strings.Contains(r["sub"].(string), "利群广台 Hinet") {
 		t.Fatalf("福台 on the shared landing: %v", r)
 	}
-	if o.sum["endToEndMs"] != 45.5 || o.sum["landingAmbiguous"] != nil || endInLabel(o.by["vendor"]) != "端内 11 ms" {
-		t.Fatalf("福台 summary (24 + 11 + 10.5): %v", o.sum)
+	if o.sum["endToEndMs"] != 35.0 || o.sum["landingAmbiguous"] != nil || endInLabel(o.by["vendor"]) != "端内 11 ms" {
+		t.Fatalf("福台 summary (24 + 11 + 0): %v", o.sum)
 	}
 
-	// 广台 (22 − 3 = 19): both sources fit and disagree → a range, admin rows per source.
+	// 广台 (22 − 3 = 19): both sources fit and disagree → a range, admin rows per
+	// source: 出口 → 落地 23 − 19 = 4 and max(0, 10.4 − 19) = 0.
 	l.pings = 0
 	o = l.diag(1, 0, 4)
 	if l.pings != 6 {
@@ -299,11 +306,11 @@ func TestLeiKwanDiagSharedLanding(t *testing.T) {
 	}
 	noRoughWords(t, o)
 	r := o.by["landing"]
-	if r["ambiguous"] != true || r["averageTime"] != 5.5 || r["averageMaxMs"] != 10.5 || r["sub"] != "这台落地机还接着「🇹🇼 利群福台 Hinet」，分不清是哪个出口，显示范围" {
+	if r["ambiguous"] != true || r["averageTime"] != 0.0 || r["averageMaxMs"] != 4.0 || r["sub"] != "这台落地机还接着「🇹🇼 利群福台 Hinet」，分不清是哪个出口，显示范围" {
 		t.Fatalf("广台 range row: %v", r)
 	}
-	if o.sum["landingMs"] != 5.5 || o.sum["landingMaxMs"] != 10.5 || o.sum["endInMs"] != 19.0 || o.sum["endInMaxMs"] != nil ||
-		o.sum["endToEndMs"] != 27.5 || o.sum["endToEndMaxMs"] != 32.5 || o.sum["vendorMs"] != 19.0 || o.sum["vendorMaxMs"] != nil || o.sum["landingAmbiguous"] != true {
+	if o.sum["landingMs"] != 0.0 || o.sum["landingMaxMs"] != 4.0 || o.sum["endInMs"] != 19.0 || o.sum["endInMaxMs"] != nil ||
+		o.sum["endToEndMs"] != 22.0 || o.sum["endToEndMaxMs"] != 26.0 || o.sum["vendorMs"] != 19.0 || o.sum["vendorMaxMs"] != nil || o.sum["landingAmbiguous"] != true {
 		t.Fatalf("广台 range summary: %v", o.sum)
 	}
 	if endInLabel(o.by["vendor"]) != "端内 19 ms" {
@@ -331,7 +338,7 @@ func TestLeiKwanDiagSharedLanding(t *testing.T) {
 	// One source only on a shared landing: used, but flagged as maybe the other line's.
 	l.peers = []map[string]interface{}{peer("202.160.77.45", 4, 9, 10.4)}
 	o = l.diag(1, 1, 4)
-	if r := o.by["landing"]; r["averageTime"] != 10.5 || r["sub"] != "落地机 ping 专线出口；这台落地机还接了别的利群线路，不一定是这条线的出口" {
+	if r := o.by["landing"]; r["averageTime"] != 0.0 || r["sub"] != "落地机上利群连接 10.4 ms − 端内 19 ms · 出口 IP ping 10.5 ms（参考，不代表实际延迟） · 这台落地机还接了别的利群线路，不一定是这条线的出口" {
 		t.Fatalf("alone: %v", r)
 	}
 

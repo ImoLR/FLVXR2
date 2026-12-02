@@ -257,12 +257,14 @@ func TestLeiKwanDiagnoseV2(t *testing.T) {
 		return items, out.Data.Summary, out.Data.Path, w.Body.String()
 	}
 
-	// User 2 (主入口 阿里广州): 5 + 6 measured, 40 − 5 = 35 = 端内 (plan 306 r2: not 估算), 46 end to end.
+	// User 2 (主入口 阿里广州): 5 + 6 measured, 40 − 5 = 35 = 端内 (plan 306 r2: not 估算).
+	// Plan 359: 出口 → 落地 = C − 端内 = max(0, 6 − 35) = 0 → 40 end to end (a
+	// relay-type exit whose C is shorter than 端内 counts 0, documented).
 	items, sum, path, raw := call(2, 1, map[string]interface{}{"id": 8})
 	if diagOn[60] != 1 || diagOn[58] != 0 {
 		t.Fatalf("user entry: %v", diagOn)
 	}
-	if l := items["landing"]; l["success"] != true || l["averageTime"] != 6.0 || l["title"] != "专线出口 → 利群280" {
+	if l := items["landing"]; l["success"] != true || l["averageTime"] != 0.0 || l["title"] != "专线出口 → 利群280" || !strings.Contains(l["sub"].(string), "落地机上利群连接 6 ms − 端内 35 ms") {
 		t.Fatalf("landing hop: %v", l)
 	}
 	if v := items["vendor"]; v["estimate"] != nil || v["success"] != true || v["averageTime"] != 35.0 || !strings.Contains(v["sub"].(string), "全程 40 ms") || endInLabel(v) != "端内 35 ms" {
@@ -271,7 +273,7 @@ func TestLeiKwanDiagnoseV2(t *testing.T) {
 	if _, ok := items["hop2"]; ok {
 		t.Fatalf("combined estimate next to a measured landing: %v", items)
 	}
-	if sum["landingMs"] != 6.0 || sum["vendorMs"] != 35.0 || sum["endToEndMs"] != 46.0 || sum["landingMeasured"] != true || sum["hop2Estimate"] != false || path["landingMeasurable"] != true {
+	if sum["landingMs"] != 0.0 || sum["vendorMs"] != 35.0 || sum["endToEndMs"] != 40.0 || sum["landingConn"] != true || sum["landingMeasured"] != true || sum["hop2Estimate"] != false || path["landingMeasurable"] != true {
 		t.Fatalf("summary: %v %v", sum, path)
 	}
 	if strings.Contains(raw, "118.194.253.206") || strings.Contains(raw, "125.94.47.233") {

@@ -22,6 +22,13 @@ package handler
 // 外部节点 / landing offline / no exit known) or no UDP 全程 → no tag at all
 // (latencyNote still says why, for the API only). landLatency (出口 → 落地
 // alone) also goes out for the App's 手机本地 rows (phone 全程 + this).
+//
+// Plan 359 (user 12-02): 专线出口 → 落地 = max(0, C − 端内) — C = the
+// landing's TCP min_rtt of the vendor connections, 端内 = the 专线 header's
+// value (leikwan_land.go); the exit ICMP echo is gone. So 到落地 = 全程 +
+// max(0, C − 端内) = max(全程, 入口段 + C) — 端内 is the rule's own reading on
+// the row's entry (same report as 全程), else the 专线 header's. No C or no
+// 端内 → no tag; never 「≈」.
 
 import (
 	"encoding/json"
@@ -34,9 +41,11 @@ type lkRuleLatency struct {
 	Src      string  `json:"src"`      // "udp"
 	AgeS     int64   `json:"ageS"`     // seconds since the client measured 全程 (as of this list)
 	TotalMs  float64 `json:"totalMs"`  // 全程: 入口机 → 利群专线出口
-	LandMs   float64 `json:"landMs"`   // 专线出口 → 落地
+	LandMs   float64 `json:"landMs"`   // 专线出口 → 落地 = max(0, ConnMs − EndInMs)
 	LandAgeS int64   `json:"landAgeS"` // age of the landing value
-	Approx   bool    `json:"approx,omitempty"`
+	ConnMs   float64 `json:"connMs"`   // plan 359: landing TCP min_rtt of the vendor connections (C)
+	EndInMs  float64 `json:"endInMs"`  // plan 359: 端内 used for LandMs
+	EndInSrc string  `json:"endInSrc"` // plan 359: "own" (this forward on this entry) / "line" (the 专线 header's)
 }
 
 // Report cadence of a 利群入口 (agent lkHostManager.tick, see plan 310):
@@ -136,5 +145,6 @@ func lkRuleLatencyFor(e *leiKwanEntryNode, hr *lkHostRtt, forwardID int64, land 
 		age += c.AgeS
 	}
 	total := lkRound(c.RttMs)
-	return &lkRuleLatency{Ms: lkRound(total + land.Ms), Src: src, AgeS: age, TotalMs: total, LandMs: land.Ms, LandAgeS: land.AgeS, Approx: land.Approx}, ""
+	return &lkRuleLatency{Ms: lkRound(total + land.Ms), Src: src, AgeS: age, TotalMs: total, LandMs: land.Ms, LandAgeS: land.AgeS,
+		ConnMs: land.ConnMs, EndInMs: land.EndInMs, EndInSrc: land.EndInSrc}, ""
 }

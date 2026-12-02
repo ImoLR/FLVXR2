@@ -738,6 +738,13 @@ func lkExitCands(peers []lkLandingPeer, skip map[string]bool) []lkLandingPeer {
 //   matched the real round trip through the line within ≈ 3 ms; 全程 + C
 //   counted the 专线 twice). Round 2 (user 11-25 night): 「端内 X ms」 for every
 //   user and any value, never 估算 / ≈.
+//
+// Plan 359 (user 12-02): a front exit can answer ping from behind the 专线
+// (利群京德 38.57.237.x: ping 112 ≈ 端内, C 112.4) — then n is not the exit →
+// landing network and 入口段 + 端内 + n counted 端内 twice. 专线出口 → 落地 is
+// now C − 端内 (≥ 0) like the rule rows, so 到落地 = 入口段 + max(端内, C)
+// whatever the exit answers; the ping stays only as a reference in the row
+// text and for picking sources on a shared landing. 端内 itself is unchanged.
 
 const (
 	lkExitPings       = 3
@@ -807,7 +814,7 @@ func (j *lkDiagJob) pingExit(ctx context.Context, ip string) float64 {
 type lkExitPick struct {
 	sel      []lkExitCand // one = unambiguous; several = a range (shared landing)
 	dropped  int          // sources dropped on a shared landing (C − n longer than this line's 端内)
-	noPing   bool         // the exit did not answer ping → today's numbers (C as 出口 → 落地)
+	noPing   bool         // the exit did not answer ping (端内 = 全程 − 入口段; plan 359: 出口 → 落地 = C − 端内 anyway)
 	noneFits bool         // shared landing: no source looks like this line's
 	alone    bool         // shared landing with one source only: it may be the other line's
 }
@@ -969,10 +976,7 @@ func (j *lkDiagJob) runLanding(ctx context.Context) {
 	j.exits, j.exitOthers = cands, len(list)-n
 	j.landingMs = cands[0].connMs()
 	j.mu.Unlock()
-	if len(j.sharedWith) == 0 {
-		// Final already (the pick needs 全程 only on a shared landing).
-		j.landingRows(lkPickExitFor(cands, false, -1), len(list)-n)
-	}
+	// compose() writes the row: 出口 → 落地 needs 端内 (全程 / 入口段).
 }
 
 // shareNote: 「这台落地机还接着「…」」 (admins see the other rules' names).
@@ -991,7 +995,9 @@ func (j *lkDiagJob) noneFitsWhy() string {
 }
 
 // landingRows writes the 专线出口 → 落地 row(s) for the pick (compose()).
-func (j *lkDiagJob) landingRows(p lkExitPick, others int) {
+// Plan 359: the value is C − 端内 (≥ 0; endInOf = 端内 per source); the exit
+// IP's ping is a reference only. why != "" → no 端内: the row says why.
+func (j *lkDiagJob) landingRows(p lkExitPick, others int, endInOf func(lkExitCand) float64, why string) {
 	title := "专线出口 → " + j.landingTitle()
 	shareNote := j.shareNote
 	if p.noneFits {
@@ -1000,32 +1006,33 @@ func (j *lkDiagJob) landingRows(p lkExitPick, others int) {
 		j.set(j.iLanding, it)
 		return
 	}
-	c := p.sel[0]
-	if p.noPing {
-		// Today's numbers: the connection rtt (it may hold part of the 端内).
-		sub := "落地机实测（连接延迟；出口不回 ping，可能偏高）"
-		if j.admin {
-			sub = fmt.Sprintf("利群出口 %s · %d 条连接 · 平滑 %s ms · 出口不回 ping，用的是连接延迟", lkExitLabel(c.IP), c.Conns, lkMs(lkRound(c.RttMs)))
-			if others > 0 {
-				sub += fmt.Sprintf(" · 另有 %d 个来源", others)
-			}
-		}
-		it := lkDiagRow("landing", title, sub)
-		it["success"], it["averageTime"], it["packetLoss"] = true, lkRound(c.connMs()), 0.0
+	if why != "" {
+		it := lkDiagRow("landing", title, "")
+		it["skipped"], it["message"] = true, why
 		j.set(j.iLanding, it)
 		return
 	}
-	srcLine := func(c lkExitCand) string {
-		return fmt.Sprintf("%s · ping %s ms · 连接 %s ms · %d 条连接", lkExitLabel(c.IP),
-			lkMs(lkRound(c.PingMs)), lkMs(lkRound(c.connMs())), c.Conns)
+	xOf := func(c lkExitCand) float64 { return math.Max(0, c.connMs()-endInOf(c)) }
+	pingRef := func(c lkExitCand) string {
+		if c.PingMs < 0 {
+			return "出口 IP 不回 ping"
+		}
+		return "出口 IP ping " + lkMs(lkRound(c.PingMs)) + " ms（参考，不代表实际延迟）"
 	}
+	parts := func(c lkExitCand) string {
+		return fmt.Sprintf("落地机上利群连接 %s ms − 端内 %s ms", lkMs(lkRound(c.connMs())), lkMs(lkRound(endInOf(c))))
+	}
+	srcLine := func(c lkExitCand) string {
+		return fmt.Sprintf("%s · 连接 %s ms · %d 条连接 · %s", lkExitLabel(c.IP), lkMs(lkRound(c.connMs())), c.Conns, pingRef(c))
+	}
+	c := p.sel[0]
 	if len(p.sel) == 1 {
-		sub := "落地机实测（ping 专线出口）"
+		sub := parts(c) + " · " + pingRef(c)
 		if p.alone {
-			sub = "落地机 ping 专线出口；" + shareNote() + "，不一定是这条线的出口"
+			sub += " · " + shareNote() + "，不一定是这条线的出口"
 		}
 		if j.admin {
-			sub = "利群出口 " + srcLine(c)
+			sub = parts(c) + " · 利群出口 " + srcLine(c)
 			switch {
 			case p.alone:
 				sub += " · " + shareNote() + "，现在只有这一个来源，不一定是这条线的出口"
@@ -1039,23 +1046,23 @@ func (j *lkDiagJob) landingRows(p lkExitPick, others int) {
 			}
 		}
 		it := lkDiagRow("landing", title, sub)
-		it["success"], it["averageTime"], it["packetLoss"] = true, lkRound(c.PingMs), 0.0
+		it["success"], it["averageTime"], it["packetLoss"] = true, lkRound(xOf(c)), 0.0
 		j.set(j.iLanding, it)
 		return
 	}
 	// Shared landing, several plausible sources: show the range honestly.
-	n := lkSpanOf(p.sel, func(c lkExitCand) float64 { return c.PingMs })
+	x := lkSpanOf(p.sel, xOf)
 	sub := shareNote() + "，分不清是哪个出口，显示范围"
 	it := lkDiagRow("landing", title, sub)
 	it["success"], it["packetLoss"], it["ambiguous"] = true, 0.0, true
-	n.put(it, "averageTime", "averageMaxMs")
+	x.put(it, "averageTime", "averageMaxMs")
 	j.set(j.iLanding, it)
 	if !j.admin {
 		return
 	}
 	for i, c := range p.sel {
-		r := lkDiagRow("landing", "专线出口 "+lkCircled(i)+" → "+j.landingTitle(), srcLine(c))
-		r["success"], r["averageTime"], r["packetLoss"] = true, lkRound(c.PingMs), 0.0
+		r := lkDiagRow("landing", "专线出口 "+lkCircled(i)+" → "+j.landingTitle(), parts(c)+" · "+srcLine(c))
+		r["success"], r["averageTime"], r["packetLoss"] = true, lkRound(xOf(c)), 0.0
 		j.set(-1, r)
 	}
 }
@@ -1093,8 +1100,8 @@ func (j *lkDiagJob) compose() {
 	var pick lkExitPick
 	if land >= 0 && len(exits) > 0 {
 		pick = lkPickExitFor(exits, len(j.sharedWith) > 0, est)
-		j.landingRows(pick, exitOthers)
 		if pick.noneFits {
+			j.landingRows(pick, exitOthers, nil, "")
 			land = -1 // like no exit connection: the old 专线 → 落地 estimate
 			landingWhy = j.noneFitsWhy()
 		}
@@ -1103,40 +1110,45 @@ func (j *lkDiagJob) compose() {
 		sum["landingMeasured"] = true
 		// Round 2: this row is 「端内」 — a plain number, not 估算.
 		it := lkDiagRow("vendor", "利群专线入口 → 专线出口", "")
-		// The parts per picked source: n = 出口 → 落地, x = C − n; the old
-		// numbers (n = connection rtt, x = 0) when the exit does not answer
-		// ping or there is no source list.
-		nOf := func(c lkExitCand) float64 { return c.PingMs }
-		xOf := func(c lkExitCand) float64 { return c.behind() }
 		sel := pick.sel
-		if len(sel) == 0 || pick.noPing {
-			c := lkExitCand{lkLandingPeer: lkLandingPeer{MinRttMs: land}, PingMs: land}
-			if len(sel) > 0 {
-				c = sel[0]
-			}
-			sel = []lkExitCand{c}
-			nOf = func(c lkExitCand) float64 { return c.connMs() }
-			xOf = func(lkExitCand) float64 { return 0 }
-		} else {
-			sum["landingPing"] = true // 出口 → 落地 = the landing's ping to the exit
+		if len(sel) == 0 {
+			sel = []lkExitCand{{lkLandingPeer: lkLandingPeer{MinRttMs: land}, PingMs: -1}}
 		}
-		lkSpanOf(sel, nOf).put(sum, "landingMs", "landingMaxMs")
 		if len(sel) > 1 {
 			sum["landingAmbiguous"] = true
 		}
+		// 端内 per picked source (plan 306, unchanged): max(全程 − 入口段, C −
+		// n); 全程 − 入口段 when the exit does not answer ping. Plan 359: 出口 →
+		// 落地 = C − 端内 (≥ 0), the ping is a reference only.
+		endInOf := func(c lkExitCand) float64 {
+			if c.PingMs < 0 {
+				return est
+			}
+			return math.Max(est, c.behind())
+		}
+		xOf := func(c lkExitCand) float64 { return math.Max(0, c.connMs()-endInOf(c)) }
+		rows := len(exits) > 0
 		switch {
 		case total < 0:
 			it["skipped"], it["message"] = true, "利群客户端还没有全程数据，算不出端内"
+			if rows {
+				j.landingRows(pick, exitOthers, endInOf, "利群客户端还没有全程数据，算不出端内，这一段也算不出")
+			}
 		case hop1 < 0:
 			it["skipped"], it["message"] = true, hop1Why+"，算不出端内"
+			if rows {
+				j.landingRows(pick, exitOthers, endInOf, hop1Why+"，算不出端内，这一段也算不出")
+			}
 		default:
 			// Prod 11-24 (fork.165): the client's 全程 ends at the line's exit
 			// front — its probes never reach the landing. Plan 306 (11-25, real
 			// round trips through all six lines): the landing's connection rtt
-			// also holds the 专线 (C − n), so 端内 = max(全程 − 入口段, C − n)
-			// and 到落地 = 入口段 + 端内 + 出口 → 落地 (not 全程 + C).
-			endIn := lkSpanOf(sel, func(c lkExitCand) float64 { return math.Max(est, xOf(c)) })
-			e2e := lkSpanOf(sel, func(c lkExitCand) float64 { return hop1 + math.Max(est, xOf(c)) + nOf(c) })
+			// also holds the 专线, so 到落地 = 入口段 + 端内 + 出口 → 落地 (not
+			// 全程 + C); plan 359: 出口 → 落地 = C − 端内 → 入口段 + max(端内, C).
+			endIn := lkSpanOf(sel, endInOf)
+			e2e := lkSpanOf(sel, func(c lkExitCand) float64 { return hop1 + endInOf(c) + xOf(c) })
+			lkSpanOf(sel, xOf).put(sum, "landingMs", "landingMaxMs")
+			sum["landingConn"] = true // 出口 → 落地 = the landing's connection rtt − 端内
 			endIn.put(sum, "vendorMs", "vendorMaxMs")
 			endIn.put(sum, "endInMs", "endInMaxMs")
 			e2e.put(sum, "endToEndMs", "endToEndMaxMs")
@@ -1150,6 +1162,9 @@ func (j *lkDiagJob) compose() {
 			}
 			tag := endInTag(endIn)
 			it["endIn"], sum["endIn"] = tag, tag
+			if rows {
+				j.landingRows(pick, exitOthers, endInOf, "")
+			}
 		}
 		j.set(j.iVendor, it)
 	} else {

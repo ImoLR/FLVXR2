@@ -1359,8 +1359,9 @@ func (h *Handler) leiKwanRuleView(x model.LeiKwanRule, c *leiKwanRuleCtx, admin 
 		hr = c.rtts[e.ID]
 	}
 	// Round 3: 到落地 (全程 + 专线出口 → 落地); landLatency alone for the App's
-	// 手机本地 rows (the phone's own 全程 + this).
-	land, landWhy := h.lkLandFor(x, time.Now())
+	// 手机本地 rows (the phone's own 全程 + this). Plan 359: 出口 → 落地 = C −
+	// 端内, 端内 = this forward's own reading on the shown entry when there is one.
+	land, landWhy := h.lkLandFor(x, lkOwnEndIn(e, hr, x.ForwardID, time.Now()), time.Now())
 	if land != nil {
 		v["landLatency"] = land
 	}
