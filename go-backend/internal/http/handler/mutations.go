@@ -4120,13 +4120,10 @@ func (h *Handler) forwardPause(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		// PauseService also ends the established connections on the agent (plan 357).
 		if err := h.controlForwardServices(forward, "PauseService", false); err != nil {
 			response.WriteJSON(w, response.ErrDefault(err.Error()))
 			return
-		}
-		// 断开已建立的连接
-		if err := h.controlForwardServices(forward, "TerminateConnections", false); err != nil {
-			log.Printf("断开连接失败：%v", err)
 		}
 	}
 
@@ -4353,14 +4350,11 @@ func (h *Handler) forwardBatchPause(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		} else {
+			// PauseService also ends the established connections on the agent (plan 357).
 			if err := h.controlForwardServices(forward, "PauseService", false); err != nil {
 				f++
 				failures = appendBatchFailure(failures, id, forward.Name, err)
 				continue
-			}
-			if err := h.controlForwardServices(forward, "TerminateConnections", false); err != nil {
-				f++
-				failures = appendBatchFailure(failures, id, forward.Name, err)
 			}
 		}
 		if err := h.repo.UpdateForwardStatus(id, 0, time.Now().UnixMilli()); err != nil {

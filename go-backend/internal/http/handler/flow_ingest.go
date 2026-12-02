@@ -275,6 +275,16 @@ func (h *Handler) commitFlowItems(nodeID int64, items []flowItem) (func(), error
 }
 
 func (h *Handler) commitFlowWithLanding(nodeID int64, items []flowItem, counters []repo.LandingCounter) (func(), error) {
+	work, err := h.commitFlowWork(nodeID, items, counters)
+	if err != nil || work == nil {
+		return nil, err
+	}
+	return func() { h.runFlowEnforceWork(work) }, nil
+}
+
+// commitFlowWork commits one upload like commitFlowWithLanding and returns its follow-up
+// enforcement as a work item (plan 357: /flow/upload hands it to the merging queue).
+func (h *Handler) commitFlowWork(nodeID int64, items []flowItem, counters []repo.LandingCounter) (*flowEnforceWork, error) {
 	if h == nil || h.repo == nil {
 		return nil, errors.New("repository not initialized")
 	}
@@ -304,14 +314,8 @@ func (h *Handler) commitFlowWithLanding(nodeID int64, items []flowItem, counters
 	if len(counters) > 0 {
 		h.landingRateTracker().observe(counters, now.UnixMilli())
 	}
-	return func() {
-		// Uploads of several nodes may finish together; checks of the same forward or user
-		// must not pause and reset it twice.
-		h.flowEnforceMu.Lock()
-		defer h.flowEnforceMu.Unlock()
-		h.reconcileLandingPolicy(time.Now())
-		h.enforceFlowBatch(batch, quotas)
-	}, nil
+	// Only the ids of the follow-up checks are kept, not the batch.
+	return newFlowEnforceWork(batch, quotas, true), nil
 }
 
 func (h *Handler) planFlowItem(b *flowIngestBatch, c *flowIngestCache, nodeID int64, item flowItem) error {
@@ -495,23 +499,4 @@ func (h *Handler) matchForwardPeerShareRuntime(nodeID int64, serviceName string)
 	}
 	runtime := runtimes[0]
 	return &runtime, nil
-}
-
-func (h *Handler) enforceFlowBatch(b *flowIngestBatch, quotas map[int64]*model.UserQuotaView) {
-	for userID, quota := range quotas {
-		h.enforceUserQuotaIfNeeded(userID, quota)
-	}
-	for _, shareID := range b.shareChecks {
-		share, err := h.repo.GetPeerShare(shareID)
-		if err != nil || share == nil || !isPeerShareFlowExceeded(share) {
-			continue
-		}
-		h.enforcePeerShareFlowLimit(share.ID)
-	}
-	for _, forwardID := range b.forwardChecks {
-		h.enforceForwardTrafficLimit(forwardID)
-	}
-	for _, check := range b.policyChecks {
-		h.enforceFlowPolicies(check.userID, check.userTunnelID)
-	}
 }

@@ -100,12 +100,10 @@ func (h *Handler) leiKwanBillTraffic(host *model.LeiKwanHost, tr *lkTrafficView)
 	}
 	host.CounterEpoch, host.Counters = tr.Epoch, string(rawCur)
 	if len(batch.write.LeiKwanRules) > 0 {
-		go func() {
-			h.flowEnforceMu.Lock()
-			h.enforceFlowBatch(batch, quotas)
-			h.flowEnforceMu.Unlock()
-			h.leiKwanReconcileBlocks()
-		}()
+		// Plan 357: same single merging runner as /flow/upload.
+		work := newFlowEnforceWork(batch, quotas, false)
+		work.leiKwanBlocks = true
+		h.queueFlowEnforce(work)
 	}
 	return nil
 }

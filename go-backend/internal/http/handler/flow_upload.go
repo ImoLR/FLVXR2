@@ -145,10 +145,10 @@ func (h *Handler) flowUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var enforce func()
+	var enforce *flowEnforceWork
 	process := func() error {
 		var commitErr error
-		enforce, commitErr = h.commitFlowWithLanding(node.ID, items, counters)
+		enforce, commitErr = h.commitFlowWork(node.ID, items, counters)
 		return commitErr
 	}
 	if dedupeKey != "" && h.flowUploads != nil {
@@ -164,19 +164,9 @@ func (h *Handler) flowUpload(w http.ResponseWriter, r *http.Request) {
 	writeFlowUploadText(w, http.StatusOK, "ok")
 
 	// Pausing forwards waits for node answers; the agent gives up after 5s and would send the
-	// already committed bytes again, so the answer does not wait for enforcement.
-	if enforce != nil {
-		h.flowEnforceWG.Add(1)
-		go func() {
-			defer h.flowEnforceWG.Done()
-			defer func() {
-				if rec := recover(); rec != nil {
-					log.Printf("flow enforcement panicked node_id=%d: %v", node.ID, rec)
-				}
-			}()
-			enforce()
-		}()
-	}
+	// already committed bytes again, so the answer does not wait for enforcement. Plan 357: the
+	// work goes to the single merging runner (no goroutine per upload).
+	h.queueFlowEnforce(enforce)
 }
 
 var flowUploadFailureLog = struct {
@@ -315,6 +305,6 @@ func filterChainCounters(in []repo.LandingCounter) []repo.LandingCounter {
 	return out
 }
 
-// WaitFlowEnforce waits for the enforcement started after /flow/upload
-// answers (contract tests, before closing the database).
+// WaitFlowEnforce waits until the enforcement queued after /flow/upload answers has
+// run (contract tests, before closing the database).
 func (h *Handler) WaitFlowEnforce() { h.flowEnforceWG.Wait() }

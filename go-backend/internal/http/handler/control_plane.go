@@ -2529,7 +2529,7 @@ func (h *Handler) deleteNftablesRules(forward *forwardRecord, ports []forwardPor
 	}
 
 	// Callers stop the forward (pause, delete, mode switch, keep paused): its established
-	// connections end too, as TerminateConnections does for gost forwards.
+	// connections end too, as the agent's PauseService does for gost forwards.
 	payload := DeleteNftablesRulesRequest{
 		ForwardIDs: []int64{forward.ID},
 		Protocols:  []string{"tcp", "udp"},

@@ -297,8 +297,8 @@ func (h *Handler) pauseForwardRecords(forwards []forwardRecord, now int64) {
 			ports, _ := h.listForwardPorts(forward.ID)
 			_ = h.deleteNftablesRules(&forward, ports)
 		} else {
+			// PauseService also ends the established connections on the agent (plan 357).
 			_ = h.controlForwardServices(&forward, "PauseService", false)
-			_ = h.controlForwardServices(&forward, "TerminateConnections", false)
 		}
 		_ = h.repo.UpdateForwardStatus(forward.ID, 0, now)
 	}
@@ -520,10 +520,10 @@ func (h *Handler) pauseForward(forwardID int64, reason string) error {
 			log.Printf("WARN: pauseForward %d: delete nftables rules failed: %v", forwardID, delErr)
 		}
 	} else {
+		// PauseService also ends the established connections on the agent (plan 357).
 		if ctlErr := h.controlForwardServices(forward, "PauseService", false); ctlErr != nil {
 			log.Printf("WARN: pauseForward %d: pause services failed: %v", forwardID, ctlErr)
 		}
-		_ = h.controlForwardServices(forward, "TerminateConnections", false)
 	}
 
 	log.Printf("Forward %d paused: %s", forwardID, reason)
