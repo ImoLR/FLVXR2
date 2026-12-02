@@ -65,16 +65,28 @@ func (h *Handler) reconcileLandingPolicy(now time.Time) {
 		log.Printf("landing policy reconciliation failed: %v", err)
 		return
 	}
+	// Plan 357: push a pause on the transition (or once per process, or after a failed
+	// push's backoff), not for every already-paused forward on every pass.
+	h.landingPush.retain(result.PauseForwardIDs, result.ResumeForwardIDs)
+	pausedNow := make(map[int64]struct{}, len(result.PausedNowForwardIDs))
+	for _, id := range result.PausedNowForwardIDs {
+		pausedNow[id] = struct{}{}
+	}
 	for _, id := range result.PauseForwardIDs {
+		if _, fresh := pausedNow[id]; !fresh && !h.landingPush.pauseDue(id, now) {
+			continue
+		}
 		f, err := h.getForwardRecord(id)
 		if err != nil || f == nil {
 			continue
 		}
-		if err = h.pauseForwardRuntimeForCNBlock(f); err != nil {
-			log.Printf("landing policy pause forward=%d failed: %v", id, err)
-		}
+		err = h.pauseForwardRuntimeForCNBlock(f)
+		logLandingPush(h.landingPush.pauseResult(id, err, time.Now()))
 	}
 	for _, id := range result.ResumeForwardIDs {
+		if !h.landingPush.resumeDue(id, now) {
+			continue
+		}
 		f, err := h.getForwardRecord(id)
 		if err != nil || f == nil {
 			continue
@@ -86,16 +98,17 @@ func (h *Handler) reconcileLandingPolicy(now time.Time) {
 			continue
 		}
 		if err = h.checkForwardRecordLanding(context.Background(), f); err != nil {
+			logLandingPush(h.landingPush.resumeResult(id, err, time.Now()))
 			continue
 		}
 		// Rebuild also restores nftables and previously offline agents.
 		f.Status = 1
 		if err = h.syncForwardServices(f, "UpdateService", true); err != nil {
+			logLandingPush(h.landingPush.resumeResult(id, err, time.Now()))
 			continue
 		}
-		if err = h.repo.CompleteLandingForwardResume(id); err != nil {
-			log.Printf("landing policy resume forward=%d failed: %v", id, err)
-		}
+		err = h.repo.CompleteLandingForwardResume(id)
+		logLandingPush(h.landingPush.resumeResult(id, err, time.Now()))
 	}
 	for _, id := range result.ServerIDs {
 		h.syncLandingServer(id)

@@ -30,9 +30,14 @@ func EffectiveLandingExpiry(n *model.LandingNode, s *model.LandingServer, u *mod
 }
 
 type LandingReconcileResult struct {
-	ServerIDs        []int64
-	PauseForwardIDs  []int64
-	ResumeForwardIDs []int64
+	ServerIDs []int64
+	// PauseForwardIDs are all blocked landing-auto-paused forwards (this pass
+	// and earlier ones); PausedNowForwardIDs only those this pass moved from
+	// status 1 to 0 (plan 357: the handler pushes PauseService on that
+	// transition and retries earlier ones only after a failed push).
+	PauseForwardIDs     []int64
+	PausedNowForwardIDs []int64
+	ResumeForwardIDs    []int64
 }
 
 // ReconcileLandingPolicy persists policy transitions atomically. Runtime work is
@@ -243,6 +248,7 @@ func (r *Repository) ReconcileLandingPolicy(now time.Time) (LandingReconcileResu
 						return err
 					}
 					f.LandingAutoPaused = true
+					result.PausedNowForwardIDs = append(result.PausedNowForwardIDs, f.ID)
 				}
 				if f.LandingAutoPaused {
 					result.PauseForwardIDs = append(result.PauseForwardIDs, f.ID)

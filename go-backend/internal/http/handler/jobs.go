@@ -78,6 +78,9 @@ func (h *Handler) StartBackgroundJobs() {
 	// Plan 337: rule alerts → admin Telegram (one pass every 5 min).
 	h.jobsWG.Add(1)
 	go h.runRuleAlertLoop(ctx)
+	// Plan 357: one `runtime:` log line every 10 min (goroutines, heap, RSS).
+	h.jobsWG.Add(1)
+	go h.runRuntimeStatsLoop(ctx)
 	h.resyncLandingAfterMigration()
 	// Plan 196: no goroutine unless a bot token + bound chat exist.
 	h.EnableTelegramBot()
@@ -156,12 +159,9 @@ func (h *Handler) pauseForwardRuntimeForCNBlock(forward *forwardRecord) error {
 		return h.deleteNftablesRules(forward, ports)
 	}
 
-	pauseErr := h.controlForwardServices(forward, "PauseService", false)
-	terminateErr := h.controlForwardServices(forward, "TerminateConnections", false)
-	if pauseErr != nil {
-		return pauseErr
-	}
-	return terminateErr
+	// The agent's PauseService closes the service and kills its port's connections
+	// (plan 357: no separate TerminateConnections — no agent knows that command).
+	return h.controlForwardServices(forward, "PauseService", false)
 }
 
 func (h *Handler) StopBackgroundJobs() {

@@ -167,8 +167,12 @@ type Handler struct {
 	// server from Custom's status (plan 118, memory only).
 	sharedMachineMu sync.Mutex
 	sharedMachine   map[int64]sharedMachineSample
-	// flowEnforceWG tracks enforcement started after a /flow/upload answer (tests wait on it).
+	// flowEnforceWG tracks the enforcement runner started after a /flow/upload answer (tests
+	// wait on it); flowEnforceQ is its merging queue (plan 357).
 	flowEnforceWG sync.WaitGroup
+	flowEnforceQ  flowEnforceQueue
+	// landingPush remembers landing policy pause/resume pushes (plan 357); guarded by landingPolicyMu.
+	landingPush landingPushTracker
 	pathLatencyMu sync.RWMutex
 	pathLatency   map[int64]tunnelPathLatency
 	// 线路机 chain rules (plan 108): single flight, rate limit, drivers; and
