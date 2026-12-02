@@ -101,7 +101,7 @@ fork.192's natural end (858 px page). Opening another row after the close: Δ 0,
 positions, same glide/still (353 suite reg checks); bundle: only the 利群 page chunk differs.
 Gallery: http://104.145.236.29:8791/leikwan-close-bottom/ (recordings v-u1, v-u2, v-c3, v-dc3; 3-shot taps; tables).
 
-## Round 2 results (12-02 16:20–16:45 TW): 补的一段 = 同背景
+## Round 2 results (12-02 16:15–16:40 TW): 补的一段 = 同背景
 Lab = `runs/leikwan-close-bottom-355-r2/lab` (fork.193 prod binary on a new read-only COPY of the prod DB, `unshare -n`;
 before = fork.192 dist, after = this branch; `bg355.cjs`). Prod has no custom background (`vite_config.app_bg_image`
 unset) → the custom-background runs use a made-up picture (「概念」). Method: the user's case 1 up to the second 福台 tap;
@@ -130,5 +130,6 @@ screenshots before and after the tap, each as shown and "background only" (every
   gradients. Same on fork.192, every page; desktop shows it.
 - Merge of fork.193 (`maintenance/3.0.27-fork.193-flow-enforce` @ 653d5796): clean, no conflicts; diff vs fork.193 =
   only the 355 files (plan doc + 5 利群 frontend files).
+- CI after the merge + round-2 commit (037fb43b): 46842859659 green (Go backend, PostgreSQL contract, agent, frontend).
 - Gallery: http://104.145.236.29:8791/leikwan-close-bottom/ — top: clean recordings (phone App light / dark, desktop with
   a concept background), 同背景 screenshots with an outside bracket marking 补的一段, the pixel table and proof images.
