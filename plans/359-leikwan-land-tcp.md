@@ -1,8 +1,10 @@
 # Plan 359 — 利群「到落地」 = 全程 + (landing TCP rtt − 端内), no exit ICMP echo
 
 User 12-02 ~16:40 TW: 「按你推荐的改」. 端内 stays exactly as is (it is accurate). Only the rule rows' 「到落地」 changes;
-出口 → 落地 may appear in the tooltip / on tap, not as a new visible field. BUILD ONLY — ships with plan 355 as
-fork.194 after the user OKs both (no release, no tag, no prod change, no OTA here).
+出口 → 落地 may appear in the tooltip / on tap, not as a new visible field. BUILD ONLY (no release, no tag, no prod
+change, no OTA here). fork.194 went out 12-02 17:13 TW with plan 355 alone → 359 ships as **fork.195** after the
+user's OK; the branch already merges `maintenance/3.0.27-fork.194-leikwan-close-bottom` @ 3a41b6b8 (no conflict, the
+diff against it is only this plan's 12 files; tsc / eslint / npm build / go build + vet re-run on the merged tree).
 
 ## Root cause (measured 12-02, memories `bestvm-de-node` CORRECTION + `leikwan-exit-per-line`)
 
@@ -63,6 +65,7 @@ are ~5 ms too high, the new ones ~5 ms too low; 京德's old value jumped to 202
 - [x] Gates: go vet ok; SQLite `go test ./...` 30/30; PG (`FLVX_POSTGRES_TEST_DSN` local 127.0.0.1:15471) handler 546 s / repo 794 s / contract 935 s ok; `-race` on the new tests ok; npm build ok; tsc 0; eslint 0 on the 3 changed files
 - [x] Live read-only check: old vs new per 利群 rule from prod (`ss -ti` on the landings = what LandingPeerRtt reads, panel rule/line lists, 利群入口 reports) + a real round trip through each line (table below)
 - [x] Screenshots (lab panel on a prod DB copy, prod readings replayed) → gallery http://104.145.236.29:8791/leikwan-land-tcp/
+- [x] Merge the fork.194 branch (355 + plan 360 doc) — fork.195 base
 - [ ] Push branch, CI green
 - [ ] RELEASE-LEDGER row (待发布, no DB change, no OTA), memory `leikwan-rule-latency` updated
 
