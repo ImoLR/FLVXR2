@@ -42,7 +42,11 @@ Prod backend (fork.192) grew to RSS+swap ≈ 3.1 GB in ~38 h (normal ~100 MB).
       already-paused forward not re-sent on 5 passes; outside resume + re-block is pushed; failed push retried only
       after 5 min, then 10 min; backoff/log unit test; merge unit test. -race clean
 - [x] Gates: go vet ./... ok, SQLite `go test ./...` 30/30 packages ok (incl. tests/contract), no failures to compare
-- [ ] Release fork.193 (plan 358): branch, tag, CI, Images, Latest, assets, gost sha256
-- [ ] Prod swap (pprof debug image → fork.193), remove debug override + image, prune backups
-- [ ] Post-swap checks: nodes, redeploys, logs, forwards 174/679 still paused + ports not listening, RSS 60 min flat
-- [ ] Memories + ledger
+- [x] Release fork.193 (plan 358): tag → 653d5796, CI 46836274544 + Images 46836278264 green, Latest, 10 assets, gost sha256 ok
+- [x] Prod swap 12-02 16:05:11–16:05:50 TW (pprof debug image → fork.193), debug override + image removed, backups pruned (pre-fork193 + pre-pprof192 kept)
+- [x] Post-swap checks: 32 redeploys failed=0, logs clean, forwards 174/679 still paused + ports not listening, RSS 74–101 MB / goroutines 103–106 for 60 min, `landing policy` lines 4 in total (were ~3 500/h)
+- [x] Memories + ledger
+
+## Status
+
+DONE 12-02 16:05 TW: prod = 3.0.27-fork.193. Rollback: /opt/flvx-svc/rollback/pre-fork193-20261202T080510Z/rollback.sh (→ official fork.192).
