@@ -66,8 +66,11 @@ are ~5 ms too high, the new ones ~5 ms too low; 京德's old value jumped to 202
 - [x] Live read-only check: old vs new per 利群 rule from prod (`ss -ti` on the landings = what LandingPeerRtt reads, panel rule/line lists, 利群入口 reports) + a real round trip through each line (table below)
 - [x] Screenshots (lab panel on a prod DB copy, prod readings replayed) → gallery http://104.145.236.29:8791/leikwan-land-tcp/
 - [x] Merge the fork.194 branch (355 + plan 360 doc) — fork.195 base
-- [ ] Push branch, CI green
-- [ ] RELEASE-LEDGER row (待发布, no DB change, no OTA), memory `leikwan-rule-latency` updated
+- [x] Push branch, CI green — 900e3898 CI 46857996874 success; merged head 17f83ff7 CI 46858350392 success (Go backend, frontend, agent, PG contract)
+- [x] RELEASE-LEDGER row 359 (待发布 → fork.195, panel only, no DB change, no OTA, App unchanged), memory `leikwan-rule-latency` updated
+
+**Status: BUILT (12-02 ~18:35 TW), not released.** Release = fork.195 on the fork.194 branch after the user's OK:
+backend + frontend swap only, no DB migration, no agent OTA (LandingPeerRtt exists on every 利群 landing since fork.165).
 
 ## Resource efficiency
 
