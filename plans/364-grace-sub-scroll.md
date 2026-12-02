@@ -73,6 +73,21 @@ Change (H5 / ≤768 px only; desktop wide modal unchanged):
 - [x] A4 tests: unit (light pass expiry, push, admin + 所有入口可用 unaffected) + contract (3 min)
 - [x] B1 editor H5 one scroller (pool / selected / routing)
 - [x] B2 lab panel on a prod DB copy + screenshots (before/after 390 px, App mode, desktop, 换主入口 text)
-- [ ] Gates: go vet, go test ./... (SQLite), PG contract if repo touched, tsc, eslint, build
-- [ ] Commit, push, CI green
-- [ ] RELEASE-LEDGER row (待发布), memories, summary
+- [x] Gates: go vet, go test ./... (SQLite), PG contract if repo touched, tsc, eslint, build
+- [x] Commit, push, CI green
+- [x] RELEASE-LEDGER row (待发布), memories, summary
+
+## Gates (12-02 20:12–20:49 TW)
+
+- go vet ./... ok; SQLite `go test ./... -count=1` all ok (no flake this run);
+  PostgreSQL (local 127.0.0.1:15471) `-p 1 -timeout 60m` handler 516 s / repo 592 s /
+  contract 778 s ok.
+- New unit tests: TestLeiKwanEntryGraceIsThreeMinutes, TestLeiKwanGraceLightPass,
+  TestLeiKwanGraceSubPullEndsEarly; contract TestLeiKwanEntryLockSubContract (3 min),
+  TestNodeGroupTabsContract (grace 30 s ago), TestLeiKwanPhoneLocalContract ok.
+- Frontend: tsc 0, eslint 0 (changed files), build ok (31 s).
+- CI 46878844592 on af0f79e6: Build Go Backend / PostgreSQL Contract / Frontend / Agent success.
+- Code commit af0f79e6; ledger row 364 (待发布 → fork.196, panel only, no DB, no OTA, App unchanged).
+- Release: fast-forward the fork.195 branch to this branch (base 77c22269). Plan 365 (other
+  worker, same base) only touched lk-accordion.ts as of 20:15 TW — no overlapping files.
+
