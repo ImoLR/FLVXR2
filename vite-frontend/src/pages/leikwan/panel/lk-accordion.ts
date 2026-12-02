@@ -29,6 +29,10 @@ import { findScrollParent } from "@/utils/group-accordion";
  * Listeners exist only while something is pending.
  * Option B: set this to false — a pending row then stays open until the next
  * tap in its list (same room check), no scroll listeners at all.
+ *
+ * Plan 355: closing a row by its own header (the open one or a pending one)
+ * near the page bottom no longer moves it either — see the bottom filler
+ * below (works the same with option B or C).
  */
 export const LK_CLOSE_PENDING_ON_SCROLL_STOP = true;
 
@@ -107,6 +111,155 @@ function viewOf(scroller: HTMLElement | null): View {
 function scrollByInstant(scroller: HTMLElement | null, dy: number) {
   if (Math.abs(dy) < 0.5) return;
   (scroller ?? window).scrollBy({ top: dy, behavior: "instant" });
+}
+
+/*
+ * Plan 355: the bottom filler. Closing a row removes its open part BELOW its
+ * header, so the page gets shorter. Near the page bottom the scroll position
+ * would then be past the new end: the browser clamps it and the tapped
+ * header jumps DOWN (the bottom twin of the 353 top case). A transparent
+ * extra bit at the end of the 利群 page (<LkBottomFiller/>, 页面底部补一段
+ * （同背景）) takes the missing height in the same frame, before paint, so the
+ * header stays put and the page background simply continues below the list.
+ * It only ever shrinks by its part below the visible
+ * area (never by anything on screen): while the user scrolls up, after any
+ * re-render (more content above pushes it down), on resize. At the top of
+ * the page nothing can clamp, so it goes completely; also on a tab switch
+ * (dropLkFiller) and with the page (unmount). Listeners only while > 0.
+ */
+let fillerEl: HTMLElement | null = null;
+let fillerH = 0;
+let fillerListening = false;
+
+function onFillerScroll() {
+  trimLkFiller();
+}
+
+function setFiller(h: number) {
+  fillerH = fillerEl && h > 0.5 ? h : 0;
+  if (fillerEl) fillerEl.style.height = fillerH ? `${fillerH}px` : "";
+  if (fillerH && !fillerListening) {
+    fillerListening = true;
+    // capture: <main> (desktop) scroll events do not bubble to window
+    window.addEventListener("scroll", onFillerScroll, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("resize", onFillerScroll, { passive: true });
+  } else if (!fillerH && fillerListening) {
+    fillerListening = false;
+    window.removeEventListener("scroll", onFillerScroll, { capture: true });
+    window.removeEventListener("resize", onFillerScroll);
+  }
+}
+
+/** Ref of the filler element (the end of the 利群 page content). */
+export function lkFillerRef(el: HTMLElement | null) {
+  // Mount: starts at height 0. Unmount (route change): gone, listeners off.
+  setFiller(0);
+  fillerEl = el;
+}
+
+/** Tab switch: the other tab never inherits the extra bit (补的一段). */
+export function dropLkFiller() {
+  if (fillerH) setFiller(0);
+}
+
+/** The filler under the same scroller as `el` (else it cannot help). */
+function fillerFor(el: HTMLElement) {
+  const f = fillerEl;
+
+  return f?.isConnected && findScrollParent(f) === findScrollParent(el)
+    ? f
+    : null;
+}
+
+/** Drop the part of the filler that is below the visible area. */
+export function trimLkFiller() {
+  const f = fillerEl;
+
+  if (!fillerH || !f) return;
+  if (!f.isConnected) {
+    setFiller(0);
+
+    return;
+  }
+  const view = viewOf(findScrollParent(f));
+  // Never more than the room below the screen: the scroll stays valid.
+  const cut =
+    view.scroll <= 0.5
+      ? fillerH
+      : Math.min(
+          fillerH,
+          f.getBoundingClientRect().bottom - view.bottom,
+          view.max - view.scroll,
+        );
+
+  if (cut > 0.5) setFiller(fillerH - cut);
+}
+
+/**
+ * Before a render that removes `h` px below `head` (a row closing by its own
+ * header): grow the filler so the page stays long enough for the current
+ * scroll position (no clamp, `head` keeps its place).
+ */
+function roomBelow(head: HTMLElement, h: number) {
+  if (h < 0.5 || !fillerFor(head)) return;
+  const view = viewOf(findScrollParent(head));
+
+  if (view.scroll <= 0.5) return;
+  const need = h - (view.max - view.scroll);
+
+  if (need > 0.5) setFiller(fillerH + Math.ceil(need));
+}
+
+/**
+ * keepElementAt after a render, plus a safety net: if `el` moved DOWN because
+ * the page got shorter below it and the scroller clamped (a collapse that
+ * roomBelow under-estimated), the filler gives the room back first so the
+ * same-frame scroll can restore it.
+ */
+function holdAt(el: HTMLElement, top: number) {
+  if (!el.isConnected) return;
+  const drift = el.getBoundingClientRect().top - top;
+
+  if (drift > 0.5 && fillerFor(el)) {
+    const view = viewOf(findScrollParent(el));
+    const need = drift - (view.max - view.scroll);
+
+    if (need > 0.5) setFiller(fillerH + Math.ceil(need));
+  }
+  keepElementAt(el, top);
+}
+
+/**
+ * Plan 351's keep-in-place for a single LkExpandCard (not in a one-open
+ * list) with the plan 355 filler: call `keep(head, closing)` right before
+ * the open state changes.
+ */
+export function useLkKeep() {
+  const pending = useRef<{ el: HTMLElement; top: number } | null>(null);
+  const [seq, setSeq] = useState(0);
+
+  useLayoutEffect(() => {
+    const next = pending.current;
+
+    if (!next) return;
+    pending.current = null;
+    holdAt(next.el, next.top);
+    trimLkFiller();
+  }, [seq]);
+
+  return useCallback(
+    (head: HTMLElement | null | undefined, closing: boolean) => {
+      if (!head) return;
+      if (closing)
+        roomBelow(head, collapseOf(head.parentElement ?? undefined)?.h ?? 0);
+      pending.current = { el: head, top: head.getBoundingClientRect().top };
+      setSeq((value) => value + 1);
+    },
+    [],
+  );
 }
 
 /**
@@ -212,16 +365,24 @@ export function useLkAccordion<K extends string | number>(keys?: readonly K[]) {
     const keep = keepRef.current;
 
     keepRef.current = null;
-    if (keep) keepElementAt(keep.el, keep.top);
+    if (keep) holdAt(keep.el, keep.top);
     const decide = decideRef.current;
 
     decideRef.current = null;
-    if (!decide || !decide.head.isConnected) return;
+    if (!decide || !decide.head.isConnected) {
+      trimLkFiller();
+
+      return;
+    }
     // Render 1 changed nothing above the tapped row (normally drift 0).
-    keepElementAt(decide.head, decide.top);
+    holdAt(decide.head, decide.top);
     const close = closableNow(state.pending, decide.head);
 
-    if (!close.length) return;
+    if (!close.length) {
+      trimLkFiller();
+
+      return;
+    }
     keepRef.current = {
       el: decide.head,
       top: decide.head.getBoundingClientRect().top,
@@ -253,8 +414,9 @@ export function useLkAccordion<K extends string | number>(keys?: readonly K[]) {
       const top = head.getBoundingClientRect().top;
 
       if (cur.pending.includes(key)) {
-        // An explicit close of a pending row: plan 351 keep-in-place (its
-        // own open part is below its header; a clamp is allowed here).
+        // An explicit close of a pending row: its own open part is below its
+        // header; plan 355: the filler keeps the page long enough.
+        roomBelow(head, collapseOf(item)?.h ?? 0);
         keepRef.current = { el: head, top };
         setState({
           open: cur.open,
@@ -266,6 +428,8 @@ export function useLkAccordion<K extends string | number>(keys?: readonly K[]) {
       // Render 1: the tapped row opens (or closes, if it was the open one);
       // every other open row stays open for now, so nothing above moves.
       // The layout effect then closes whatever can close without a jump.
+      // Plan 355: closing the open row itself shrinks the page below it.
+      if (cur.open === key) roomBelow(head, collapseOf(item)?.h ?? 0);
       decideRef.current = { head, top };
       setState({
         open: cur.open === key ? null : key,
