@@ -15,9 +15,11 @@ import { lkFillerRef, useLkKeep } from "@/pages/leikwan/panel/lk-accordion";
 // not move it either — LkBottomFiller).
 
 /**
- * Plan 355: the blank end of the 利群 page (height 0 unless a close near the
- * bottom needs it; lk-accordion sets and shrinks it). Not inside a space-y
- * container, so it adds nothing to the layout while empty.
+ * Plan 355: 页面底部补一段（同背景）— the extra bit at the end of the 利群 page
+ * (height 0 unless a close near the bottom needs it; lk-accordion sets and
+ * shrinks it). Fully transparent (no background, border or text): the page
+ * background simply continues. Not inside a space-y container, so it adds
+ * nothing to the layout at height 0.
  */
 export function LkBottomFiller() {
   return <div ref={lkFillerRef} aria-hidden="true" data-lk-filler="" />;

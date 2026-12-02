@@ -117,10 +117,11 @@ function scrollByInstant(scroller: HTMLElement | null, dy: number) {
  * Plan 355: the bottom filler. Closing a row removes its open part BELOW its
  * header, so the page gets shorter. Near the page bottom the scroll position
  * would then be past the new end: the browser clamps it and the tapped
- * header jumps DOWN (the bottom twin of the 353 top case). A blank block at
- * the end of the 利群 page (<LkBottomFiller/>) takes the missing height in
- * the same frame, before paint, so the header stays put and the blank shows
- * below the list instead. It only ever shrinks by its part below the visible
+ * header jumps DOWN (the bottom twin of the 353 top case). A transparent
+ * extra bit at the end of the 利群 page (<LkBottomFiller/>, 页面底部补一段
+ * （同背景）) takes the missing height in the same frame, before paint, so the
+ * header stays put and the page background simply continues below the list.
+ * It only ever shrinks by its part below the visible
  * area (never by anything on screen): while the user scrolls up, after any
  * re-render (more content above pushes it down), on resize. At the top of
  * the page nothing can clamp, so it goes completely; also on a tab switch
@@ -154,12 +155,12 @@ function setFiller(h: number) {
 
 /** Ref of the filler element (the end of the 利群 page content). */
 export function lkFillerRef(el: HTMLElement | null) {
-  // Mount: starts empty. Unmount (route change): gone, listeners off.
+  // Mount: starts at height 0. Unmount (route change): gone, listeners off.
   setFiller(0);
   fillerEl = el;
 }
 
-/** Tab switch: the other tab never inherits the blank. */
+/** Tab switch: the other tab never inherits the extra bit (补的一段). */
 export function dropLkFiller() {
   if (fillerH) setFiller(0);
 }
