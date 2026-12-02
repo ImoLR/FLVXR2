@@ -200,8 +200,11 @@ func (h *Handler) leiKwanEntryUses(ids map[int64]bool) (map[int64][]string, map[
 		}
 		if g.PrevEntryNodeID > 0 && g.PrevEntryNodeID != g.MainEntryNodeID && ids[g.PrevEntryNodeID] && (g.EntryChangedAt >= graceFrom || g.EntryDNSWait == 1) {
 			// Plan 364: the grace is 3 min — the clock time alone reads better.
-			until := time.UnixMilli(g.EntryChangedAt + lkEntryGrace.Milliseconds()).In(time.FixedZone("UTC+8", 8*3600)).Format("15:04")
-			uses[g.PrevEntryNodeID] = append(uses[g.PrevEntryNodeID], userLabel(g.UserID)+"换主入口后的旧入口（宽限到 "+until+"）")
+			until := "宽限到 " + time.UnixMilli(g.EntryChangedAt+lkEntryGrace.Milliseconds()).In(time.FixedZone("UTC+8", 8*3600)).Format("15:04")
+			if g.EntryDNSWait == 1 {
+				until = "入口域名改指后再保留 3 分钟" // plan 370
+			}
+			uses[g.PrevEntryNodeID] = append(uses[g.PrevEntryNodeID], userLabel(g.UserID)+"换主入口后的旧入口（"+until+"）")
 		}
 		if g.BackupEntryNodeID > 0 && ids[g.BackupEntryNodeID] {
 			uses[g.BackupEntryNodeID] = append(uses[g.BackupEntryNodeID], userLabel(g.UserID)+"的备用入口")

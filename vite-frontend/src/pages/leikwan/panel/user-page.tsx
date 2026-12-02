@@ -51,6 +51,7 @@ import {
 } from "@/pages/leikwan/panel/rule-actions";
 import { fmtBytes } from "@/pages/leikwan/panel/shared";
 import {
+  EntryDomainLine,
   GraceNotice,
   OfflinePill,
   offlineText,
@@ -235,6 +236,8 @@ export function LeiKwanUserView() {
           备线 {g.backupLine ? "开" : "关"}
         </Pill>
       )}
+      {/* Plan 370: the user's own fixed entry name (no target host). */}
+      {g && <EntryDomainLine ed={g.entryDomain} />}
       <Pill tone="purple">
         {h5 ? `转发 ${rules.length}` : `利群转发 ${rules.length} 条`}
       </Pill>

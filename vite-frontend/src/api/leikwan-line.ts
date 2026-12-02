@@ -257,14 +257,36 @@ export interface LeiKwanGrant {
   // Plan 272: the previous 主入口 kept open after a change (until the user
   // refreshes a subscription, at most until `until`).
   grace?: LeiKwanGrantGrace | null;
+  // Plan 370: the user's fixed 利群 entry name (subs / links carry it).
+  entryDomain?: LeiKwanEntryDomain | null;
 }
 
 export interface LeiKwanGrantGrace {
   prevEntryNodeId: number;
   prevEntryName: string;
   changedAt: number;
+  /** 0 while dnsWait (the 3 min start once the name answers the new entry) */
   until: number;
   waitingSub: boolean;
+  /** Plan 370: the entry name is being re-pointed to the new 主入口 */
+  dnsWait?: boolean;
+}
+
+/** Plan 370: 「入口域名」 of a grant (admin fields only on the admin views). */
+export interface LeiKwanEntryDomain {
+  domain?: string;
+  /** none = not reserved yet; pending = 正在就绪; paused = record deleted (停用 / 到期) */
+  state: "none" | "pending" | "ready" | "paused" | "capped" | "failed";
+  reason?: string;
+  /** ready, but the DNS still answers the previous 主入口 */
+  repointing?: boolean;
+  // admin only
+  pointsTo?: string;
+  pointsToNodeId?: number;
+  recordType?: string;
+  target?: string;
+  error?: string;
+  attention?: boolean;
 }
 
 export interface LeiKwanRuleBackup {

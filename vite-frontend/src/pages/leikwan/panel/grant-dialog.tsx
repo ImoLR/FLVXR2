@@ -27,6 +27,7 @@ import {
   CapPills,
   CapSummary,
   ClientPill,
+  EntryDomainLine,
   OfflinePill,
 } from "@/pages/leikwan/panel/entry-state";
 import {
@@ -307,6 +308,8 @@ export function LeiKwanGrantDialog({
   const pickedPhone = phoneOn && entry === PHONE_KEY;
   const changedEntry =
     !!g && entry !== "" && String(g.mainEntryNodeId) !== entry && !pickedPhone;
+  // Plan 370: the user's clients dial his fixed entry name.
+  const named = g?.entryDomain?.state === "ready";
   // Plan 297: the phone-only choice changes (nothing written for the entry).
   const phoneSwitch = phoneOn && pickedPhone !== phoneLocal && !changedEntry;
   const title =
@@ -589,6 +592,10 @@ export function LeiKwanGrantDialog({
               <EntryLabelPills label={entryNode.entryLabel} />
             </div>
           )}
+          {/* Plan 370: the user's fixed 利群 entry name (admin view). */}
+          {g?.entryDomain && !pickedPhone && (
+            <EntryDomainLine admin className="-mt-1" ed={g.entryDomain} />
+          )}
           {pickedPhone && (
             <div
               className="-mt-2 flex flex-wrap items-center gap-1"
@@ -664,7 +671,27 @@ export function LeiKwanGrantDialog({
               离线：这个用户的利群转发连不上，换到一台在线的入口即可。
             </p>
           )}
-          {changedEntry && (
+          {changedEntry && named && (
+            <p
+              className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
+              data-leikwan-entry-change="named"
+            >
+              入口域名会自动改指到新入口，客户端不用改；
+              {entryLock
+                ? "旧入口 3 分钟后停用。"
+                : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
+              <HelpTip className="-my-1 ml-0.5" label="换主入口">
+                <TipLines
+                  lines={[
+                    `这个用户的订阅和链接里，利群入口都是 ${g?.entryDomain?.domain || "入口域名"}。换主入口只把它改指到 ${entryNode?.name || "新入口"}（约 1 分钟生效），客户端和分流都不用动，也不用刷新订阅。`,
+                    entryLock &&
+                      `域名改好后，旧入口 ${g?.mainEntryName || ""} 再保留 3 分钟，然后停用。`,
+                  ]}
+                />
+              </HelpTip>
+            </p>
+          )}
+          {changedEntry && !named && (
             <p className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
               {g?.ruleCount || 0} 条利群转发的地址改成 {entryNode?.host}
               :端口，用户刷新订阅或重新复制链接即可。

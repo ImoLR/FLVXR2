@@ -52,6 +52,7 @@ import { AttentionIcon } from "@/pages/landing/admin-attention";
 import { Pill } from "@/pages/landing/pill";
 import { BackupRebuildButton } from "@/pages/leikwan/panel/backup-tunnel";
 import {
+  EntryDomainLine,
   EntryLimitPills,
   GraceNotice,
   OfflinePill,
@@ -721,6 +722,8 @@ function GrantChips({
       <OnOff label="备线" on={g.backupLine} />
       <Pill tone="purple">转发 {g.ruleCount}</Pill>
       {g.status !== 1 && <Pill tone="slate">已停用</Pill>}
+      {/* Plan 370: the user's fixed 利群 entry name. */}
+      <EntryDomainLine admin ed={g.entryDomain} />
       {(g.backupFlow || 0) > 0 && (
         <Pill
           title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
@@ -744,6 +747,29 @@ function shortTime(t: number) {
 /** Plan 272: the old 主入口 kept open after a change (grace). */
 function GracePill({ g }: { g: LeiKwanGrant }) {
   if (!g.grace) return null;
+  // Plan 370: held until the entry name answers the new 主入口.
+  if (g.grace.dnsWait)
+    return (
+      <Pill
+        wrap
+        title={`入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟`}
+        tone="amber"
+      >
+        旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
+        等入口域名改指
+      </Pill>
+    );
+  if (g.entryDomain?.state === "ready")
+    return (
+      <Pill
+        wrap
+        title={`入口域名已指向新主入口，旧入口「${g.grace.prevEntryName}」到 ${shortTime(g.grace.until)} 停用（刷新订阅不会提前停用）`}
+        tone="amber"
+      >
+        旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
+        到 {shortTime(g.grace.until)}
+      </Pill>
+    );
 
   return (
     <Pill
@@ -1086,7 +1112,18 @@ export function LeiKwanAdminView() {
       )}
       <Pill tone={LK.count}>专线 {lineCount}</Pill>
       <Pill tone="purple">转发 {ruleCount}</Pill>
-      {!h5 && <Pill tone="purple">授权 {grants.length} 人</Pill>}
+      {!h5 && (
+        <Pill
+          icon={
+            grants.some((g) => g.entryDomain?.attention) ? (
+              <AttentionIcon level="error" />
+            ) : undefined
+          }
+          tone="purple"
+        >
+          授权 {grants.length} 人
+        </Pill>
+      )}
       <Pill
         icon={entryLevel ? <AttentionIcon level={entryLevel} /> : undefined}
         tone={hostList.length && running < hostList.length ? "amber" : "green"}
@@ -1721,7 +1758,13 @@ function AdminPhone({
             转发 {ruleCount}
           </LkTab>
           <LkTab active={tab === "grants"} onPress={() => setTab("grants")}>
-            授权 {grants.length}
+            <span className="inline-flex items-center gap-1">
+              授权 {grants.length}
+              {/* Plan 370: an entry name needs the admin (cap / failing). */}
+              {grants.some((g) => g.entryDomain?.attention) && (
+                <AttentionIcon level="error" />
+              )}
+            </span>
           </LkTab>
           <LkTab active={tab === "hosts"} onPress={() => setTab("hosts")}>
             <span className="inline-flex items-center gap-1">
@@ -1901,6 +1944,11 @@ function AdminPhone({
                   </>
                 )}
               </LkField>
+              {g.entryDomain && g.entryDomain.state !== "none" && (
+                <LkField label="入口域名">
+                  <EntryDomainLine admin ed={g.entryDomain} />
+                </LkField>
+              )}
               <LkField label="备线">
                 <Pill tone={g.backupLine ? LK.ok : LK.off}>
                   {g.backupLine ? "开 · 每条转发自动带备线" : "关"}

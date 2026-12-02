@@ -29,7 +29,9 @@ const (
 	lkSubAutoKind = "leikwan"
 	lkSubName     = "利群汇聚"
 	lkSubNote     = "推荐用订阅：换入口时刷新订阅即可，不用改地址"
-	lkManualNoSub = "手动落地没有完整链接，不能进订阅"
+	// lkSubNoteNamed (plan 370): the 利群 nodes use the fixed entry name.
+	lkSubNoteNamed = "推荐用订阅：利群入口是你的固定入口域名，换主入口不用改客户端，也不用刷新订阅"
+	lkManualNoSub  = "手动落地没有完整链接，不能进订阅"
 )
 
 // lkEntry is a user's 主入口 (the host clients connect to).
@@ -382,9 +384,15 @@ func (h *Handler) leikwanRuleSub(w http.ResponseWriter, r *http.Request) {
 	for i := range subs {
 		list = append(list, map[string]interface{}{"id": subs[i].ID, "name": subs[i].Name, "entryMode": subEntryMode(&subs[i]), "auto": subs[i].AutoKind})
 	}
+	note := lkSubNote
+	entryDomain := ""
+	if d.leikwan != nil && d.leikwan.named {
+		// Plan 370: the nodes carry the fixed entry name.
+		note, entryDomain = lkSubNoteNamed, h.lkHandedOutDomain(owner)
+	}
 	response.WriteJSON(w, response.OK(map[string]interface{}{"id": s.ID, "token": s.Token, "name": s.Name, "format": s.Format, "ruleMode": s.RuleMode,
-		"leikwanNodes": counts.LeiKwan, "total": counts.Total, "rules": rules, "manual": manual, "lastPullAt": s.LastPullAt, "note": lkSubNote,
-		"entryMode": subEntryMode(s), "subs": list, "mainEntry": mainName}))
+		"leikwanNodes": counts.LeiKwan, "total": counts.Total, "rules": rules, "manual": manual, "lastPullAt": s.LastPullAt, "note": note,
+		"entryMode": subEntryMode(s), "subs": list, "mainEntry": mainName, "entryDomain": entryDomain}))
 }
 
 // leiKwanOwnerSubs (plan 297): the owner's subscriptions that carry 利群

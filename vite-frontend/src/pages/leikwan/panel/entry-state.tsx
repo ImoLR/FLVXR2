@@ -1,6 +1,7 @@
 import type { LandingTone } from "@/pages/landing/pill";
 import type {
   LeiKwanEntryCaps,
+  LeiKwanEntryDomain,
   LeiKwanEntryLimit,
   LeiKwanGrant,
   LeiKwanHostList,
@@ -247,9 +248,37 @@ export function GraceNotice({
 }) {
   const gr = g?.grace;
 
-  if (!g || !gr || !entryLock || gr.until <= Date.now()) return null;
+  if (!g || !gr || !entryLock || (!gr.dnsWait && gr.until <= Date.now()))
+    return null;
   const from = gr.prevEntryName || "原入口";
   const to = g.mainEntryName || "新入口";
+  // Plan 370: the user's clients dial the fixed entry name — nothing to do
+  // on the client; the old entry closes 3 min after the name points at the
+  // new one.
+  const named = g.entryDomain?.state === "ready";
+
+  if (named)
+    return (
+      <div
+        className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200"
+        data-leikwan-grace="named"
+        role="status"
+      >
+        <AlertTriangle className="mt-0.5 shrink-0" size={16} />
+        <span className="min-w-0 break-words">
+          主入口已从 <b>{from}</b> 换到 <b>{to}</b>；
+          {gr.dnsWait ? (
+            "入口域名正在改指到新入口（约 1 分钟），改好后旧入口再保留 3 分钟。"
+          ) : (
+            <>
+              入口域名已指向新入口，旧入口最晚 <b>{fmtGraceUntil(gr.until)}</b>{" "}
+              停用。
+            </>
+          )}
+          客户端不用改。
+        </span>
+      </div>
+    );
 
   return (
     <div
@@ -264,5 +293,92 @@ export function GraceNotice({
         停用。用订阅的刷新一次即可，用节点链接的请重新复制
       </span>
     </div>
+  );
+}
+
+const lkDomainStateText: Record<LeiKwanEntryDomain["state"], string> = {
+  none: "还没分配",
+  pending: "正在就绪",
+  ready: "已就绪",
+  paused: "已停用 · 记录已删除",
+  capped: "名额已满",
+  failed: "创建失败",
+};
+
+/**
+ * Plan 370: 「入口域名 xxx.imgamer.top」 + its state. Admin: 「→ 当前指向
+ * 百度云广州」 and a red ⚠ when the admin has to act (cap full / creating or
+ * re-pointing keeps failing). Users: their name and state only; nothing
+ * while it cannot be handed out (they keep the IP).
+ */
+export function EntryDomainLine({
+  ed,
+  admin,
+  className = "",
+}: {
+  ed?: LeiKwanEntryDomain | null;
+  admin?: boolean;
+  className?: string;
+}) {
+  if (!ed) return null;
+  if (!admin && !["pending", "ready", "paused"].includes(ed.state)) return null;
+  if (ed.state === "none" && !ed.attention) return null;
+  const bad = ed.state === "capped" || ed.state === "failed";
+  const tone: LandingTone = bad
+    ? LK.bad
+    : ed.state === "ready"
+      ? ed.repointing
+        ? LK.wait
+        : LK.ok
+      : ed.state === "pending"
+        ? LK.wait
+        : LK.off;
+  const stateText =
+    ed.state === "ready" && ed.repointing
+      ? "正在改指到新入口"
+      : lkDomainStateText[ed.state];
+  const tip = bad
+    ? `入口域名${ed.state === "capped" ? "名额已满" : "创建失败"}${ed.error ? `：${ed.error}` : ""}。这个用户的订阅和链接暂时还用入口 IP。`
+    : ed.state === "pending"
+      ? "入口域名刚分配，记录生效后（几秒）订阅和链接就会换成这个域名；在这之前还用入口 IP。"
+      : ed.state === "paused"
+        ? "授权停用或账号到期时删除 DNS 记录，名字保留；恢复后同一个名字自动重建。"
+        : "订阅和链接里的利群入口都是这个域名。换主入口只改它指向哪台入口，客户端不用改。";
+
+  return (
+    <span
+      className={`inline-flex max-w-full flex-wrap items-center gap-1 text-xs ${className}`}
+      data-leikwan-entry-domain={ed.state}
+      title={tip}
+    >
+      <span className="text-default-500">入口域名</span>
+      {ed.domain && (
+        <span className="break-all font-mono text-xs text-foreground">
+          {ed.domain}
+        </span>
+      )}
+      <Pill tone={tone}>
+        {bad && admin && (
+          <AlertTriangle className="-mt-px mr-0.5 inline" size={12} />
+        )}
+        {stateText}
+      </Pill>
+      {admin && ed.pointsTo && (
+        <Pill
+          title={
+            ed.target ? `${ed.recordType || ""} → ${ed.target}` : undefined
+          }
+          tone={LK.place}
+        >
+          当前指向 {ed.pointsTo}
+        </Pill>
+      )}
+      {admin && ed.attention && ed.state === "ready" && (
+        <Pill title={ed.error || ""} tone={LK.bad}>
+          <AlertTriangle className="-mt-px mr-0.5 inline" size={12} />
+          改指失败，重试中
+        </Pill>
+      )}
+    </span>
   );
 }
