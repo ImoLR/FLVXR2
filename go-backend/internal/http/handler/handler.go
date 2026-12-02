@@ -121,6 +121,8 @@ type Handler struct {
 
 	ddns    *ddnsManager    // node DDNS updater (plan 142), created on first use
 	userSub *userSubManager // 用户专属域名 reconcile (plan 303), created on first use
+	// lkDomain: 利群固定入口域名 pass (plan 370), created on first use.
+	lkDomain *lkEntryDomainManager
 
 	nftablesDomainMu    sync.Mutex
 	nftablesDomainCache map[int64]string

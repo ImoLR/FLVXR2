@@ -756,14 +756,26 @@ func (h *Handler) leiKwanGrantView(g model.LeiKwanGrant, entries []leiKwanEntryN
 		v["mainEntryOnline"] = n.Status == 1
 	}
 	v["grace"] = nil
-	if until := g.EntryChangedAt + lkEntryGrace.Milliseconds(); g.PrevEntryNodeID > 0 && until > time.Now().UnixMilli() {
+	if until := g.EntryChangedAt + lkEntryGrace.Milliseconds(); lkGraceOpen(g, time.Now()) {
 		name := ""
 		if e := leiKwanEntryByID(entries, g.PrevEntryNodeID); e != nil {
 			name = e.Name
 		} else if n, err := h.repo.GetNodeRecord(g.PrevEntryNodeID); err == nil && n != nil {
 			name = n.Name
 		}
-		v["grace"] = map[string]interface{}{"prevEntryNodeId": g.PrevEntryNodeID, "prevEntryName": name, "changedAt": g.EntryChangedAt, "until": until, "waitingSub": true}
+		gr := map[string]interface{}{"prevEntryNodeId": g.PrevEntryNodeID, "prevEntryName": name, "changedAt": g.EntryChangedAt, "until": until, "waitingSub": true}
+		if g.EntryDNSWait == 1 {
+			// Plan 370: the fixed name is being re-pointed; the 3 min start
+			// once it answers the new entry (until = not known yet).
+			gr["dnsWait"], gr["until"], gr["waitingSub"] = true, int64(0), false
+		} else if d := h.lkEntryDomainOf(g.UserID); d != nil && d.HandedOut() {
+			gr["waitingSub"] = false // a sub pull does not end it (plan 370)
+		}
+		v["grace"] = gr
+	}
+	// Plan 370: the fixed 利群 entry name (admin view; users get it trimmed).
+	if ed := h.lkEntryDomainView(g, h.lkEntryDomainOf(g.UserID), entries, true); ed != nil {
+		v["entryDomain"] = ed
 	}
 	return v
 }
@@ -850,9 +862,21 @@ func (h *Handler) leikwanGrantSave(w http.ResponseWriter, r *http.Request) {
 	if old != nil && prevEntry != g.MainEntryNodeID {
 		// Plan 272: the old 主入口 stays open until the user refreshes a
 		// subscription (or 3 min, plan 364); only the entry right before this change.
-		g.PrevEntryNodeID, g.EntryChangedAt = prevEntry, time.Now().UnixMilli()
+		g.PrevEntryNodeID, g.EntryChangedAt, g.EntryDNSWait = prevEntry, time.Now().UnixMilli(), 0
 		if prevEntry == g.MainEntryNodeID || prevEntry <= 0 {
 			g.PrevEntryNodeID = 0
+		}
+		// Plan 370: the owner's clients dial the fixed entry name — the entry
+		// that stays open is the one its DNS answers now, and only from the
+		// moment the name answers the new 主入口 do the 3 min run.
+		if d := h.lkEntryDomainOf(g.UserID); d != nil && d.HandedOut() {
+			switch live := d.DNSNodeID; {
+			case live > 0 && live != g.MainEntryNodeID:
+				g.PrevEntryNodeID, g.EntryDNSWait = live, 1
+			case live == g.MainEntryNodeID && g.PrevEntryNodeID > 0:
+				// switched back before the re-point finished: the name never
+				// left this entry; the one just left keeps the plain 3 min
+			}
 		}
 	}
 	if req.Status != nil {
@@ -878,6 +902,8 @@ func (h *Handler) leikwanGrantSave(w http.ResponseWriter, r *http.Request) {
 		// too (the 60 s render cache kept serving the 利群 nodes)
 		h.leiKwanSubsChanged(g.UserID)
 	}
+	// Plan 370: reserve / re-point / pause the fixed entry name now.
+	h.lkEntryDomainKick()
 	n, _ := h.repo.CountLeiKwanRules(g.UserID)
 	names := h.repo.LeiKwanUserNames([]int64{g.UserID})
 	response.WriteJSON(w, response.OK(map[string]interface{}{"grant": h.leiKwanGrantView(*g, entries, n, names[g.UserID]), "movedRules": moved, "warnings": warnings}))
@@ -895,6 +921,7 @@ func (h *Handler) leikwanGrantDelete(w http.ResponseWriter, r *http.Request) {
 		leiKwanError(w, err)
 		return
 	}
+	h.lkEntryDomainKick() // plan 370: the name retires, its record goes
 	response.WriteJSON(w, response.OKEmpty())
 }
 
@@ -1145,6 +1172,9 @@ type leiKwanRuleCtx struct {
 	entryLock   bool
 	// Plan 310: latest host report (client rtt) of every shown entry.
 	rtts map[int64]*lkHostRtt
+	// Plan 370: user id → fixed 利群 entry name (viewer + rule owners).
+	domains map[int64]model.LeiKwanEntryDomain
+	viewer  int64
 }
 
 // leiKwanRuleContextFor (plan 301): the admin list shows every row on the
@@ -1179,6 +1209,7 @@ func (h *Handler) leiKwanRuleContextView(rules []model.LeiKwanRule, admin bool, 
 	}
 	if g, ok := c.grants[viewer]; ok && viewer > 0 && g.MainEntryNodeID > 0 {
 		c.viewerEntry = g.MainEntryNodeID
+		c.viewer = viewer
 	}
 	c.vendor = h.leiKwanVendorReports(rules, c.settingAccount)
 	ids, users := []int64{}, []int64{}
@@ -1217,6 +1248,10 @@ func (h *Handler) leiKwanRuleContextView(rules []model.LeiKwanRule, admin bool, 
 		}
 	}
 	c.users = h.repo.LeiKwanUserNames(users)
+	if c.viewer > 0 {
+		users = append(users, c.viewer)
+	}
+	c.domains, _ = h.repo.LeiKwanEntryDomainsOf(users) // plan 370 (one query)
 	c.expired = h.repo.LeiKwanUsersExpired(users, time.Now().UnixMilli())
 	// Plan 310: the shown entries' latest reports (one read, no writes).
 	shown := map[int64]bool{}
@@ -1262,7 +1297,7 @@ func (c *leiKwanRuleCtx) entryClosed(x model.LeiKwanRule) bool {
 	if !ok || g.MainEntryNodeID <= 0 || g.MainEntryNodeID == c.viewerEntry {
 		return false
 	}
-	return !(g.PrevEntryNodeID == c.viewerEntry && g.EntryChangedAt >= time.Now().Add(-lkEntryGrace).UnixMilli())
+	return !(g.PrevEntryNodeID == c.viewerEntry && lkGraceOpen(g, time.Now()))
 }
 
 func (h *Handler) leiKwanRuleView(x model.LeiKwanRule, c *leiKwanRuleCtx, admin bool) map[string]interface{} {
@@ -1363,7 +1398,17 @@ func (h *Handler) leiKwanRuleView(x model.LeiKwanRule, c *leiKwanRuleCtx, admin 
 		v["latencyNote"] = note
 	}
 	if e != nil {
-		ev := map[string]interface{}{"nodeId": e.ID, "nodeName": e.Name, "host": e.Host, "address": net.JoinHostPort(e.Host, strconv.Itoa(x.ListenPort)),
+		// Plan 370: the address clients get is the fixed entry name of the
+		// user whose 主入口 this is (host stays the IP: the App's tcpPing).
+		addrHost := e.Host
+		owner := x.UserID
+		if c.viewerEntry > 0 {
+			owner = c.viewer
+		}
+		if d := lkEntryAddrFor(c.domains, owner); d != "" {
+			addrHost = d
+		}
+		ev := map[string]interface{}{"nodeId": e.ID, "nodeName": e.Name, "host": e.Host, "address": net.JoinHostPort(strings.Trim(addrHost, "[]"), strconv.Itoa(x.ListenPort)),
 			// Plan 295: the 主入口's 在线 / 离线 (users see it too, no ⚠).
 			"online": e.Online}
 		if e.OfflineSince > 0 {
@@ -1475,6 +1520,9 @@ func (h *Handler) leikwanRuleList(w http.ResponseWriter, r *http.Request) {
 	if g, ok := c.grants[uid]; ok {
 		gv := h.leiKwanGrantView(g, c.entries, int64(len(leiKwanOwnRules(rules, uid))), "")
 		gv["backupFlow"] = leiKwanUserBackupFlow(c.allRefs, uid) // plan 271
+		if !admin {
+			h.lkGrantViewForUser(gv, g, c.entries)
+		}
 		result["grant"] = gv
 	}
 	// Plan 280: the user's 利群转发数 — the page shows 已用 x / N and greys
@@ -1569,6 +1617,9 @@ func (h *Handler) leikwanRuleOptions(w http.ResponseWriter, r *http.Request) {
 		if g != nil {
 			n, _ := h.repo.CountLeiKwanRules(owner)
 			out["grant"] = h.leiKwanGrantView(*g, entries, n, "")
+			if role != 0 {
+				h.lkGrantViewForUser(out["grant"].(map[string]interface{}), *g, entries)
+			}
 		}
 	}
 	if err := leiKwanGrantUsable(g); err != nil {
@@ -2059,6 +2110,7 @@ func (h *Handler) leikwanRuleLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serverIP := lkLocalHost
+	entry := lkLocalEntry()
 	if !req.Local {
 		n, err := h.repo.GetNodeRecord(g.MainEntryNodeID)
 		if err != nil || n == nil {
@@ -2066,9 +2118,11 @@ func (h *Handler) leikwanRuleLink(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		serverIP = n.ServerIP
+		// Plan 370: the owner's fixed entry name when handed out.
+		entry = &lkEntry{NodeID: n.ID, Host: serverIP, Name: n.Name, Domain: h.lkHandedOutDomain(x.UserID)}
 	}
-	addr := net.JoinHostPort(serverIP, strconv.Itoa(x.ListenPort))
-	out := map[string]interface{}{"address": addr}
+	addrHost := serverIP
+	out := map[string]interface{}{}
 	if req.Local {
 		out["entryName"] = lkLocalName
 	}
@@ -2076,17 +2130,30 @@ func (h *Handler) leikwanRuleLink(w http.ResponseWriter, r *http.Request) {
 		if ln, _, err := h.repo.LeiKwanLandingTarget(x.LandingNodeID); err == nil {
 			cp := *ln
 			cp.Name = x.Name
-			out["url"] = repo.LandingURL(cp, serverIP, x.ListenPort)
+			out["url"], addrHost = lkEntryURLOn(entry, func(host string) string { return repo.LandingURL(cp, host, x.ListenPort) })
+		} else if entry.Domain != "" {
+			addrHost = entry.Domain
 		}
 	} else if x.ExternalNodeID > 0 {
-		if node, err := h.leiKwanRuleNode(*x, strings.Trim(serverIP, "[]"), x.Name); err == nil {
+		e := &lkEntry{NodeID: entry.NodeID, Host: strings.Trim(serverIP, "[]"), Name: entry.Name, Domain: entry.Domain}
+		if node, usedName, err := lkEntryOn(e, func(host string) (sublink.Node, error) { return h.leiKwanRuleNode(*x, host, x.Name) }); err == nil {
 			out["url"] = sublink.ShareURI(node)
+			if usedName {
+				addrHost = entry.Domain
+			}
 		} else {
 			out["note"] = err.Error()
+			if entry.Domain != "" {
+				addrHost = entry.Domain
+			}
 		}
 	} else {
+		if entry.Domain != "" {
+			addrHost = entry.Domain // manual landing: only the address, on the name
+		}
 		out["note"] = "手动落地没有节点链接，只有入口地址"
 	}
+	out["address"] = net.JoinHostPort(strings.Trim(addrHost, "[]"), strconv.Itoa(x.ListenPort))
 	response.WriteJSON(w, response.OK(out))
 }
 

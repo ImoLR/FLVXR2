@@ -198,7 +198,7 @@ func (h *Handler) leiKwanEntryUses(ids map[int64]bool) (map[int64][]string, map[
 		if ids[g.MainEntryNodeID] {
 			uses[g.MainEntryNodeID] = append(uses[g.MainEntryNodeID], userLabel(g.UserID)+linesOf(g.UserID)+"的主入口")
 		}
-		if g.PrevEntryNodeID > 0 && g.PrevEntryNodeID != g.MainEntryNodeID && ids[g.PrevEntryNodeID] && g.EntryChangedAt >= graceFrom {
+		if g.PrevEntryNodeID > 0 && g.PrevEntryNodeID != g.MainEntryNodeID && ids[g.PrevEntryNodeID] && (g.EntryChangedAt >= graceFrom || g.EntryDNSWait == 1) {
 			// Plan 364: the grace is 3 min — the clock time alone reads better.
 			until := time.UnixMilli(g.EntryChangedAt + lkEntryGrace.Milliseconds()).In(time.FixedZone("UTC+8", 8*3600)).Format("15:04")
 			uses[g.PrevEntryNodeID] = append(uses[g.PrevEntryNodeID], userLabel(g.UserID)+"换主入口后的旧入口（宽限到 "+until+"）")

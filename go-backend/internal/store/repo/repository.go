@@ -390,6 +390,7 @@ func autoMigrateAll(db *gorm.DB) error {
 		&model.LeiKwanSetting{}, &model.LeiKwanHostState{}, // plan 266
 		&model.LeiKwanHost{}, // plan 269
 		&model.LeiKwanUsageSnapshot{}, // plan 273
+		&model.LeiKwanEntryDomain{},   // plan 370
 		&model.RedeemCode{},
 		&model.DiscountCode{},
 		&model.SubscriptionPackage{},

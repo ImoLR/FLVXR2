@@ -341,6 +341,11 @@ func (r *Repository) GetUserSubdomain(id int64) (*model.UserSubdomain, error) {
 func (r *Repository) UserSubdomainLabelTaken(label string) (bool, error) {
 	var n int64
 	err := r.db.Model(&model.UserSubdomain{}).Where("label = ?", label).Count(&n).Error
+	if err != nil || n > 0 {
+		return n > 0, err
+	}
+	// Plan 370: the 利群 entry names share the label space (never reused).
+	err = r.db.Model(&model.LeiKwanEntryDomain{}).Where("label = ?", label).Count(&n).Error
 	return n > 0, err
 }
 

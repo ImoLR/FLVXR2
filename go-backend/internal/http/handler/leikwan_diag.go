@@ -283,7 +283,7 @@ func (h *Handler) leiKwanDiagPrepare(r *http.Request) (*lkDiagJob, error) {
 	if j.local {
 		entryName = "手机"
 	}
-	path := map[string]interface{}{"entryName": j.entry.Name, "entryAddress": net.JoinHostPort(j.entry.Host, strconv.Itoa(x.ListenPort)),
+	path := map[string]interface{}{"entryName": j.entry.Name, "entryAddress": net.JoinHostPort(strings.Trim(j.entry.addr(), "[]"), strconv.Itoa(x.ListenPort)),
 		"lineName": j.line.Name, "routeLabel": j.line.RouteLabel, "local": j.local}
 	switch {
 	case x.LandingNodeID > 0:

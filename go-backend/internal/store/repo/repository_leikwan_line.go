@@ -577,7 +577,8 @@ func (r *Repository) SetLeiKwanRuleAllEntries(id int64, on bool) error {
 // EndLeiKwanGrantGrace ends the 换主入口 grace of a user whose subscription
 // was pulled at pulledAt (after the change); true when one ended (plan 272).
 func (r *Repository) EndLeiKwanGrantGrace(userID, pulledAt int64) (bool, error) {
-	res := r.db.Model(&model.LeiKwanGrant{}).Where("user_id = ? AND prev_entry_node_id > 0 AND entry_changed_at < ?", userID, pulledAt).
+	// Plan 370: never while the owner's entry name is still being re-pointed.
+	res := r.db.Model(&model.LeiKwanGrant{}).Where("user_id = ? AND prev_entry_node_id > 0 AND entry_dns_wait = 0 AND entry_changed_at < ?", userID, pulledAt).
 		UpdateColumn("prev_entry_node_id", 0)
 	return res.RowsAffected > 0, res.Error
 }
@@ -586,12 +587,13 @@ func (r *Repository) EndLeiKwanGrantGrace(userID, pulledAt int64) (bool, error) 
 // (plan 364: the 1-min light pass reads this; the UPDATE runs only on a hit).
 func (r *Repository) HasExpiredLeiKwanGrantGrace(cutoff int64) (bool, error) {
 	var ids []int64
-	err := r.db.Model(&model.LeiKwanGrant{}).Where("prev_entry_node_id > 0 AND entry_changed_at < ?", cutoff).Limit(1).Pluck("id", &ids).Error
+	err := r.db.Model(&model.LeiKwanGrant{}).Where("prev_entry_node_id > 0 AND entry_dns_wait = 0 AND entry_changed_at < ?", cutoff).Limit(1).Pluck("id", &ids).Error
 	return len(ids) > 0, err
 }
 
-// ExpireLeiKwanGrantGrace ends every grace that started before cutoff.
+// ExpireLeiKwanGrantGrace ends every grace that started before cutoff
+// (plan 370: a grace held for an entry name re-point is not counted yet).
 func (r *Repository) ExpireLeiKwanGrantGrace(cutoff int64) (int64, error) {
-	res := r.db.Model(&model.LeiKwanGrant{}).Where("prev_entry_node_id > 0 AND entry_changed_at < ?", cutoff).UpdateColumn("prev_entry_node_id", 0)
+	res := r.db.Model(&model.LeiKwanGrant{}).Where("prev_entry_node_id > 0 AND entry_dns_wait = 0 AND entry_changed_at < ?", cutoff).UpdateColumn("prev_entry_node_id", 0)
 	return res.RowsAffected, res.Error
 }

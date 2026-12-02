@@ -173,6 +173,12 @@ func (h *Handler) UserSubdomainKicker(next http.Handler) http.Handler {
 			return
 		}
 		path := r.URL.Path
+		// Plan 370: user / grant / order changes may pause, resume or retire
+		// a 利群 entry name (one channel send; the pass is cheap when idle).
+		if strings.HasPrefix(path, "/api/v1/user/") || strings.HasPrefix(path, "/api/v1/leikwan") ||
+			strings.HasPrefix(path, "/api/v1/order/") || strings.HasPrefix(path, "/api/v1/package/") || strings.HasPrefix(path, "/api/v1/billing/") {
+			h.lkEntryDomainKick()
+		}
 		if strings.HasPrefix(path, "/api/v1/node/user-subdomain/") || strings.HasPrefix(path, "/api/v1/node/user-access/") {
 			return // runs its own pass (plan 321: the orphan dry run must stay a dry run)
 		}
@@ -828,6 +834,12 @@ func (h *Handler) userSubCheckZone(ctx context.Context, providerID int64, zoneID
 	ours := map[string]bool{}
 	for _, n := range known {
 		ours[strings.ToLower(n.Domain)] = true
+	}
+	// Plan 370: the 利群 entry names are the panel's too.
+	if lk, err := h.repo.ListLeiKwanEntryDomains(true); err == nil {
+		for _, n := range lk {
+		ours[strings.ToLower(n.Domain)] = true
+		}
 	}
 	for _, rec := range records {
 		name := strings.ToLower(strings.TrimSuffix(rec.Name, "."))

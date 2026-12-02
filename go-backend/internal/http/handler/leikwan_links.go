@@ -37,6 +37,17 @@ type lkEntry struct {
 	NodeID int64
 	Host   string
 	Name   string
+	// Domain (plan 370): the user's fixed 利群 entry name when handed out
+	// ("" = not ready: Host as before). Never set for 手机本地.
+	Domain string
+}
+
+// addr: what clients are given — the fixed name, else the IP.
+func (e *lkEntry) addr() string {
+	if e.Domain != "" {
+		return e.Domain
+	}
+	return e.Host
 }
 
 // leiKwanUserEntry: the 主入口 of a user's grant (nil = no grant / node).
@@ -49,7 +60,7 @@ func (h *Handler) leiKwanUserEntry(userID int64) *lkEntry {
 	if err != nil || n == nil || strings.TrimSpace(n.ServerIP) == "" {
 		return nil
 	}
-	return &lkEntry{NodeID: n.ID, Host: strings.Trim(strings.TrimSpace(n.ServerIP), "[]"), Name: n.Name}
+	return &lkEntry{NodeID: n.ID, Host: strings.Trim(strings.TrimSpace(n.ServerIP), "[]"), Name: n.Name, Domain: h.lkHandedOutDomain(userID)}
 }
 
 // leiKwanRehost points a copied upstream at host:port. A node that was
@@ -136,6 +147,9 @@ func leiKwanSubNodeName(line model.LeiKwanLine, x model.LeiKwanRule) string {
 // render; a user has at most a handful of rules).
 type lkSubData struct {
 	granted bool
+	// named (plan 370): the 利群 nodes went out on the owner's fixed entry
+	// name — a pull of them says nothing about 换主入口 (no grace end).
+	named   bool
 	rules   []model.LeiKwanRule
 	nodes   map[int64]sublink.Node
 	reasons map[int64]string
@@ -173,11 +187,14 @@ func (h *Handler) leiKwanSubLoadAt(userID int64, at *lkEntry) *lkSubData {
 			d.reasons[x.ID] = "主入口未定"
 			continue
 		}
-		n, err := h.leiKwanRuleNode(x, entry.Host, leiKwanSubNodeName(d.lines[x.LineID], x))
+		x := x
+		name := leiKwanSubNodeName(d.lines[x.LineID], x)
+		n, usedName, err := lkEntryOn(entry, func(host string) (sublink.Node, error) { return h.leiKwanRuleNode(x, host, name) })
 		if err != nil {
 			d.reasons[x.ID] = err.Error()
 			continue
 		}
+		d.named = d.named || usedName
 		d.nodes[x.ID] = n
 	}
 	return d
@@ -459,16 +476,21 @@ func (h *Handler) leiKwanLandingLinks(n model.LandingNode) []map[string]interfac
 		if lines[x.LineID].Name == "" {
 			name = x.Name + " · " + entry.Name
 		}
-		node, err := h.leiKwanRuleNode(x, entry.Host, x.Name)
+		x := x
+		node, usedName, err := lkEntryOn(entry, func(host string) (sublink.Node, error) { return h.leiKwanRuleNode(x, host, x.Name) })
 		if err != nil {
 			continue
 		}
+		host := entry.Host
+		if usedName {
+			host = entry.Domain // plan 370: the fixed entry name
+		}
 		v := map[string]interface{}{"name": name, "kind": "leikwan", "leikwanRuleId": x.ID, "ruleName": x.Name,
-			"address": net.JoinHostPort(entry.Host, strconv.Itoa(x.ListenPort)), "url": sublink.ShareURI(node)}
+			"address": net.JoinHostPort(host, strconv.Itoa(x.ListenPort)), "url": sublink.ShareURI(node)}
 		if ln, s, err := h.repo.LeiKwanLandingTarget(x.LandingNodeID); err == nil && ln != nil {
 			cp := *ln
 			cp.Name = x.Name
-			v["clash"], v["surge"], v["surgeNote"] = repo.LandingClientConfigAt(cp, s, entry.Host, x.ListenPort)
+			v["clash"], v["surge"], v["surgeNote"] = repo.LandingClientConfigAt(cp, s, host, x.ListenPort)
 		}
 		out = append(out, v)
 	}

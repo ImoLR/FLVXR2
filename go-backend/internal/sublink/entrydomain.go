@@ -80,3 +80,8 @@ func entryNameFixed(n Node) bool {
 	}
 	return true
 }
+
+// EntryNameSafe (plan 370): the node's server field may become a domain
+// without changing anything else on the wire (TLS server name / WebSocket /
+// gRPC host do not default to the server address).
+func EntryNameSafe(n Node) bool { return entryNameFixed(n) }

@@ -52,6 +52,11 @@ type LeiKwanGrant struct {
 	// after EntryChangedAt, or 3 min (plan 364; was 24 h); 0 = no grace running.
 	PrevEntryNodeID int64 `gorm:"not null;default:0" json:"prevEntryNodeId"`
 	EntryChangedAt  int64 `gorm:"not null;default:0" json:"entryChangedAt"`
+	// EntryDNSWait (plan 370): 1 = the owner's fixed entry name is being
+	// re-pointed to the new 主入口; the grace is held (old entry open) until
+	// the zone's authoritative servers answer the new target, then the 3 min
+	// run from that moment (EntryChangedAt is reset to it).
+	EntryDNSWait int `gorm:"column:entry_dns_wait;not null;default:0" json:"entryDnsWait"`
 }
 
 func (LeiKwanGrant) TableName() string { return "leikwan_grant" }
@@ -200,3 +205,63 @@ type LeiKwanUsageSnapshot struct {
 }
 
 func (LeiKwanUsageSnapshot) TableName() string { return "leikwan_usage_snapshot" }
+
+// LeiKwanEntryDomain (plan 370) is one 利群 user's fixed entry name
+// `<label>.<zone>`: a CNAME to the current 主入口's DDNS main domain (A = the
+// entry's IPv4 when it has none), TTL 60, DNS only. Subscriptions and links
+// carry the name, so 换主入口 only re-points the record and no client config
+// changes. A row is one name and is never deleted: a retired row keeps its
+// label from ever being handed out again (plan 303 semantics).
+const (
+	LeiKwanEntryDomainActive  = "active"  // record wanted
+	LeiKwanEntryDomainPaused  = "paused"  // record deleted, name kept (grant / user 停用, 到期)
+	LeiKwanEntryDomainRetired = "retired" // record deleted, name never used again
+
+	LeiKwanEntryDomainReasonGrantOff    = "grant_off"     // 授权停用
+	LeiKwanEntryDomainReasonDisabled    = "disabled"      // user 停用
+	LeiKwanEntryDomainReasonExpired     = "expired"       // user 到期
+	LeiKwanEntryDomainReasonGrantGone   = "grant_deleted" // 授权删除
+	LeiKwanEntryDomainReasonUserDeleted = "user_deleted"
+)
+
+type LeiKwanEntryDomain struct {
+	ID         int64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID     int64  `gorm:"column:user_id;not null;index" json:"userId"`
+	Label      string `gorm:"type:varchar(32);not null;uniqueIndex:idx_leikwan_entry_domain_label" json:"label"`
+	Domain     string `gorm:"type:varchar(253);not null;default:''" json:"domain"`
+	ProviderID int64  `gorm:"column:provider_id;not null;default:0" json:"providerId"`
+	ZoneID     string `gorm:"column:zone_id;type:varchar(64);not null;default:''" json:"-"`
+	RecordID   string `gorm:"column:record_id;type:varchar(64);not null;default:''" json:"-"`
+	// RecordType / Target / TargetNodeID: the record last written and
+	// API-verified ("" = no record).
+	RecordType   string `gorm:"column:record_type;type:varchar(8);not null;default:''" json:"recordType"`
+	Target       string `gorm:"type:varchar(253);not null;default:''" json:"target"`
+	TargetNodeID int64  `gorm:"column:target_node_id;not null;default:0" json:"targetNodeId"`
+	// DNSTarget / DNSNodeID / DNSAt: what the zone's authoritative servers
+	// were last seen answering (the entry clients resolve to now).
+	DNSTarget string `gorm:"column:dns_target;type:varchar(253);not null;default:''" json:"dnsTarget"`
+	DNSNodeID int64  `gorm:"column:dns_node_id;not null;default:0" json:"dnsNodeId"`
+	DNSAt     int64  `gorm:"column:dns_at;type:bigint;not null;default:0" json:"dnsAt"`
+	State     string `gorm:"type:varchar(16);not null;default:'active';index" json:"state"`
+	Reason    string `gorm:"type:varchar(16);not null;default:''" json:"reason"`
+	// Status: pending | synced | failed | capped (plan 303 values).
+	Status      string `gorm:"type:varchar(16);not null;default:'pending'" json:"status"`
+	LastError   string `gorm:"column:last_error;type:varchar(255);not null;default:''" json:"lastError"`
+	LastSyncAt  int64  `gorm:"column:last_sync_at;type:bigint;not null;default:0" json:"lastSyncAt"`
+	FailCount   int    `gorm:"column:fail_count;not null;default:0" json:"failCount"`
+	NextRetryAt int64  `gorm:"column:next_retry_at;type:bigint;not null;default:0" json:"nextRetryAt"`
+	// ReadyAt: first time the authoritative servers answered the name (0 =
+	// fresh: never handed out). A name ready once stays handed out.
+	ReadyAt     int64 `gorm:"column:ready_at;type:bigint;not null;default:0" json:"readyAt"`
+	RetiredAt   int64 `gorm:"column:retired_at;type:bigint;not null;default:0" json:"retiredAt"`
+	CreatedTime int64 `gorm:"column:created_time;type:bigint;not null;default:0" json:"createdTime"`
+	UpdatedTime int64 `gorm:"column:updated_time;type:bigint;not null;default:0" json:"updatedTime"`
+}
+
+func (LeiKwanEntryDomain) TableName() string { return "leikwan_entry_domain" }
+
+// HandedOut: subscriptions and links carry the name (active, record there,
+// answered by the authoritative servers at least once).
+func (d LeiKwanEntryDomain) HandedOut() bool {
+	return d.State == LeiKwanEntryDomainActive && d.ReadyAt > 0 && d.RecordID != ""
+}

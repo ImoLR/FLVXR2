@@ -390,3 +390,53 @@ func (c *Client) ZoneUsage(ctx context.Context, zoneID string) (ZoneUsage, error
 	_, err := c.do(ctx, http.MethodGet, "/zones/"+url.PathEscape(zoneID)+"/dns_records/usage", nil, nil, &out)
 	return out, err
 }
+
+// ---- 利群固定入口域名 (plan 370) ----
+
+// EntryRecordComment marks the 利群 entry names. It starts with the 303
+// comment, so zone listings count them as panel user records too.
+const EntryRecordComment = UserRecordComment + " leikwan-entry"
+
+// EntryRecordTTL: a 换主入口 reaches clients within a minute.
+const EntryRecordTTL = 60
+
+// IsEntryRecord: a record written for a 利群 entry name.
+func IsEntryRecord(r Record) bool { return r.Comment == EntryRecordComment }
+
+// CreateEntryRecord creates `name CNAME|A content` (DNS only, TTL 60).
+func (c *Client) CreateEntryRecord(ctx context.Context, zoneID, recordType, name, content string) (Record, error) {
+	var out Record
+	_, err := c.do(ctx, http.MethodPost, "/zones/"+url.PathEscape(zoneID)+"/dns_records", nil,
+		recordWrite{Type: strings.ToUpper(recordType), Name: strings.ToLower(name), Content: strings.ToLower(content), TTL: EntryRecordTTL, Proxied: false, Comment: EntryRecordComment}, &out)
+	return out, err
+}
+
+// UpdateEntryRecord re-points an entry name (type may change CNAME ↔ A).
+func (c *Client) UpdateEntryRecord(ctx context.Context, zoneID, recordID, recordType, name, content string) (Record, error) {
+	var out Record
+	_, err := c.do(ctx, http.MethodPut, "/zones/"+url.PathEscape(zoneID)+"/dns_records/"+url.PathEscape(recordID), nil,
+		recordWrite{Type: strings.ToUpper(recordType), Name: strings.ToLower(name), Content: strings.ToLower(content), TTL: EntryRecordTTL, Proxied: false, Comment: EntryRecordComment}, &out)
+	return out, err
+}
+
+// ErrNotEntryRecord: the record id now holds something the panel did not write.
+var ErrNotEntryRecord = errors.New("这条 Cloudflare 记录不是面板创建的利群入口域名，未删除")
+
+// DeleteEntryRecord deletes an entry name after reading it back: it must
+// still be a CNAME / A of that name with the entry comment. Gone = deleted.
+func (c *Client) DeleteEntryRecord(ctx context.Context, zoneID, recordID, name string) error {
+	cur, err := c.GetRecord(ctx, zoneID, recordID)
+	if err != nil {
+		if IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if (cur.Type != "CNAME" && cur.Type != "A") || !strings.EqualFold(strings.TrimSuffix(cur.Name, "."), name) || !IsEntryRecord(cur) {
+		return ErrNotEntryRecord
+	}
+	if err := c.DeleteRecord(ctx, zoneID, recordID); err != nil && !IsNotFound(err) {
+		return err
+	}
+	return nil
+}

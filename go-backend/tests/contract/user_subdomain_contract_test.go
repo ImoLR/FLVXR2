@@ -160,6 +160,9 @@ func (f *usFakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.writes++
 		id := f.add(body["type"].(string), body["name"].(string), body["content"].(string), fmt.Sprint(body["comment"]))
+		if ttl, ok := body["ttl"].(float64); ok {
+			f.recs[id]["ttl"] = int(ttl) // plan 370 writes TTL 60
+		}
 		ok(f.recs[id], nil)
 	case strings.HasPrefix(p, "/zones/z1/dns_records/"):
 		id := strings.TrimPrefix(p, "/zones/z1/dns_records/")
@@ -178,6 +181,9 @@ func (f *usFakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.writes++
 			for _, k := range []string{"type", "name", "content", "comment"} {
 				rec[k] = body[k]
+			}
+			if ttl, ok := body["ttl"].(float64); ok {
+				rec["ttl"] = int(ttl)
 			}
 			ok(rec, nil)
 		case http.MethodDelete:

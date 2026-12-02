@@ -403,10 +403,10 @@ type lkGen struct {
 func (h *Handler) newLKGen() (*lkGen, error) {
 	g := &lkGen{lines: map[int64]model.LeiKwanLine{}, backups: map[int64]string{}, byAddr: map[string]int64{}, keys: map[int64]*lkKeyEntry{}, protoOK: map[int64]bool{}, blocked: map[int64]bool{}, mainEntry: map[int64]int64{}, graceEntry: map[int64]int64{}}
 	if grants, err := h.repo.ListLeiKwanGrants(); err == nil {
-		cutoff := time.Now().Add(-lkEntryGrace).UnixMilli()
+		now := time.Now()
 		for _, gr := range grants {
 			g.mainEntry[gr.UserID] = gr.MainEntryNodeID
-			if gr.PrevEntryNodeID > 0 && gr.EntryChangedAt >= cutoff {
+			if lkGraceOpen(gr, now) { // plan 370: held while the entry name re-points
 				g.graceEntry[gr.UserID] = gr.PrevEntryNodeID
 			}
 		}

@@ -75,6 +75,9 @@ func (h *Handler) StartBackgroundJobs() {
 	// Plan 303: 用户专属域名 (kicks + every 10 min; idle = 2 COUNT queries).
 	h.jobsWG.Add(1)
 	go h.runUserSubdomainLoop(ctx)
+	// Plan 370: 利群固定入口域名 (kicks + every 10 min; idle = 2 COUNT queries).
+	h.jobsWG.Add(1)
+	go h.runLeiKwanEntryDomainLoop(ctx)
 	// Plan 337: rule alerts → admin Telegram (one pass every 5 min).
 	h.jobsWG.Add(1)
 	go h.runRuleAlertLoop(ctx)

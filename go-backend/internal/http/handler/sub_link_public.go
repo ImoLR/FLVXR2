@@ -36,6 +36,9 @@ type subRender struct {
 	// leikwan (plan 276, F03): the owner's 利群 nodes in this body — only a
 	// pull that carries at least one ends a 换主入口 grace.
 	leikwan int
+	// lkNamed (plan 370): those nodes carry the owner's fixed entry name, so
+	// the pull does not end a 换主入口 grace (the address never changed).
+	lkNamed bool
 	subID   int64
 	userID  int64
 	at      time.Time
@@ -223,6 +226,7 @@ func (h *Handler) subRenderFor(ctx context.Context, s *model.UserSubscription, f
 		h.subLinkResolve(s.UserID, routing)
 	}
 	v := &subRender{key: key, subID: s.ID, userID: s.UserID, at: time.Now(), leikwan: lkNodes}
+	v.lkNamed = lkNodes > 0 && d.leikwan != nil && d.leikwan.named
 	switch format {
 	case sublink.FormatSingBox:
 		v.body, v.nodes = sublink.SingBoxRouted(nodes, s.RuleMode, origin, routing)
@@ -448,9 +452,10 @@ func (h *Handler) subPublic(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Content-Length", strconv.Itoa(len(body)))
 	_, _ = w.Write(body)
 	h.subMarkPulled(s.ID, client.Label, v.nodes, now)
-	if v.leikwan > 0 && !s.EntryLocal() {
+	if v.leikwan > 0 && !s.EntryLocal() && !v.lkNamed {
 		// plan 272: ends a 换主入口 grace (276: only with 利群 nodes; 297: not
-		// from a 手机本地 sub, whose nodes are not on the new 主入口)
+		// from a 手机本地 sub, whose nodes are not on the new 主入口; 370: not
+		// when they carry the fixed entry name — its DNS decides the grace)
 		h.leiKwanSubPulled(s.UserID, now)
 	}
 }
