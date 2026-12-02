@@ -19,5 +19,17 @@ User 12-02 20:40 TW: 「把管理员也跟用户一样：换了订阅之后旧�
 - [x] 4. Frontend: drop `ownerAdmin` (api types, AllEntriesPill, grant-dialog notes); admin own grant shows
       the amber 换主入口 notice (GraceNotice) like the user page
 - [x] 5. Tests: plan 297 "admin not locked" → "admin locked like users"; all_entries still exempts; 手机本地 unaffected
-- [ ] 6. Gates: go build, vet, handler tests, SQLite contract; tsc, eslint, npm run build
-- [ ] 7. Commit + push branch
+- [x] 6. Gates: go build, vet, handler tests, SQLite contract; tsc, eslint, npm run build
+- [x] 7. Commit + push branch
+
+## Results
+- Code commit 6549ea4f (12 files). Backend: `lkGen.admins`, `Repository.AdminUserIDs`, `ownerAdmin` (grant + rule
+  views) removed; `entryLocked` / `entryClosed` no admin skip. Grant save and the sub-pull grace end had no admin skip
+  (unchanged). Frontend: `ownerAdmin` gone; admin rows get the normal 所有入口可用 / 仅主入口 pill; grant dialog grace note
+  as for users; `GraceNotice` moved to entry-state.tsx and shown on the admin page (desktop + H5) for the admin's own grant.
+- Gates: go build + vet ok; `go test ./internal/...` ok; SQLite contract `./tests/contract/...` ok (225 s, no flake this
+  run); plan 297 tests flipped (phone-local: admin held, all_entries exempts, admin 换主入口 grace ended by a sub pull;
+  diagnose: admin rule open only on its 主入口 58). tsc 0, eslint 0 (leikwan + api), `npm run build` ok.
+  CI Build Check 46886612999 green (frontend, backend, agent, PG contract).
+- Read-only preview of the new dist on prod data (fork.195 backend): desktop admin rows 广港/沪日/广台 Hinet/福台 Hinet
+  「所有入口可用」, 广台 Seednet/福台 Seednet/京德 「仅主入口」; fork.195 dist showed no pill on any admin row.
