@@ -1,5 +1,6 @@
 import { AnimatedPage } from "@/components/animated-page";
 import { LeiKwanAdminView } from "@/pages/leikwan/panel/admin-page";
+import { LkBottomFiller } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanUserView } from "@/pages/leikwan/panel/user-page";
 import { isAdmin } from "@/utils/auth";
 
@@ -13,6 +14,9 @@ export default function LeiKwanPage() {
   return (
     <AnimatedPage className="px-3 py-6 lg:px-7 lg:py-6">
       {isAdmin() ? <LeiKwanAdminView /> : <LeiKwanUserView />}
+      {/* Plan 355: blank end of the page, only while a close near the
+          bottom needs it (lk-accordion). */}
+      <LkBottomFiller />
     </AnimatedPage>
   );
 }

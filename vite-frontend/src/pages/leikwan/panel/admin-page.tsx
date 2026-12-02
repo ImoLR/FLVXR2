@@ -14,7 +14,14 @@ import type {
 } from "@/api/leikwan-line";
 import type { LeiKwanHostItem } from "@/pages/leikwan/panel/host-manage";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -74,7 +81,9 @@ import {
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
 import {
+  dropLkFiller,
   type LkAccItem,
+  trimLkFiller,
   useLkAccordion,
 } from "@/pages/leikwan/panel/lk-accordion";
 import {
@@ -825,6 +834,11 @@ export function LeiKwanAdminView() {
     void load();
   }, [load]);
   usePullToRefresh(load);
+  // Plan 355: the bottom filler (lk-accordion) does not follow a tab switch;
+  // after any other re-render (data reload) only its part below the screen
+  // goes — what is on screen never moves.
+  useLayoutEffect(() => dropLkFiller(), [tab]);
+  useLayoutEffect(() => trimLkFiller());
   // Plan 273: the card follows the 5 min vendor reads while the page is open
   // (a panel-memory read, never a vendor call).
   useEffect(() => {

@@ -1,6 +1,12 @@
 import type { LeiKwanRule, LeiKwanRuleList } from "@/api/leikwan-line";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Copy, Link2, Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -22,7 +28,10 @@ import {
   LkField,
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
-import { useLkAccordion } from "@/pages/leikwan/panel/lk-accordion";
+import {
+  trimLkFiller,
+  useLkAccordion,
+} from "@/pages/leikwan/panel/lk-accordion";
 import {
   BlockedPill,
   BackupFlowPill,
@@ -175,6 +184,9 @@ export function LeiKwanUserView() {
     void load();
   }, [load]);
   usePullToRefresh(load);
+  // Plan 355: after a re-render (data reload) the bottom filler keeps only
+  // its part on screen.
+  useLayoutEffect(() => trimLkFiller());
 
   const actions = useLeiKwanRuleActions({
     admin: false,

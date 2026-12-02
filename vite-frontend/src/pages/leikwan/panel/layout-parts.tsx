@@ -4,14 +4,24 @@ import { useRef } from "react";
 import { ChevronRight, Minus, Plus } from "lucide-react";
 
 import { HelpTip } from "@/components/help-tip";
-import { useKeepInPlace } from "@/hooks/use-keep-in-place";
+import { lkFillerRef, useLkKeep } from "@/pages/leikwan/panel/lk-accordion";
 
 // Plan 270: small layout pieces of the 利群汇聚 page (approved design
 // /leikwan-redesign/): the white card, the H5 tab pills and the H5 ＋/− card
 // row (blue ＋ closed, red − open, details under a dashed line; one open per
 // list; plan 351: the tapped row stays where it was; plan 353: lists use
 // useLkAccordion — a row above that cannot collapse without a jump stays open
-// until it is off-screen).
+// until it is off-screen; plan 355: closing a row near the page bottom does
+// not move it either — LkBottomFiller).
+
+/**
+ * Plan 355: the blank end of the 利群 page (height 0 unless a close near the
+ * bottom needs it; lk-accordion sets and shrinks it). Not inside a space-y
+ * container, so it adds nothing to the layout while empty.
+ */
+export function LkBottomFiller() {
+  return <div ref={lkFillerRef} aria-hidden="true" data-lk-filler="" />;
+}
 
 export function LkCard({
   children,
@@ -155,14 +165,15 @@ export function LkExpandCard({
   // Plan 351: a tap keeps this row under the finger — instant, before paint,
   // no glide. Plan 353: rows of a one-open list hand the tap to the list.
   const rowRef = useRef<HTMLDivElement>(null);
-  const keep = useKeepInPlace();
+  const keep = useLkKeep();
   const toggle = () => {
     if (onTap) {
       onTap(rowRef.current);
 
       return;
     }
-    keep(rowRef.current);
+    // Plan 355: closing near the page bottom keeps the row still too.
+    keep(rowRef.current, open);
     onToggle?.();
   };
 
