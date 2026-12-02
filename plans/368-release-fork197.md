@@ -26,8 +26,14 @@ Branch: `maintenance/3.0.27-fork.197-grace-scroll-onedir`, worktree `/root/proje
 - [x] Worktree + branch, merge 364 (conflict resolved), merge 365
 - [x] Gates: go vet ok, SQLite ./... 30/30 ok, grace tests -race ok (incl. new admin test), tsc 0, eslint 0, npm build ok
 - [x] Push branch, CI green (46899788425: backend, PG contract, frontend, agent)
-- [ ] Tag 3.0.27-fork.197, Images green, release Latest, 10 assets, PINNED/REPO, gost sha256
-- [ ] Pre-swap: baseline (states, subs, light check), 利群 grants inside a grace (read-only)
-- [ ] Swap + backup/rollback dir, prune to 2 newest
-- [ ] Post checks: states, redeploys, logs 15 min + runtime:, subs, light check, grace ended, UI read-only
-- [ ] Ledger, memories, summary; worktrees removed
+- [x] Tag 3.0.27-fork.197 → 9536932e; Images 46900183942 green (frontend job rerun once: Docker Hub connection reset in buildx setup), Latest, not prerelease, 10 assets = fork.196 set, PINNED/REPO ok, compose :3.0.27-fork.197, gost sha256 ok
+- [x] Pre-swap: baseline (states, subs 130, 6-forward light check, nft, probe); 利群 grants inside a grace: none (only imolr's grant, prev entry empty) — re-checked right before the swap
+- [x] Swap 22:37:53–22:38:01 TW (work/deploy-197.sh); rollback /opt/flvx-svc/rollback/pre-fork197-20261202T143752Z (→ fork.196); prune: pre-fork195 + fork.194 images removed; no AutoMigrate diff (model/repo diff = comments + one read query)
+- [x] Post checks: states identical (NexKR revision +2), 31 redeploys — node 47 AWS HK ListServices timeout → tunnel 4 exit :10033 dropped (~22:38:27–22:41 TW, best-path failed over to Datawave HK 2 22:39:09) → fixed by tunnel 4 重新部署, all 6 tunnel-4 forwards + tunnels 74/88 diagnose ok; 0 panic; probe identical; subs 130/130 byte-identical (last_pull restored on 10); light check = before; 利群 only counter columns; nft unchanged (no grace running); UI read-only ui197.cjs: phone editor one scroller, desktop editor identical, 利群 taps Δy 0 (desktop right column shift 232 px = fork.196, open point)
+- [x] Ledger (364 + 365 → 已发布 fork.197, header line), memories (fork-release-and-deploy, leikwan-diagnose, leikwan-accordion-defer-353, sub-link-design + MEMORY.md), summary; worktrees flvxx-364 / flvxx-365 / flvxx-197 removed
+
+## Release results (12-02 TW)
+- Tag 3.0.27-fork.197 → 9536932e. CI 46899788425, Images 46900183942.
+- Swap 22:37:53–22:38:01 TW. Rollback: `/opt/flvx-svc/rollback/pre-fork197-20261202T143752Z/rollback.sh`.
+- Side effect fixed: AWS HK agent slow right after the swap → full redeploy dropped tunnel 4's AWS HK exit
+  (the panel's redeploy-retry 22:40:07 timed out too) → `tunnel/batch-redeploy [4]` at ~22:40 TW restored it.
