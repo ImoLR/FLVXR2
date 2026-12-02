@@ -49,7 +49,7 @@ type LeiKwanGrant struct {
 	UpdatedTime int64 `gorm:"not null;default:0" json:"updatedTime"`
 	// Plan 272 换主入口宽限: the 主入口 before the last change stays open (when
 	// the global 「只开主入口」 is on) until the user pulled a subscription
-	// after EntryChangedAt, or 24 h; 0 = no grace running.
+	// after EntryChangedAt, or 3 min (plan 364; was 24 h); 0 = no grace running.
 	PrevEntryNodeID int64 `gorm:"not null;default:0" json:"prevEntryNodeId"`
 	EntryChangedAt  int64 `gorm:"not null;default:0" json:"entryChangedAt"`
 }
@@ -175,7 +175,7 @@ type LeiKwanGlobalAccel struct {
 	// window (default off).
 	NightOnly bool `json:"nightOnly,omitempty"`
 	// Plan 272 「只开主入口」: a rule's port is blocked on the 利群入口 hosts
-	// that are not its owner's 主入口 (old entry: grace until a sub pull / 24 h;
+	// that are not its owner's 主入口 (old entry: grace until a sub pull / 3 min;
 	// rules with AllEntries stay open everywhere). Off by default.
 	EntryLock bool `json:"entryLock,omitempty"`
 }

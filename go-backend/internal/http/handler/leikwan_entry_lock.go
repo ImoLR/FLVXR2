@@ -3,7 +3,7 @@ package handler
 // Plan 272 「只开主入口」: with the global switch on, a 利群 rule's port is
 // blocked (nft, by the entry agent's existing block list) on the 利群入口
 // hosts that are not the owner's 主入口. After a 主入口 change the old entry
-// stays open until the owner pulls any subscription, or 24 h. Rules with
+// stays open until the owner pulls any subscription, or 3 min (plan 364). Rules with
 // 「所有利群入口都可用」 (admin only) stay open on every entry host.
 
 import (

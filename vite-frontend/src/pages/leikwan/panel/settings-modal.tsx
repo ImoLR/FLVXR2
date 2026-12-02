@@ -323,8 +323,9 @@ export function LeiKwanSettingsModal({
                       只开主入口
                     </LabeledSwitch>
                     <HelpTip label="只开主入口">
-                      打开后，利群转发只在转发主人的主入口机上能连；换主入口后旧入口保留到刷新订阅或
-                      24 小时。个别转发可在转发行设成「所有入口可用」。
+                      打开后，利群转发只在转发主人的主入口机上能连；换主入口后旧入口保留到用户刷新任一订阅（最多
+                      3
+                      分钟），然后停用。个别转发可在转发行设成「所有入口可用」。
                     </HelpTip>
                   </div>
                   <p className="mt-1 text-xs text-default-500">

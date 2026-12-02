@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Check, ChevronLeft, GripVertical, Plus, X } from "lucide-react";
 import {
@@ -457,6 +457,19 @@ export function SubEditor({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<"pool" | "selected" | "routing">("pool");
+  // Plan 364 (H5): the whole editor is one scroller; a tab tap while scrolled
+  // past the tab bar starts the new list at its top.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const tabsAnchorRef = useRef<HTMLDivElement>(null);
+  const [tabJump, setTabJump] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const anchor = tabsAnchorRef.current;
+
+    if (!tabJump || !el || !anchor) return;
+    if (el.scrollTop > anchor.offsetTop) el.scrollTop = anchor.offsetTop;
+  }, [tabJump]);
   const [view, setView] = useState<"nodes" | "routing">("nodes");
   const [saving, setSaving] = useState(false);
   const [routing, setRouting] = useState<SubRouteEntry[]>([]);
@@ -872,8 +885,14 @@ export function SubEditor({
       ]),
   ];
 
+  // Plan 364: on H5 the lists have no scroll area of their own (natural
+  // height inside the editor's one scroller); overflow-clip keeps the rounded
+  // box without breaking the sticky group headers.
+  const columnBox = isH5
+    ? "flex flex-col overflow-hidden rounded-2xl border border-divider supports-[overflow:clip]:overflow-clip"
+    : "flex min-h-0 flex-col overflow-hidden rounded-2xl border border-divider";
   const poolColumn = (
-    <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-divider">
+    <div className={columnBox} data-sub-pool-list="">
       <div className="space-y-2 border-b border-divider bg-default-50 px-3 py-2.5 dark:bg-default-100/40">
         {!isH5 && (
           <div className="flex items-center justify-between">
@@ -906,9 +925,7 @@ export function SubEditor({
           ))}
         </div>
       </div>
-      <div
-        className={`overflow-y-auto ${isH5 ? "flex-1" : "max-h-[52vh] min-h-[320px]"}`}
-      >
+      <div className={isH5 ? "" : "max-h-[52vh] min-h-[320px] overflow-y-auto"}>
         {visibleGroups.map((g) => {
           const follow = g.source
             ? followed.has(g.source.id)
@@ -922,7 +939,9 @@ export function SubEditor({
 
           return (
             <div key={g.key}>
-              <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-divider bg-default-100 px-3 py-1.5 text-[13px] font-semibold dark:bg-default-50">
+              <div
+                className={`sticky ${isH5 ? "top-12" : "top-0"} z-[1] flex items-center gap-2 border-b border-divider bg-default-100 px-3 py-1.5 text-[13px] font-semibold dark:bg-default-50`}
+              >
                 <span className="min-w-0 truncate">
                   {isH5
                     ? g.source
@@ -1125,7 +1144,7 @@ export function SubEditor({
   );
 
   const selectedColumn = (
-    <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-divider">
+    <div className={columnBox} data-sub-selected-list="">
       {!isH5 && (
         <div className="flex items-center justify-between border-b border-divider bg-default-50 px-3 py-2.5 dark:bg-default-100/40">
           <span className="text-sm font-semibold">
@@ -1145,9 +1164,7 @@ export function SubEditor({
           个，如需更多请联系管理员
         </p>
       )}
-      <div
-        className={`overflow-y-auto ${isH5 ? "flex-1" : "max-h-[52vh] min-h-[320px]"}`}
-      >
+      <div className={isH5 ? "" : "max-h-[52vh] min-h-[320px] overflow-y-auto"}>
         {selected.length === 0 ? (
           <p className="p-6 text-center text-sm text-default-400">
             {isH5
@@ -1310,80 +1327,97 @@ export function SubEditor({
       <>
         <Modal isOpen size="full" onOpenChange={(o) => !o && onClose()}>
           <ModalContent className="flex flex-col gap-0 overflow-hidden p-0">
-            <div className="flex items-center gap-1 px-3 pb-2 pt-3">
-              <button
-                aria-label="返回"
-                className="p-1"
-                type="button"
-                onClick={onClose}
-              >
-                <ChevronLeft size={20} />
-              </button>
-              <span className="truncate text-base font-semibold">
-                {sub ? `编辑「${sub.name}」` : "新建订阅"}
-              </span>
-            </div>
-            <div className="space-y-2 px-3 pb-2">
-              <Input
-                aria-label="名称"
-                placeholder="名称（客户端里显示为订阅名）"
-                size="sm"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <div className="space-y-1.5">
-                <Seg
-                  stacked
-                  label="客户端"
-                  options={FORMATS}
-                  value={format}
-                  onChange={setFormat}
+            {/* Plan 364: one scroller for the whole editor — the settings
+                scroll away, the tab bar sticks, the list gets the screen. */}
+            <div
+              ref={scrollRef}
+              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+              data-sub-editor-scroll=""
+            >
+              <div className="flex items-center gap-1 px-3 pb-2 pt-3">
+                <button
+                  aria-label="返回"
+                  className="p-1"
+                  type="button"
+                  onClick={onClose}
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <span className="truncate text-base font-semibold">
+                  {sub ? `编辑「${sub.name}」` : "新建订阅"}
+                </span>
+              </div>
+              <div className="space-y-2 px-3 pb-2">
+                <Input
+                  aria-label="名称"
+                  placeholder="名称（客户端里显示为订阅名）"
+                  size="sm"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                 />
-                {linksHint}
-                {entryControl}
-                {namesRow}
+                <div className="space-y-1.5">
+                  <Seg
+                    stacked
+                    label="客户端"
+                    options={FORMATS}
+                    value={format}
+                    onChange={setFormat}
+                  />
+                  {linksHint}
+                  {entryControl}
+                  {namesRow}
+                </div>
               </div>
-              <div className="flex rounded-xl bg-slate-500/10 p-0.5 dark:bg-slate-400/15">
-                {(
-                  [
-                    ["pool", `可选 ${poolTotal}`],
-                    ["selected", `已选 ${nodeTotal}/${maxNodes}`],
-                    ...(routingOn
-                      ? ([["routing", `分流 ${routing.length}`]] as const)
-                      : []),
-                  ] as const
-                ).map(([k, text]) => (
-                  <button
-                    key={k}
-                    className={`flex-1 rounded-lg py-1.5 text-sm ${
-                      tab === k
-                        ? "bg-white font-semibold shadow-sm dark:bg-slate-700"
-                        : "text-default-600"
-                    }`}
-                    data-editor-tab={k}
-                    type="button"
-                    onClick={() => setTab(k)}
-                  >
-                    {text}
-                  </button>
-                ))}
+              <div ref={tabsAnchorRef} aria-hidden="true" />
+              <div
+                className="sticky top-0 z-20 flex h-12 items-center bg-content1 px-3"
+                data-sub-editor-tabs=""
+              >
+                <div className="flex w-full rounded-xl bg-slate-500/10 p-0.5 dark:bg-slate-400/15">
+                  {(
+                    [
+                      ["pool", `可选 ${poolTotal}`],
+                      ["selected", `已选 ${nodeTotal}/${maxNodes}`],
+                      ...(routingOn
+                        ? ([["routing", `分流 ${routing.length}`]] as const)
+                        : []),
+                    ] as const
+                  ).map(([k, text]) => (
+                    <button
+                      key={k}
+                      className={`flex-1 rounded-lg py-1.5 text-sm ${
+                        tab === k
+                          ? "bg-white font-semibold shadow-sm dark:bg-slate-700"
+                          : "text-default-600"
+                      }`}
+                      data-editor-tab={k}
+                      type="button"
+                      onClick={() => {
+                        setTab(k);
+                        setTabJump((n) => n + 1);
+                      }}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="px-3 pb-3 pt-1">
+                {loadError ? (
+                  <p className="text-sm text-danger">{loadError}</p>
+                ) : tab === "pool" ? (
+                  poolColumn
+                ) : tab === "routing" ? (
+                  <>
+                    {routingNote}
+                    {routingPanel}
+                  </>
+                ) : (
+                  selectedColumn
+                )}
               </div>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col px-3 pb-2">
-              {loadError ? (
-                <p className="text-sm text-danger">{loadError}</p>
-              ) : tab === "pool" ? (
-                poolColumn
-              ) : tab === "routing" ? (
-                <>
-                  {routingNote}
-                  {routingPanel}
-                </>
-              ) : (
-                selectedColumn
-              )}
-            </div>
-            <div className="sticky bottom-0 flex gap-2 border-t border-divider bg-content1 px-3 py-2.5">
+            <div className="flex shrink-0 gap-2 border-t border-divider bg-content1 px-3 py-2.5">
               <Button
                 className="flex-1"
                 color="danger"

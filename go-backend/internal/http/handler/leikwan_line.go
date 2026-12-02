@@ -853,7 +853,7 @@ func (h *Handler) leikwanGrantSave(w http.ResponseWriter, r *http.Request) {
 	g.MainEntryNodeID, g.BackupLine = req.MainEntryNodeID, map[bool]int{true: 1, false: 0}[req.BackupLine]
 	if old != nil && prevEntry != g.MainEntryNodeID {
 		// Plan 272: the old 主入口 stays open until the user refreshes a
-		// subscription (or 24 h); only the entry right before this change.
+		// subscription (or 3 min, plan 364); only the entry right before this change.
 		g.PrevEntryNodeID, g.EntryChangedAt = prevEntry, time.Now().UnixMilli()
 		if prevEntry == g.MainEntryNodeID || prevEntry <= 0 {
 			g.PrevEntryNodeID = 0
