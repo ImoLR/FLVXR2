@@ -24,7 +24,7 @@ Branch: `maintenance/3.0.27-fork.197-grace-scroll-onedir`, worktree `/root/proje
 
 ## Checklist
 - [x] Worktree + branch, merge 364 (conflict resolved), merge 365
-- [ ] Gates: go vet, SQLite ./..., grace tests -race, tsc, eslint, npm build
+- [x] Gates: go vet ok, SQLite ./... 30/30 ok, grace tests -race ok (incl. new admin test), tsc 0, eslint 0, npm build ok
 - [ ] Push branch, CI green
 - [ ] Tag 3.0.27-fork.197, Images green, release Latest, 10 assets, PINNED/REPO, gost sha256
 - [ ] Pre-swap: baseline (states, subs, light check), 利群 grants inside a grace (read-only)
