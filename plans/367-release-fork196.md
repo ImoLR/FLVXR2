@@ -5,7 +5,7 @@ Task `admin-entry-lock-366` (Claude high). fork.196 = fork.195 branch (77c22269)
 Note: plans 364 + 365 (session ea93e978, build only) must merge fork.196 before their release → fork.197.
 
 ## Checklist
-- [ ] 1. Branch maintenance/3.0.27-fork.196-admin-entry-lock pushed; tag 3.0.27-fork.196
+- [x] 1. Branch maintenance/3.0.27-fork.196-admin-entry-lock pushed; tag 3.0.27-fork.196
 - [ ] 2. CI Build Check + Build and Push Images green; release Latest, assets = fork.195 set, PINNED/REPO, gost sha256
 - [ ] 3. Pre-swap baseline (state, 利群 tables, subs via CF, probe, entry-host nft); no other worker deploying
 - [ ] 4. Backup + rollback dir pre-fork196-*, swap, prune to 2 newest backups
