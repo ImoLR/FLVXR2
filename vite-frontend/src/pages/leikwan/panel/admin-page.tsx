@@ -91,6 +91,7 @@ import {
   flowAttachedIds,
   flowHost,
   flowLine,
+  lkClock,
   oldFlowNode,
   openConnsText,
   trafficAllAttached,
@@ -709,7 +710,7 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
         icon={mark}
         title={
           g.grace.drainNext
-            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${flow}`
+            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时，到点一定关闭）${flow}`
             : `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟${flow}`
         }
         tone="amber"
@@ -726,7 +727,7 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
         <Pill
           wrap
           icon={mark}
-          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时）${flow}`}
+          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时${g.grace.closeBy ? `，最晚 ${lkClock(g.grace.closeBy)} 一定关闭` : ""}）${flow}`}
           tone="amber"
         >
           旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中

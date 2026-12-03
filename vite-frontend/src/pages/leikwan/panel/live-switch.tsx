@@ -24,8 +24,24 @@ import { fmtBytes } from "@/pages/leikwan/panel/shared";
 export const LK_SWITCH_TIP_LINES = [
   "换主入口靠 DNS：入口域名约 1 分钟改指到新入口。",
   "运营商的 DNS 和客户端会缓存旧地址，一般几分钟；有的客户端要断开重连才换。这部分面板控制不了。",
-  "所以旧入口不会马上关：还有新连接进来就继续开着；5 分钟没有新连接后不再接新连接，已有连接用完才关（最长各 2 小时），正在打开的网页和视频不会断。",
+  "所以旧入口不会马上关：还有新连接进来就继续开着；5 分钟没有新连接后不再接新连接，已有连接用完才关（最长各 2 小时，到点一定关闭），正在打开的网页和视频不会断。",
+  "订阅里是 IP 的用户：刷新订阅或 3 分钟后旧入口直接停用。",
 ];
+
+/** 「HH:mm」 today, 「MM-DD HH:mm」 on another day (the viewer's clock). */
+export function lkClock(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+
+  return d.toDateString() === new Date().toDateString()
+    ? hm
+    : `${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
+}
+
+/** r2 (user 12-03): the old entry always closes in the end — chip tails. */
+export const closeByText = (closeBy?: number, used = false) =>
+  closeBy ? ` · ${used ? "用完或" : ""}最晚 ${lkClock(closeBy)} 关闭` : "";
 
 export function SwitchTip({ className }: { className?: string }) {
   return (
@@ -231,10 +247,11 @@ export function SwitchPills({
             icon={
               <FlowOnChip host={flowHost(live, oldFlowNode(g, o.nodeId))} />
             }
-            title={`旧入口「${o.name}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${flowLine(live, oldFlowNode(g, o.nodeId))}`}
+            title={`旧入口「${o.name}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : ""}${flowLine(live, oldFlowNode(g, o.nodeId))}`}
             tone="amber"
           >
             旧入口 {o.name} 保留中{o.connsKnown ? ` · ${o.conns} 个连接` : ""}
+            {closeByText(o.closeBy)}
           </Pill>
         </span>
       ))}
@@ -249,10 +266,11 @@ export function SwitchPills({
             icon={
               <FlowOnChip host={flowHost(live, oldFlowNode(g, o.nodeId))} />
             }
-            title={`旧入口「${o.name}」不再接新连接，已有连接用完自动关闭（最长 2 小时）${flowLine(live, oldFlowNode(g, o.nodeId))}`}
+            title={`旧入口「${o.name}」不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : "（最长 2 小时）"}${flowLine(live, oldFlowNode(g, o.nodeId))}`}
             tone="amber"
           >
             旧入口 {o.name} 收尾中{o.connsKnown ? ` · ${conns(o)}` : ""}
+            {closeByText(o.closeBy, true)}
           </Pill>
         </span>
       ))}
@@ -296,11 +314,12 @@ export const oldFlowNode = (g: LeiKwanGrant, nodeId: number) =>
     ? 0
     : nodeId;
 
-/** Text after 「旧入口 X 保留中」 on the admin chip (open phase). */
+/** Text after 「旧入口 X 保留中」 on the admin chip (open phase); r2: + the
+ *  latest close. */
 export function openConnsText(g: LeiKwanGrant): string {
   const o = g.live?.old?.find((x) => x.phase === "open");
 
-  return o?.connsKnown ? ` · ${o.conns} 个连接` : "";
+  return `${o?.connsKnown ? ` · ${o.conns} 个连接` : ""}${closeByText(o?.closeBy || g.grace?.closeBy)}`;
 }
 
 const amberBox =
@@ -345,7 +364,14 @@ export function SwitchNotices({
             ) : (
               "，只保留已有连接"
             )}
-            ，用完自动关闭；正在用的不会断。
+            {o.closeBy ? (
+              <>
+                ，用完或最晚 <b>{lkClock(o.closeBy)}</b> 关闭
+              </>
+            ) : (
+              "，用完自动关闭"
+            )}
+            ；正在用的不会断。
             <SwitchTip className="-my-1 ml-0.5" />
           </span>
         </div>

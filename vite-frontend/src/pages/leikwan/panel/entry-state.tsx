@@ -18,6 +18,7 @@ import {
   SwitchTip,
   flowHost,
   flowLine,
+  lkClock,
 } from "@/pages/leikwan/panel/live-switch";
 
 // Plan 295: one place for a 利群入口's state. Offline (node.online false)
@@ -287,6 +288,8 @@ function GraceOpenNotice({
   const named = g.entryDomain?.state === "ready";
   const old = g.live?.old?.find((o) => o.phase === "open");
   const conns = old?.connsKnown ? `（还有 ${old.conns} 个连接）` : "";
+  // r2 (user 12-03): the old entry always closes in the end.
+  const closeBy = old?.closeBy || gr.closeBy;
 
   if (named)
     return (
@@ -300,14 +303,22 @@ function GraceOpenNotice({
           主入口已从 <b>{from}</b> 换到 <b>{to}</b>；
           {gr.dnsWait ? (
             gr.drainNext ? (
-              "入口域名正在改指到新入口（约 1 分钟），改好后旧入口继续保留，用完自动关闭。"
+              "入口域名正在改指到新入口（约 1 分钟），改好后旧入口继续保留，用完自动关闭（保留、收尾最长各 2 小时，到点一定关闭）。"
             ) : (
               "入口域名正在改指到新入口（约 1 分钟），改好后旧入口再保留 3 分钟。"
             )
           ) : gr.byTraffic ? (
             <>
               入口域名已指向新入口。旧入口还在用{conns}，没有新连接 5
-              分钟后不再接新连接，已有连接用完自动关闭，正在用的不会断。
+              分钟后不再接新连接，已有连接用完自动关闭
+              {closeBy ? (
+                <>
+                  （最晚 <b>{lkClock(closeBy)}</b> 一定关闭）
+                </>
+              ) : (
+                ""
+              )}
+              ，正在用的不会断。
             </>
           ) : (
             <>

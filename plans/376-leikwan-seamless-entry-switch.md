@@ -25,10 +25,11 @@ Per grant, after the entry name answers the new 主入口 (plan 370 `entry_dns_w
   drain / watch to it (blocks instead).
 - **Quota / expiry / 停用** (BlockReason) = hard block on every host as before (never drained / watched).
   allEntries + 只开主入口 semantics unchanged; admins = users (366).
-- **IP-sub users** (name not handed out): chose the trivial unification — the open phase keeps the
-  plan 272/364 clock (3 min or a sub pull), then **draining** instead of a cut on drain agents.
-- **Second 换主入口 while the old entry is still open**: that entry moves to draining (kept until its
-  connections end) instead of being cut; switching back onto a draining entry drops it from the list.
+- **IP-sub users** (name not handed out): round 1 drained them too; **r2 (user decision 12-03): no
+  draining** — the plan 272/364 clock (3 min or a sub pull), then the old entry is cut as before 376.
+- **Second 换主入口 while the old entry is still open**: named grants — that entry moves to draining (kept
+  until its connections end, capped) and then closes; IP-sub grants (r2) — cut as before 376; switching
+  back onto a draining entry drops it from the list.
 - Phases move in the 1-min light pass (`leiKwanEntryPhasePass`, compare-and-set update, one log line per
   step per grant); idle cost = one indexed read that finds nothing. The pass ends clock graces too, so
   `lkGraceOpen` = an old entry is set (views no longer close it by the clock on their own).
@@ -101,12 +102,27 @@ Design:
       clicks / keys inside never toggle the 专线 accordion
 - [x] Pointer tag + flow mark (`live-switch.tsx`, `entry-state.tsx`, CSS keyframes + reduced motion);
       admin desktop card, H5 card, grant dialog, user page; variant switch
-- [x] Gates: tsc 0, eslint 0 on changed files, npm build ok (backend untouched → no go tests)
+- [x] Gates: tsc 0, eslint 0 on changed files, npm build ok
 - [x] Lab on a prod-DB copy (round-1 lab recipe) + round-2 shots: before vs after, desktop + 390 px,
       light + dark; dropdowns open; ⚠ cases; grant card 正常 / 改指中 / 保留中 / 收尾中 / closed-attempts;
       variant A vs B; Δy 0 when a chip is tapped inside an open / closed 专线
 - [x] Gallery http://104.145.236.29:8791/leikwan-seamless-switch/r2/
+- [x] First push 7ffb0dab, CI 47104249849 green
+- [x] Addendum (user decision, arrived during r2): IP-sub grants never drain (phase pass, sub pull, second
+      switch → cut as before 376; grace view `drainNext` false for them; node-group note no longer says
+      「之后只保留已有连接」); chained switches of named grants keep draining (capped) then close
+- [x] Addendum wording: the old entry always closes — `closeBy` (grace + live.old) → 「保留中 · N 个连接 · 最晚
+      HH:mm 关闭」, 「收尾中 · 还有 N 个连接 · 用完或最晚 HH:mm 关闭」, banners / GraceNotice / tip / dialog /
+      node-group note; IP-sub dialog wording back to 「然后停用」
+- [x] Addendum tests: unit (IP-sub 3 min + pull → closed, IP-sub second switch → earlier entry closed,
+      grace view, closeBy), backend `go test ./...`, lab re-run + gallery update (IP-sub concept shots)
 - [ ] Push branch, CI green; summary runs/leikwan-seamless-switch-376-r2/summary.md; STOP (no tag / deploy)
+
+Addendum results: backend `go vet` + `go test ./...` (SQLite) all 30 packages ok; new / changed unit tests
+`TestLeiKwanDrainFallbacks` (IP sub: 3 min and sub pull → closed, grace view drainNext false),
+`TestLeiKwanDrainSecondSwitchIPSub`, `TestLeiKwanLiveViewCloseBy`; lab re-run 76/76 (+ IP-sub concept shots,
+「最晚 HH:mm 关闭」 wording checks). Node-group 利群 note: 「之后只保留已有连接」 for IP subs removed, drain notes
+carry 「用完或最晚 HH:mm 停用」.
 
 Round 2 results: lab (prod-DB copy in `unshare -n -m`, round-1 recipe, dists before = 552713fc / A / B side by side)
 71/71 checks — chip taps and Enter never toggle a 专线 (Δy 0 desktop open + closed, H5 open card), ⚠ only where

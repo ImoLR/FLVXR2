@@ -221,8 +221,9 @@ func TestLeiKwanDrainCaps(t *testing.T) {
 }
 
 // Old agent on the old entry: plan 364 unchanged — 3 min, then closed
-// outright (no drain is ever sent to it). IP-sub grant on a new agent:
-// 3 min (or a sub pull), then draining instead of a cut.
+// outright (no drain is ever sent to it). IP-sub grant on a new agent
+// (r2, user 12-03): no draining either — 3 min (or a sub pull), then
+// closed outright as before plan 376.
 func TestLeiKwanDrainFallbacks(t *testing.T) {
 	t0 := time.Now().Add(-time.Hour)
 	h, r := lkDrainFixture(t, t0)
@@ -244,7 +245,7 @@ func TestLeiKwanDrainFallbacks(t *testing.T) {
 		t.Fatal("58 not blocked")
 	}
 
-	// IP-sub user (no handed-out name) on a new agent: 3 min → draining.
+	// IP-sub user (no handed-out name) on a new agent: 3 min → closed.
 	lkSetDrainAgent(t, r, 58, 1)
 	if err := r.DB().Where("user_id = ?", 2).Delete(&model.LeiKwanEntryDomain{}).Error; err != nil {
 		t.Fatal(err)
@@ -257,20 +258,57 @@ func TestLeiKwanDrainFallbacks(t *testing.T) {
 	if !h.leiKwanLightPass(t1.Add(3*time.Minute + time.Second)) {
 		t.Fatal("IP sub: not ended after 3 min")
 	}
-	if g := lkGrant(t, r, 2); g.PrevEntryNodeID != 0 || len(lkParseDrains(g.EntryDrains)) != 1 {
-		t.Fatalf("IP sub → draining: %+v", g)
+	if g := lkGrant(t, r, 2); g.PrevEntryNodeID != 0 || g.EntryDrains != "" {
+		t.Fatalf("IP sub → closed outright: %+v", g)
 	}
-	// IP sub: a sub pull ends the open phase too — into draining.
+	if b, d, w := lkSyncPorts(t, h, 58); !lkHas(b, 20001) || len(d) != 0 || len(w) != 0 {
+		t.Fatalf("58 after the IP-sub grace: block %v drain %v watch %v", b, d, w)
+	}
+	// IP sub: a sub pull ends the open phase too — closed outright.
 	lkGraceSet(t, r, time.Now().Add(-10*time.Second).UnixMilli())
-	if err := r.DB().Model(&model.LeiKwanGrant{}).Where("user_id = ?", 2).UpdateColumn("entry_drains", "").Error; err != nil {
-		t.Fatal(err)
+	if b, d, _ := lkSyncPorts(t, h, 58); len(d) != 0 || lkHas(b, 20001) {
+		t.Fatalf("58 open for an IP sub (watched only): block %v drain %v", b, d)
 	}
 	h.leiKwanSubPulled(2, time.Now())
-	if g := lkGrant(t, r, 2); g.PrevEntryNodeID != 0 || len(lkParseDrains(g.EntryDrains)) != 1 {
-		t.Fatalf("IP sub pull → draining: %+v", g)
+	if g := lkGrant(t, r, 2); g.PrevEntryNodeID != 0 || g.EntryDrains != "" {
+		t.Fatalf("IP sub pull → closed outright: %+v", g)
 	}
-	if _, d, _ := lkSyncPorts(t, h, 58); !reflect.DeepEqual(d, []int{20001}) {
-		t.Fatalf("58 drain after the pull: %v", d)
+	if b, d, _ := lkSyncPorts(t, h, 58); !lkHas(b, 20001) || len(d) != 0 {
+		t.Fatalf("58 after the pull: block %v drain %v", b, d)
+	}
+	// The grant view says so: no 「用完再关」 for an IP sub.
+	lkGraceSet(t, r, time.Now().Add(-10*time.Second).UnixMilli())
+	v := h.leiKwanGrantView(lkGrant(t, r, 2), lkEntries(), 1, "alice")
+	if gr, _ := v["grace"].(map[string]interface{}); gr == nil || gr["drainNext"] != false || gr["byTraffic"] != nil || gr["closeBy"] != nil {
+		t.Fatalf("IP-sub grace view: %+v", v["grace"])
+	}
+}
+
+// r2 (user 12-03): a second 换主入口 of an IP-sub grant closes the earlier old
+// entry outright (as before plan 376); a named grant drains it (below).
+func TestLeiKwanDrainSecondSwitchIPSub(t *testing.T) {
+	h, r := lkDrainFixture(t, time.Now().Add(-time.Minute))
+	lkCountPushes(t)
+	if err := r.DB().Model(&model.LeiKwanSetting{}).Where("id = ?", 1).UpdateColumn("entry_group_id", 7).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DB().Where("user_id = ?", 2).Delete(&model.LeiKwanEntryDomain{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	lkSetDrainAgent(t, r, 61, 1)
+	body := `{"userId":2,"mainEntryNodeId":61,"backupLine":false}`
+	req := httptest.NewRequest("POST", "/api/v1/leikwan/grant/save", bytes.NewReader([]byte(body)))
+	w := httptest.NewRecorder()
+	h.leikwanGrantSave(w, req)
+	if !bytes.Contains(w.Body.Bytes(), []byte(`"code":0`)) {
+		t.Fatalf("save: %s", w.Body.String())
+	}
+	g := lkGrant(t, r, 2)
+	if g.MainEntryNodeID != 61 || g.PrevEntryNodeID != 60 || g.EntryDNSWait != 0 || g.EntryDrains != "" {
+		t.Fatalf("IP sub 60 → 61: %+v", g)
+	}
+	if b, d, _ := lkSyncPorts(t, h, 58); !lkHas(b, 20001) || len(d) != 0 {
+		t.Fatalf("58 (the earlier old entry) must be closed for an IP sub: block %v drain %v", b, d)
 	}
 }
 
@@ -356,6 +394,25 @@ func TestLeiKwanDrainSecondSwitch(t *testing.T) {
 // 「流量正在走」 and the red ⚠: bytes per entry over 5 min; refused attempts
 // on a closed entry (≥ 5 on a port in 10 min) — attempts made while the port
 // was still open there do not count, a scanner's single SYN does not either.
+func TestLeiKwanLiveViewCloseBy(t *testing.T) {
+	now := time.Now().Truncate(time.Minute)
+	changed := now.Add(-10 * time.Minute)
+	h, r := lkDrainFixture(t, changed)
+	since := now.Add(-20 * time.Minute).UnixMilli()
+	if err := r.DB().Model(&model.LeiKwanGrant{}).Where("user_id = ?", 2).UpdateColumn("entry_drains", `[{"n":61,"s":`+strconv.FormatInt(since, 10)+`}]`).Error; err != nil {
+		t.Fatal(err)
+	}
+	caps := map[int64]bool{58: true, 60: true, 61: true}
+	v := h.leiKwanGrantLive(lkGrant(t, r, 2), lkRules(t, r), lkEntries(), caps, true, now)
+	got := map[string]int64{}
+	for _, o := range v.Old {
+		got[o.Phase] = o.CloseBy
+	}
+	if got["open"] != changed.UnixMilli()+(lkOpenCap+lkDrainCap).Milliseconds() || got["draining"] != since+lkDrainCap.Milliseconds() {
+		t.Fatalf("closeBy %+v (old %+v)", got, v.Old)
+	}
+}
+
 func TestLeiKwanLiveView(t *testing.T) {
 	now := time.Now().Truncate(time.Minute)
 	h, r := lkDrainFixture(t, now.Add(-time.Hour))

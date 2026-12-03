@@ -22,8 +22,13 @@ import (
 //	          grants keep plans 272 / 364: 3 min or a sub pull.
 //	draining  entry_drains: new connections refused, established ones keep
 //	          flowing (agent `ct state new` drop) until none is left on the
-//	          owner's ports there (agent conntrack count), cap 2 h.
+//	          owner's ports there (agent conntrack count), cap 2 h. Named
+//	          grants only — also an earlier old entry at a second switch.
 //	closed    today's full drop (block).
+//
+// IP-sub grants (no handed-out entry name; user decision 12-03, r2) never
+// drain: when their 3 min / sub pull grace ends, or at a second switch, the
+// old entry is closed outright as before plan 376.
 //
 // Agents without drain support (LKHostState.Drain 0) keep the old rule:
 // 3 min, then the full drop. Quota / expiry / 停用 (BlockReason) stay hard
@@ -502,7 +507,8 @@ func (h *Handler) leiKwanEntryPhasePass(now time.Time) int {
 			case !h.lkNodeOnline(prev, entries):
 				reason = "节点离线"
 			case !h.lkGraceByTraffic(g, caps):
-				toDrain, reason = true, "已过 3 分钟（订阅里是 IP）"
+				// r2 (user 12-03): IP-sub grants never drain — cut as before 376
+				reason = "已过 3 分钟（订阅里是 IP）"
 			case elapsed >= lkOpenCap:
 				toDrain, reason = true, "到 2 小时上限"
 			case obs.quiet(prev, ports, ms, lkQuietFor):
@@ -588,6 +594,9 @@ type lkLiveOld struct {
 	// open by traffic: the last new connection seen there (0 = none).
 	LastNew   int64 `json:"lastNew,omitempty"`
 	ByTraffic bool  `json:"byTraffic,omitempty"`
+	// CloseBy (r2): the latest moment the entry closes for this user (ms) —
+	// open by traffic: open cap + drain cap; draining: start + drain cap.
+	CloseBy int64 `json:"closeBy,omitempty"`
 }
 type lkLiveAttempt struct {
 	NodeID int64  `json:"nodeId"`
@@ -630,6 +639,7 @@ func (h *Handler) leiKwanGrantLive(g model.LeiKwanGrant, rules []model.LeiKwanRu
 		o.Conns, o.ConnsKnown = obs.live(g.PrevEntryNodeID, lock, freshLive)
 		if h.lkGraceByTraffic(g, caps) {
 			o.ByTraffic, o.LastNew = true, obs.lastNew(g.PrevEntryNodeID, lock)
+			o.CloseBy = g.EntryChangedAt + (lkOpenCap + lkDrainCap).Milliseconds()
 		}
 		v.Old = append(v.Old, o)
 	}
@@ -637,7 +647,7 @@ func (h *Handler) leiKwanGrantLive(g model.LeiKwanGrant, rules []model.LeiKwanRu
 		if it.Node == g.MainEntryNodeID || it.Node == g.PrevEntryNodeID {
 			continue
 		}
-		o := lkLiveOld{NodeID: it.Node, Name: lkEntryName(entries, it.Node), Phase: "draining", Since: it.Since}
+		o := lkLiveOld{NodeID: it.Node, Name: lkEntryName(entries, it.Node), Phase: "draining", Since: it.Since, CloseBy: it.Since + lkDrainCap.Milliseconds()}
 		o.Conns, o.ConnsKnown = obs.live(it.Node, lock, freshLive)
 		v.Old = append(v.Old, o)
 		closedFor[it.Node] = true

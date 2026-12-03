@@ -721,7 +721,7 @@ export function LeiKwanGrantDialog({
               {!entryLock
                 ? "旧入口暂时不会停用（设置里「只开主入口」没开）。"
                 : oldDrains
-                  ? "旧入口用完再关：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭，正在用的不会断。"
+                  ? "旧入口用完再关：5 分钟没有新连接后不再接新连接，已有连接用完就关（最长各 2 小时，到点一定关闭），正在用的不会断。"
                   : "旧入口 3 分钟后停用。"}
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
@@ -745,17 +745,14 @@ export function LeiKwanGrantDialog({
               :端口，用户刷新订阅或重新复制链接即可。
               {!entryLock
                 ? "旧入口暂时不会停用（设置里「只开主入口」没开）。"
-                : oldDrains
-                  ? `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），之后不再接新连接，已有连接用完再关。`
-                  : `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），然后停用。`}
+                : // r2 (user 12-03): IP-sub users never drain — cut as before.
+                  `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），然后停用。`}
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
                   lines={[
                     `换主入口后，这个用户所有利群转发的地址都改成 ${entryNode?.host || ""}:端口 （共 ${g?.ruleCount || 0} 条）。利群那边不用改；用户刷新订阅或重新复制链接即可。`,
                     entryLock &&
-                      (oldDrains
-                        ? `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟）；之后不再接新连接，已有连接用完再关（最长 2 小时）。`
-                        : `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟），然后停用。`),
+                      `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟），然后停用（订阅里是 IP 的用户不按流量收尾）。`,
                   ]}
                 />
               </HelpTip>

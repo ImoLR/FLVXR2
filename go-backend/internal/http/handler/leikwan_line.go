@@ -810,10 +810,17 @@ func (h *Handler) leiKwanGrantViewCtx(g model.LeiKwanGrant, entries []leiKwanEnt
 		// Plan 376: open until no new connection for 5 min (≥ 3 min after
 		// the DNS confirm, ≤ 2 h) — no fixed end; then 「drain」: only the
 		// established connections stay, closed when none is left.
+		named := false
+		if d := h.lkEntryDomainOf(g.UserID); d != nil && d.HandedOut() {
+			named = true
+		}
 		if h.lkGraceByTraffic(g, c.caps) {
 			gr["byTraffic"], gr["until"], gr["capAt"] = true, int64(0), g.EntryChangedAt+lkOpenCap.Milliseconds()
+			// r2: the latest close (open cap + drain cap) for the wording
+			gr["closeBy"] = g.EntryChangedAt + (lkOpenCap + lkDrainCap).Milliseconds()
 		}
-		gr["drainNext"] = c.caps[g.PrevEntryNodeID]
+		// r2 (user 12-03): only named grants drain; IP-sub ones are cut.
+		gr["drainNext"] = c.caps[g.PrevEntryNodeID] && named
 		v["grace"] = gr
 	}
 	// Plan 376: 「流量正在走」, old entries winding down, clients still
@@ -925,7 +932,9 @@ func (h *Handler) leikwanGrantSave(w http.ResponseWriter, r *http.Request) {
 		// Plan 370: the owner's clients dial the fixed entry name — the entry
 		// that stays open is the one its DNS answers now, and only from the
 		// moment the name answers the new 主入口 do the 3 min run.
+		named := false
 		if d := h.lkEntryDomainOf(g.UserID); d != nil && d.HandedOut() {
+			named = true
 			switch live := d.DNSNodeID; {
 			case live > 0 && live != g.MainEntryNodeID:
 				g.PrevEntryNodeID, g.EntryDNSWait = live, 1
@@ -936,7 +945,9 @@ func (h *Handler) leikwanGrantSave(w http.ResponseWriter, r *http.Request) {
 		}
 		caps := h.leiKwanDrainCaps()
 		add := int64(0)
-		if oldPrev > 0 && caps[oldPrev] {
+		// Plan 376: an earlier old entry still open drains (named grants only;
+		// r2: an IP-sub grant's earlier old entry is closed, as before 376).
+		if oldPrev > 0 && caps[oldPrev] && named {
 			add = oldPrev
 		}
 		drains, dropped := lkDrainsAdd(lkParseDrains(g.EntryDrains), add, time.Now().UnixMilli(), g.MainEntryNodeID, g.PrevEntryNodeID)

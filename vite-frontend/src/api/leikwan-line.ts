@@ -279,6 +279,8 @@ export interface LeiKwanGrantGrace {
   /** Plan 376: open until no new connection for 5 min (≥ 3 min, ≤ capAt) */
   byTraffic?: boolean;
   capAt?: number;
+  /** Plan 376 r2: the latest close of the old entry (open cap + drain cap) */
+  closeBy?: number;
   /** Plan 376: afterwards the old entry keeps its established connections
    *  until they end (false = older agent: closed outright) */
   drainNext?: boolean;
@@ -303,6 +305,8 @@ export interface LeiKwanLiveOld {
   since: number;
   lastNew?: number;
   byTraffic?: boolean;
+  /** Plan 376 r2: the latest moment it closes for this user (ms) */
+  closeBy?: number;
 }
 
 /** Plan 376: a client still dialing an entry closed for this user. */
