@@ -3293,6 +3293,10 @@ td.flvx-rule-tree-dim > * {
 [data-mytree-frame="thick"] .flvx-mytree-section-open {
   border-width: 3px;
   padding: 2.5px;
+  /* Plan 372: exactly border + padding, so opening / closing never shifts
+     the header by the old 0.5 px (the lk-accordion keeps it at Δy 0). */
+  margin-inline: -5.5px;
+  margin-top: -5.5px;
 }
 
 /* Plan 339 r3 → r4: the slots on 「＋ 节点」 as a small vertical meter
