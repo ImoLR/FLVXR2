@@ -33,7 +33,7 @@ re-reads it. Only timer on the page: the 2-min 套餐流量 card.
 - [x] Lab proof (copy of prod SQLite, faked transition): hint → 已就绪 / pill gone without reload,
       desktop + 390 px; network log: polling stops when settled, pauses when hidden
 - [x] Gallery /root/mmwx-preview/leikwan-live-state/
-- [ ] Commit + push feature branch, CI green
+- [x] Commit + push feature branch, CI green (47083827210 + push 2)
 - [ ] Release fork.200 after fork.199 is live (plan 375)
 
 ## Lab result (12-03, lab dir /root/flvx-workers/runs/leikwan-live-state-374/lab)
@@ -48,3 +48,5 @@ new dist vs prod fork.198 dist side by side. 26/26 checks:
   1.2–1.6 s after the end; 0 reads after.
 - D open 换主入口 dialog: 入口域名 line flips to 已就绪 in 2.8 s, dialog stays open.
 Gallery http://104.145.236.29:8791/leikwan-live-state/
+
+Merged into fork.199 for release (plan 375): no conflict, gates + lab 26/26 again on the merged dist.
