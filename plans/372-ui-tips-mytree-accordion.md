@@ -63,7 +63,7 @@ with group tabs (综合 / probe groups / 利群入口 / 其他); 落地服务器
 - [x] Gates: tsc 0, eslint 0 on changed files, npm build
 - [x] Lab (prod DB copy) + gallery /ui-tips-mytree/ (before fork.198 / after), Δy numbers
 - [x] Commit + push, CI green (47075094995, 47076249945)
-- [ ] Release fork.199 (plan 373)
+- [x] Release fork.199 (plan 373) — 12-03 18:08 TW, tag → 632e1b87
 
 ## Lab result (12-03 TW, prod-DB copy, network-less lab, admin imolr + user wings)
 Gallery http://104.145.236.29:8791/ui-tips-mytree/ — 193/193 automatic checks.
