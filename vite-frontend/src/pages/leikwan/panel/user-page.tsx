@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useNavigate } from "react-router-dom";
@@ -55,6 +56,7 @@ import {
 } from "@/pages/leikwan/panel/entry-state";
 import { VendorFlowPill } from "@/pages/leikwan/panel/usage-parts";
 import { LeiKwanSubDialog } from "@/pages/leikwan/panel/sub-dialog";
+import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
 import {
   RuleLatencyField,
   RuleLatencyTag,
@@ -128,9 +130,14 @@ export function LeiKwanUserView() {
   const [line, setLine] = useState<number | null>(null);
   // Plan 272: 「生成订阅」 dialog.
   const [subOpen, setSubOpen] = useState(false);
+  // Plan 374: bumped by every read; an older reply is dropped.
+  const readSeq = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++readSeq.current;
     const res = await getLeiKwanRules();
+
+    if (seq !== readSeq.current) return;
 
     if (res.code !== 0) {
       toast.error(res.msg || "读取利群转发失败");
@@ -153,6 +160,19 @@ export function LeiKwanUserView() {
     void load();
   }, [load]);
   usePullToRefresh(load);
+  // Plan 374: 「正在改指 / 正在就绪」 and the grace notice follow the backend
+  // without a reload — a silent re-read of the own list (the only call that
+  // carries the grant; panel DB) while the grant is in transition.
+  useLkLiveRefresh(data?.grant ? [data.grant] : [], async () => {
+    const seq = ++readSeq.current;
+    const res = await getLeiKwanRules();
+
+    if (seq !== readSeq.current || res.code !== 0 || res.data.granted === false)
+      return null;
+    setData(res.data);
+
+    return res.data.grant ? [res.data.grant] : [];
+  });
   // Plan 355: after a re-render (data reload) the bottom filler keeps only
   // its part on screen.
   useLayoutEffect(() => trimLkFiller());

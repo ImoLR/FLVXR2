@@ -82,6 +82,7 @@ import {
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
+import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
 import {
   dropLkFiller,
   type LkAccItem,
@@ -829,7 +830,11 @@ export function LeiKwanAdminView() {
   }, []);
   // Plan 301: the App's capability (features) for phoneLimits.
   const phoneReqRef = useRef<LeiKwanPhoneReq | null>(null);
+  // Plan 374: bumped by every grants read; an older reply is dropped.
+  const grantsSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++grantsSeq.current;
+
     setLoading(true);
     const [l, hst, g, r, u] = await Promise.all([
       getLeiKwanLines(),
@@ -849,7 +854,8 @@ export function LeiKwanAdminView() {
     if (l.code === 0) setData(l.data);
     else toast.error(l.msg || "读取利群专线失败");
     if (hst.code === 0) setHosts(hst.data);
-    if (g.code === 0) setGrants(g.data.grants || []);
+    if (g.code === 0 && seq === grantsSeq.current)
+      setGrants(g.data.grants || []);
     if (r.code === 0) setRules(r.data);
     if (u.code === 0) setUsage(u.data);
   }, [loadAccounts]);
@@ -861,6 +867,26 @@ export function LeiKwanAdminView() {
     void load();
   }, [load]);
   usePullToRefresh(load);
+  // Plan 374: 「正在改指 / 正在就绪 / 旧入口保留中」 follow the backend
+  // without a reload — a silent grants-only re-read (panel DB) while one
+  // is in transition; `liveKick` after a grant save.
+  const liveKick = useLkLiveRefresh(grants, async () => {
+    const seq = ++grantsSeq.current;
+    const g = await getLeiKwanGrants();
+
+    // A load() started meanwhile carries newer grants (e.g. a save).
+    if (g.code !== 0 || seq !== grantsSeq.current) return null;
+    const next = g.data.grants || [];
+
+    setGrants(next);
+
+    return next;
+  });
+  const onGrantSaved = () => {
+    void load();
+    liveKick();
+  };
+
   // Plan 355: the bottom filler (lk-accordion) does not follow a tab switch;
   // after any other re-render (data reload) only its part below the screen
   // goes — what is on screen never moves.
@@ -1256,6 +1282,7 @@ export function LeiKwanAdminView() {
         grants={presetEntry !== undefined ? grants : undefined}
         isOpen={grantOpen}
         lineNames={(data?.lines || []).map((l) => l.name)}
+        liveGrants={grants}
         mode={grantMode}
         phone={phoneOn && !!editGrant && editGrant.userId === myGrant?.userId}
         presetEntry={presetEntry}
@@ -1264,7 +1291,7 @@ export function LeiKwanAdminView() {
         users={users}
         onClose={() => setGrantOpen(false)}
         onGoConnect={phoneOn ? openConnect : undefined}
-        onSaved={() => void load()}
+        onSaved={onGrantSaved}
       />
       <HostDrawer
         host={drawer}
