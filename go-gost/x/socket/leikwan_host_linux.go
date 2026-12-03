@@ -45,6 +45,11 @@ type lkPersist struct {
 	CountPorts   []int            `json:"countPorts"`
 	BlockPorts   []int            `json:"blockPorts"`
 	TableCreated int64            `json:"tableCreated"`
+	// Plan 376: drain / watch ports and the table layout the table was
+	// written with (0 = before plan 376 → rewritten once).
+	DrainPorts []int `json:"drainPorts,omitempty"`
+	WatchPorts []int `json:"watchPorts,omitempty"`
+	Layout     int   `json:"layout,omitempty"`
 }
 
 // lkWaiter: a sync caller waiting for the first check that saw its sync.
@@ -83,6 +88,9 @@ type lkHostManager struct {
 	// segDump lists the ESTABLISHED TCP sockets to the given remote ports
 	// (plan 310 r3 入口段; sock_diag, tests swap it).
 	segDump func(ports []int) ([]lkSegSock, error)
+	// ctLive counts the established client connections per port (plan 376,
+	// /proc/net/nf_conntrack; tests swap it).
+	ctLive func(ports []int) (map[int]int, error)
 
 	mu        sync.Mutex
 	want      *LeiKwanHostSync
@@ -109,7 +117,7 @@ func newLKHostManager(stateDir string) *lkHostManager {
 		stateDir = "/etc/flvx_agent"
 	}
 	m := &lkHostManager{root: "/", stateFile: filepath.Join(stateDir, "leikwan-host-state.json"),
-		backupRoot: "/var/lib/flvx-leikwan/backup", now: time.Now, run: lkExec, segDump: lkSegDump, wake: make(chan struct{}, 1)}
+		backupRoot: "/var/lib/flvx-leikwan/backup", now: time.Now, run: lkExec, segDump: lkSegDump, ctLive: lkConntrackLive, wake: make(chan struct{}, 1)}
 	if lkLabHook != nil {
 		lkLabHook(m) // build tag leikwanlab only (nil in release builds)
 	}
@@ -341,6 +349,7 @@ func (m *lkHostManager) read() (LKFiles, LKHostState) {
 	native, udp := 0, 0
 	now := m.now()
 	state.Rtt = lkHostRttVersion
+	state.Drain = lkHostDrainVersion
 	for _, name := range cfgs {
 		raw, err := os.ReadFile(name)
 		if err != nil || len(raw) > lkMaxFile {
@@ -744,36 +753,6 @@ func lkCleanPorts(in []int) []int {
 	return out
 }
 
-// lkTrafficScript: counters are named objects, so flushing and re-adding the
-// rules keeps their values. Blocked ports are dropped before the front's
-// redirect and the logswitch DNAT (priority -150 < dstnat).
-func lkTrafficScript(count, block []int) string {
-	var b strings.Builder
-	b.WriteString("table inet " + lkTable + " {\n")
-	for _, p := range count {
-		fmt.Fprintf(&b, "\tcounter u%d { }\n\tcounter d%d { }\n", p, p)
-	}
-	b.WriteString("\tchain pre { type filter hook prerouting priority -150; policy accept; }\n")
-	b.WriteString("\tchain post { type filter hook postrouting priority 150; policy accept; }\n}\n")
-	b.WriteString("flush chain inet " + lkTable + " pre\nflush chain inet " + lkTable + " post\n")
-	b.WriteString("add rule inet " + lkTable + " pre iifname \"lo\" return\n")
-	b.WriteString("add rule inet " + lkTable + " post oifname \"lo\" return\n")
-	if len(block) > 0 {
-		list := make([]string, len(block))
-		for i, p := range block {
-			list[i] = strconv.Itoa(p)
-		}
-		set := strings.Join(list, ", ")
-		b.WriteString("add rule inet " + lkTable + " pre meta l4proto { tcp, udp } ct original proto-dst { " + set + " } drop\n")
-		b.WriteString("add rule inet " + lkTable + " post ct direction reply meta l4proto { tcp, udp } ct original proto-dst { " + set + " } drop\n")
-	}
-	for _, p := range count {
-		fmt.Fprintf(&b, "add rule inet %s pre ct direction original meta l4proto { tcp, udp } ct original proto-dst %d counter name \"u%d\"\n", lkTable, p, p)
-		fmt.Fprintf(&b, "add rule inet %s post ct direction reply meta l4proto { tcp, udp } ct original proto-dst %d counter name \"d%d\"\n", lkTable, p, p)
-	}
-	return b.String()
-}
-
 // lkReadCounters parses `nft -j list table inet flvx_leikwan`.
 func lkReadCounters(raw []byte) (map[string][2]int64, bool) {
 	var doc struct {
@@ -818,29 +797,34 @@ func lkReadCounters(raw []byte) (map[string][2]int64, bool) {
 }
 
 func (m *lkHostManager) trafficTick(ctx context.Context, want *LeiKwanHostSync) *LKTraffic {
-	known := m.persist.Epoch != "" || len(m.persist.CountPorts) > 0 || len(m.persist.BlockPorts) > 0
-	if !known && (want == nil || (!want.Traffic && len(want.Block) == 0)) {
+	p := &m.persist
+	known := p.Epoch != "" || len(p.CountPorts) > 0 || len(p.BlockPorts) > 0 || len(p.DrainPorts) > 0 || len(p.WatchPorts) > 0
+	if !known && (want == nil || (!want.Traffic && len(want.Block) == 0 && len(want.Drain) == 0 && len(want.Watch) == 0)) {
 		return nil // nothing to count or block: no nft call at all
 	}
-	var wantCount, wantBlock []int
+	var wantCount, wantBlock, wantDrain, wantWatch []int
 	if want != nil {
 		wantBlock = lkCleanPorts(want.Block)
+		// Plan 376: a port both blocked and drained is blocked.
+		wantDrain = lkMinus(lkCleanPorts(want.Drain), wantBlock)
+		wantWatch = lkCleanPorts(want.Watch)
 		if want.Traffic {
 			wantCount = lkCleanPorts(want.Ports)
 		}
 	} else {
-		// Restarted agent, no panel sync yet: keep the table as it is (blocks stay).
-		wantCount, wantBlock = m.persist.CountPorts, m.persist.BlockPorts
+		// Restarted agent, no panel sync yet: keep the table as it is (blocks
+		// and drains stay).
+		wantCount, wantBlock, wantDrain, wantWatch = p.CountPorts, p.BlockPorts, p.DrainPorts, p.WatchPorts
 	}
 	now := m.now()
-	tr := &LKTraffic{Epoch: m.persist.Epoch, Ports: map[string][2]int64{}}
+	tr := &LKTraffic{Epoch: p.Epoch, Ports: map[string][2]int64{}}
 	raw, err := m.run(ctx, nil, "/usr/sbin/nft", "-j", "list", "table", "inet", lkTable)
 	exists := false
 	var counters map[string][2]int64
 	if err == nil {
 		counters, exists = lkReadCounters(raw)
 	}
-	newCount := m.persist.CountPorts
+	newCount := p.CountPorts
 	if !exists {
 		newCount = nil
 	}
@@ -850,50 +834,80 @@ func (m *lkHostManager) trafficTick(ctx context.Context, want *LeiKwanHostSync) 
 	} else if lkPortsKey(newCount) != lkPortsKey(wantCount) {
 		tr.Pending = true
 	}
-	need := len(newCount) > 0 || len(wantBlock) > 0
-	changed := lkPortsKey(newCount) != lkPortsKey(m.persist.CountPorts) || lkPortsKey(wantBlock) != lkPortsKey(m.persist.BlockPorts) || (need && !exists)
+	// Plan 376: the live table's drop rules must be what we wrote (someone
+	// flushed or edited it → write it again). Unknown listing = no verdict.
+	liveBad := false
+	if exists {
+		if lb, ld, ok := lkLiveTable(raw); ok && (lkPortsKey(lb) != lkPortsKey(p.BlockPorts) || lkPortsKey(ld) != lkPortsKey(p.DrainPorts)) {
+			liveBad = true
+		}
+	}
+	need := len(newCount) > 0 || len(wantBlock) > 0 || len(wantDrain) > 0 || len(wantWatch) > 0
+	changed := lkPortsKey(newCount) != lkPortsKey(p.CountPorts) || lkPortsKey(wantBlock) != lkPortsKey(p.BlockPorts) ||
+		lkPortsKey(wantDrain) != lkPortsKey(p.DrainPorts) || lkPortsKey(wantWatch) != lkPortsKey(p.WatchPorts) ||
+		(need && (!exists || p.Layout != lkTableLayout || liveBad))
 	switch {
 	case need && changed:
-		if _, err := m.run(ctx, []byte(lkTrafficScript(newCount, wantBlock)), "/usr/sbin/nft", "-f", "-"); err != nil {
+		spec := lkTableSpec{Count: newCount, Block: wantBlock, Drain: wantDrain, New: lkUnion(newCount, wantBlock, wantDrain, wantWatch)}
+		if _, err := m.run(ctx, []byte(lkTableScript(spec)), "/usr/sbin/nft", "-f", "-"); err != nil {
 			tr.Error = err.Error()
 			fmt.Printf("⚠️ 利群流量表更新失败: %v\n", err)
 		} else {
-			if !exists || m.persist.Epoch == "" {
+			if !exists || p.Epoch == "" {
 				var b [8]byte
 				_, _ = rand.Read(b[:])
-				m.persist.Epoch = hex.EncodeToString(b[:])
-				m.persist.TableCreated = now.UnixMilli()
+				p.Epoch = hex.EncodeToString(b[:])
+				p.TableCreated = now.UnixMilli()
 			}
-			m.persist.CountPorts, m.persist.BlockPorts = newCount, wantBlock
+			p.CountPorts, p.BlockPorts, p.DrainPorts, p.WatchPorts, p.Layout = newCount, wantBlock, wantDrain, wantWatch, lkTableLayout
 			m.save()
-			if raw, err := m.run(ctx, nil, "/usr/sbin/nft", "-j", "list", "table", "inet", lkTable); err == nil {
+			if raw2, err := m.run(ctx, nil, "/usr/sbin/nft", "-j", "list", "table", "inet", lkTable); err == nil {
+				raw = raw2
 				counters, exists = lkReadCounters(raw)
 			}
 		}
-	case !need && exists && want != nil && (len(m.persist.BlockPorts) > 0 || !nightOnly || lkInWindow(now)):
+	case !need && exists && want != nil && (len(p.BlockPorts) > 0 || len(p.DrainPorts) > 0 || len(p.WatchPorts) > 0 || !nightOnly || lkInWindow(now)):
 		// Nothing to count or block any more: drop the table (unblocking is
 		// immediate; removing counters waits for the window).
 		if _, err := m.run(ctx, nil, "/usr/sbin/nft", "delete", "table", "inet", lkTable); err != nil {
 			tr.Error = err.Error()
 		} else {
-			m.persist.CountPorts, m.persist.BlockPorts, m.persist.Epoch = nil, nil, ""
+			p.CountPorts, p.BlockPorts, p.DrainPorts, p.WatchPorts, p.Epoch = nil, nil, nil, nil, ""
 			m.save()
 			exists = false
 		}
-	case !need && !exists && (len(m.persist.CountPorts) > 0 || len(m.persist.BlockPorts) > 0):
-		m.persist.CountPorts, m.persist.BlockPorts = nil, nil
+	case !need && !exists && (len(p.CountPorts) > 0 || len(p.BlockPorts) > 0 || len(p.DrainPorts) > 0 || len(p.WatchPorts) > 0):
+		p.CountPorts, p.BlockPorts, p.DrainPorts, p.WatchPorts = nil, nil, nil, nil
 		m.save()
 	}
-	tr.Epoch = m.persist.Epoch
-	tr.Blocked = m.persist.BlockPorts
+	tr.Epoch = p.Epoch
+	tr.Blocked = p.BlockPorts
+	tr.Drained = p.DrainPorts
 	if exists {
-		for _, p := range m.persist.CountPorts {
-			if v, ok := counters[strconv.Itoa(p)]; ok {
-				tr.Ports[strconv.Itoa(p)] = v
+		for _, port := range p.CountPorts {
+			if v, ok := counters[strconv.Itoa(port)]; ok {
+				tr.Ports[strconv.Itoa(port)] = v
+			}
+		}
+		if nw := lkReadNew(raw); len(nw) > 0 {
+			tr.New = nw
+		}
+		// Plan 376: established connections on the ports the panel follows
+		// (an old 主入口 open or winding down). No read otherwise.
+		if follow := lkUnion(p.DrainPorts, p.WatchPorts); len(follow) > 0 && m.ctLive != nil {
+			live, err := m.ctLive(follow)
+			if err != nil {
+				tr.LiveErr = err.Error()
+			}
+			if live != nil {
+				tr.Live = map[string]int{}
+				for port, n := range live {
+					tr.Live[strconv.Itoa(port)] = n
+				}
 			}
 		}
 	}
-	if !exists && len(wantCount) == 0 && len(wantBlock) == 0 && tr.Error == "" {
+	if !exists && len(wantCount) == 0 && len(wantBlock) == 0 && len(wantDrain) == 0 && len(wantWatch) == 0 && tr.Error == "" {
 		return nil
 	}
 	return tr

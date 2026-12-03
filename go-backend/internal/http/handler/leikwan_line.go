@@ -739,7 +739,36 @@ func (h *Handler) leikwanSettingSave(w http.ResponseWriter, r *http.Request) {
 
 // ---- grants (授权：主入口 + 备线) ----
 
+// lkGrantViewCtx (plan 376): what the grant views share in one request
+// (all 利群 rules, which agents drain, 「只开主入口」), loaded once.
+type lkGrantViewCtx struct {
+	loaded    bool
+	rules     []model.LeiKwanRule
+	caps      map[int64]bool
+	entryLock bool
+}
+
+func (h *Handler) lkGrantViewLoad(c *lkGrantViewCtx) *lkGrantViewCtx {
+	if c == nil {
+		c = &lkGrantViewCtx{}
+	}
+	if !c.loaded {
+		c.loaded = true
+		c.rules, _ = h.repo.ListLeiKwanRules(0)
+		c.caps = h.leiKwanDrainCaps()
+		if s, err := h.repo.GetLeiKwanSetting(); err == nil && s != nil {
+			c.entryLock = parseLeiKwanGlobal(s.Global).EntryLock
+		}
+	}
+	return c
+}
+
 func (h *Handler) leiKwanGrantView(g model.LeiKwanGrant, entries []leiKwanEntryNode, ruleCount int64, userName string) map[string]interface{} {
+	return h.leiKwanGrantViewCtx(g, entries, ruleCount, userName, nil)
+}
+
+func (h *Handler) leiKwanGrantViewCtx(g model.LeiKwanGrant, entries []leiKwanEntryNode, ruleCount int64, userName string, c *lkGrantViewCtx) map[string]interface{} {
+	c = h.lkGrantViewLoad(c)
 	// Plan 268: a grant is only 主入口 + 备线. 规则数 / 到期 come from the user
 	// (总规则数, user expiry); the stored num / flow_gb / exp_time are ignored.
 	v := map[string]interface{}{"id": g.ID, "userId": g.UserID, "userName": userName, "mainEntryNodeId": g.MainEntryNodeID, "backupLine": g.BackupLine == 1,
@@ -756,7 +785,7 @@ func (h *Handler) leiKwanGrantView(g model.LeiKwanGrant, entries []leiKwanEntryN
 		v["mainEntryOnline"] = n.Status == 1
 	}
 	v["grace"] = nil
-	if until := g.EntryChangedAt + lkEntryGrace.Milliseconds(); lkGraceOpen(g, time.Now()) {
+	if until := g.EntryChangedAt + lkEntryGrace.Milliseconds(); lkGraceOpen(g) {
 		name := ""
 		if e := leiKwanEntryByID(entries, g.PrevEntryNodeID); e != nil {
 			name = e.Name
@@ -771,8 +800,18 @@ func (h *Handler) leiKwanGrantView(g model.LeiKwanGrant, entries []leiKwanEntryN
 		} else if d := h.lkEntryDomainOf(g.UserID); d != nil && d.HandedOut() {
 			gr["waitingSub"] = false // a sub pull does not end it (plan 370)
 		}
+		// Plan 376: open until no new connection for 5 min (≥ 3 min after
+		// the DNS confirm, ≤ 2 h) — no fixed end; then 「drain」: only the
+		// established connections stay, closed when none is left.
+		if h.lkGraceByTraffic(g, c.caps) {
+			gr["byTraffic"], gr["until"], gr["capAt"] = true, int64(0), g.EntryChangedAt+lkOpenCap.Milliseconds()
+		}
+		gr["drainNext"] = c.caps[g.PrevEntryNodeID]
 		v["grace"] = gr
 	}
+	// Plan 376: 「流量正在走」, old entries winding down, clients still
+	// dialing a closed entry (memory reads only).
+	v["live"] = h.leiKwanGrantLive(g, c.rules, entries, c.caps, c.entryLock, time.Now())
 	// Plan 370: the fixed 利群 entry name (admin view; users get it trimmed).
 	if ed := h.lkEntryDomainView(g, h.lkEntryDomainOf(g.UserID), entries, true); ed != nil {
 		v["entryDomain"] = ed
@@ -799,9 +838,10 @@ func (h *Handler) leikwanGrantList(w http.ResponseWriter, r *http.Request) {
 	names := h.repo.LeiKwanUserNames(ids)
 	refs, _ := h.repo.ListLeiKwanBackupRefs()
 	out := make([]map[string]interface{}, 0, len(grants))
+	vc := h.lkGrantViewLoad(nil) // plan 376: one load for every grant
 	for _, g := range grants {
 		n, _ := h.repo.CountLeiKwanRules(g.UserID)
-		gv := h.leiKwanGrantView(g, entries, n, names[g.UserID])
+		gv := h.leiKwanGrantViewCtx(g, entries, n, names[g.UserID], vc)
 		gv["backupFlow"] = leiKwanUserBackupFlow(refs, g.UserID) // plan 271 备线流量
 		out = append(out, gv)
 	}
@@ -858,6 +898,12 @@ func (h *Handler) leikwanGrantSave(w http.ResponseWriter, r *http.Request) {
 		g = old
 	}
 	prevEntry, prevBackup, prevStatus := g.MainEntryNodeID, g.BackupLine, g.Status
+	// Plan 376: an old entry still open from an earlier change keeps its
+	// established connections (draining) instead of being cut by this one.
+	oldPrev := int64(0)
+	if lkGraceOpen(*g) {
+		oldPrev = g.PrevEntryNodeID
+	}
 	g.MainEntryNodeID, g.BackupLine = req.MainEntryNodeID, map[bool]int{true: 1, false: 0}[req.BackupLine]
 	if old != nil && prevEntry != g.MainEntryNodeID {
 		// Plan 272: the old 主入口 stays open until the user refreshes a
@@ -878,6 +924,24 @@ func (h *Handler) leikwanGrantSave(w http.ResponseWriter, r *http.Request) {
 				// left this entry; the one just left keeps the plain 3 min
 			}
 		}
+		caps := h.leiKwanDrainCaps()
+		add := int64(0)
+		if oldPrev > 0 && caps[oldPrev] {
+			add = oldPrev
+		}
+		drains, dropped := lkDrainsAdd(lkParseDrains(g.EntryDrains), add, time.Now().UnixMilli(), g.MainEntryNodeID, g.PrevEntryNodeID)
+		g.EntryDrains = lkDrainsString(drains)
+		msg := fmt.Sprintf("利群：用户 %d 主入口 %s → %s", g.UserID, lkEntryName(entries, prevEntry), lkEntryName(entries, g.MainEntryNodeID))
+		if g.PrevEntryNodeID > 0 {
+			msg += "，旧入口 " + lkEntryName(entries, g.PrevEntryNodeID) + " 保留中"
+		}
+		if add > 0 && add != g.MainEntryNodeID && add != g.PrevEntryNodeID {
+			msg += "，更早的旧入口 " + lkEntryName(entries, add) + " 改为只保留已有连接"
+		}
+		for _, d := range dropped {
+			msg += "，旧入口 " + lkEntryName(entries, d) + " 停用（同时收尾的旧入口超过 3 个）"
+		}
+		log.Print(msg)
 	}
 	if req.Status != nil {
 		g.Status = map[bool]int{true: 1, false: 0}[*req.Status == 1]
@@ -1297,7 +1361,7 @@ func (c *leiKwanRuleCtx) entryClosed(x model.LeiKwanRule) bool {
 	if !ok || g.MainEntryNodeID <= 0 || g.MainEntryNodeID == c.viewerEntry {
 		return false
 	}
-	return !(g.PrevEntryNodeID == c.viewerEntry && lkGraceOpen(g, time.Now()))
+	return !(g.PrevEntryNodeID == c.viewerEntry && lkGraceOpen(g))
 }
 
 func (h *Handler) leiKwanRuleView(x model.LeiKwanRule, c *leiKwanRuleCtx, admin bool) map[string]interface{} {

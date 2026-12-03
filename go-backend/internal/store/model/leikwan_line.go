@@ -57,6 +57,10 @@ type LeiKwanGrant struct {
 	// the zone's authoritative servers answer the new target, then the 3 min
 	// run from that moment (EntryChangedAt is reset to it).
 	EntryDNSWait int `gorm:"column:entry_dns_wait;not null;default:0" json:"entryDnsWait"`
+	// EntryDrains (plan 376): earlier 主入口 winding down — new connections
+	// refused, established ones kept until none is left (or 2 h). JSON list
+	// [{"n": node id, "s": ms when draining began}], at most 3; '' = none.
+	EntryDrains string `gorm:"column:entry_drains;type:text;not null;default:''" json:"-"`
 }
 
 func (LeiKwanGrant) TableName() string { return "leikwan_grant" }

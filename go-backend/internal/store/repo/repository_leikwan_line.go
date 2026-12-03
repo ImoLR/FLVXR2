@@ -583,6 +583,24 @@ func (r *Repository) EndLeiKwanGrantGrace(userID, pulledAt int64) (bool, error) 
 	return res.RowsAffected > 0, res.Error
 }
 
+// ListLeiKwanGrantsInTransition (plan 376): grants with an old 主入口 still
+// open or winding down (the 1-min pass reads this; idle = nothing found).
+func (r *Repository) ListLeiKwanGrantsInTransition() ([]model.LeiKwanGrant, error) {
+	out := []model.LeiKwanGrant{}
+	err := r.db.Where("prev_entry_node_id > 0 OR entry_drains <> ''").Order("id").Find(&out).Error
+	return out, err
+}
+
+// SetLeiKwanGrantEntryPhase (plan 376): compare-and-set of the old-entry
+// state — only when 主入口, previous entry and drain list are still what the
+// pass read (a grant save in between wins; the next pass retries).
+func (r *Repository) SetLeiKwanGrantEntryPhase(id, main, oldPrev int64, oldDrains string, prev int64, drains string) (bool, error) {
+	res := r.db.Model(&model.LeiKwanGrant{}).
+		Where("id = ? AND main_entry_node_id = ? AND prev_entry_node_id = ? AND entry_drains = ?", id, main, oldPrev, oldDrains).
+		UpdateColumns(map[string]interface{}{"prev_entry_node_id": prev, "entry_drains": drains})
+	return res.RowsAffected > 0, res.Error
+}
+
 // HasExpiredLeiKwanGrantGrace: a running grace started before cutoff
 // (plan 364: the 1-min light pass reads this; the UPDATE runs only on a hit).
 func (r *Repository) HasExpiredLeiKwanGrantGrace(cutoff int64) (bool, error) {

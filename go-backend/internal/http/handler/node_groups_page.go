@@ -193,18 +193,23 @@ func (h *Handler) leiKwanEntryUses(ids map[int64]bool) (map[int64][]string, map[
 		}
 		return "（专线 " + strings.Join(names, "、") + "）"
 	}
-	graceFrom := time.Now().Add(-lkEntryGrace).UnixMilli()
 	for _, g := range grants {
 		if ids[g.MainEntryNodeID] {
 			uses[g.MainEntryNodeID] = append(uses[g.MainEntryNodeID], userLabel(g.UserID)+linesOf(g.UserID)+"的主入口")
 		}
-		if g.PrevEntryNodeID > 0 && g.PrevEntryNodeID != g.MainEntryNodeID && ids[g.PrevEntryNodeID] && (g.EntryChangedAt >= graceFrom || g.EntryDNSWait == 1) {
-			// Plan 364: the grace is 3 min — the clock time alone reads better.
-			until := "宽限到 " + time.UnixMilli(g.EntryChangedAt+lkEntryGrace.Milliseconds()).In(time.FixedZone("UTC+8", 8*3600)).Format("15:04")
+		if lkGraceOpen(g) && ids[g.PrevEntryNodeID] {
+			// Plan 376: no fixed end any more — open until no new connection
+			// for 5 min (IP subs / old agents: 3 min), then winding down.
+			until := "保留中，没有新连接后只保留已有连接"
 			if g.EntryDNSWait == 1 {
-				until = "入口域名改指后再保留 3 分钟" // plan 370
+				until = "入口域名改指中" // plan 370
 			}
 			uses[g.PrevEntryNodeID] = append(uses[g.PrevEntryNodeID], userLabel(g.UserID)+"换主入口后的旧入口（"+until+"）")
+		}
+		for _, it := range lkParseDrains(g.EntryDrains) {
+			if it.Node != g.MainEntryNodeID && it.Node != g.PrevEntryNodeID && ids[it.Node] {
+				uses[it.Node] = append(uses[it.Node], userLabel(g.UserID)+"换主入口后的旧入口（只保留已有连接，用完自动停用）")
+			}
 		}
 		if g.BackupEntryNodeID > 0 && ids[g.BackupEntryNodeID] {
 			uses[g.BackupEntryNodeID] = append(uses[g.BackupEntryNodeID], userLabel(g.UserID)+"的备用入口")

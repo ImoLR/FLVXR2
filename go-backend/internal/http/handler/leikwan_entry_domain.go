@@ -831,7 +831,7 @@ func (h *Handler) lkDomainReleaseGraces(now time.Time) []int64 {
 			continue
 		}
 		if done, err := h.repo.ReleaseLeiKwanEntryDNSWait(g.UserID, main, at); err == nil && done {
-			log.Printf("利群：用户 %d 的入口域名已指向新主入口，旧入口 %d 分钟后停用", g.UserID, int(lkEntryGrace/time.Minute))
+			log.Printf("利群：用户 %d 的入口域名已指向新主入口，旧入口至少再保留 %d 分钟，没有新连接 %d 分钟后只保留已有连接", g.UserID, int(lkOpenMin/time.Minute), int(lkQuietFor/time.Minute))
 			out = append(out, g.UserID)
 		}
 	}
@@ -869,11 +869,10 @@ func lkNameSafe(n sublink.Node) bool { return sublink.EntryNameSafe(n) }
 // lkGraceOpen (plans 272 / 364 / 370): the previous 主入口 is still open — a
 // re-point of the owner's name is pending, or the 3 min since the change (or
 // since the name answered the new entry) have not run out.
-func lkGraceOpen(g model.LeiKwanGrant, now time.Time) bool {
-	if g.PrevEntryNodeID <= 0 {
-		return false
-	}
-	return g.EntryDNSWait == 1 || g.EntryChangedAt >= now.Add(-lkEntryGrace).UnixMilli()
+// Plan 376: the phase pass (1 min) ends it — by the clock (IP subs, old
+// agents: 3 min as before) or by traffic — so open = an old entry is set.
+func lkGraceOpen(g model.LeiKwanGrant) bool {
+	return g.PrevEntryNodeID > 0 && g.PrevEntryNodeID != g.MainEntryNodeID
 }
 
 // lkEntryDomainView: the 「入口域名」 line of a grant (admin: + target, error,

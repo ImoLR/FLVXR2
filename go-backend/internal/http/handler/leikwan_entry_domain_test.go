@@ -45,18 +45,24 @@ func TestLeiKwanEntryDNSWaitHoldsGrace(t *testing.T) {
 	}
 }
 
+// Plan 376: the phase pass ends a grace (by the clock or by traffic), so a
+// set previous entry other than the 主入口 is open.
 func TestLkGraceOpen(t *testing.T) {
 	now := time.Now()
-	g := model.LeiKwanGrant{PrevEntryNodeID: 58, EntryChangedAt: now.Add(-time.Hour).UnixMilli()}
-	if lkGraceOpen(g, now) {
-		t.Fatal("old grace open")
+	g := model.LeiKwanGrant{MainEntryNodeID: 60, PrevEntryNodeID: 58, EntryChangedAt: now.Add(-time.Hour).UnixMilli()}
+	if !lkGraceOpen(g) {
+		t.Fatal("grace with a previous entry closed (the pass ends it)")
 	}
 	g.EntryDNSWait = 1
-	if !lkGraceOpen(g, now) {
+	if !lkGraceOpen(g) {
 		t.Fatal("held grace closed")
 	}
+	g.PrevEntryNodeID = 60
+	if lkGraceOpen(g) {
+		t.Fatal("previous entry = 主入口: no grace")
+	}
 	g.PrevEntryNodeID = 0
-	if lkGraceOpen(g, now) {
+	if lkGraceOpen(g) {
 		t.Fatal("no prev entry: no grace")
 	}
 }
