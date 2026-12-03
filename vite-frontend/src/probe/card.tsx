@@ -256,19 +256,16 @@ export const ServerCard = memo(function ServerCard({
     >
       <div className="flex w-full items-start justify-between gap-2">
         <NodeTitle node={node} />
-        {/* Plan 378: same price / days tags as the lists (were 剩余天数). */}
-        {!node.price && !node.cycle && node.days === undefined ? (
-          <StatusPill node={node} now={now} />
-        ) : (
-          <div className="flex shrink-0 flex-col items-end gap-1">
-            <StatusPill node={node} now={now} />
-            <div className="flex items-center gap-1">
-              <PricePill node={node} size="desk" />
-              <DaysPill node={node} size="desk" />
-            </div>
-          </div>
-        )}
+        <StatusPill node={node} now={now} />
       </div>
+      {/* Plan 378: the same price / days tags as the lists (were 剩余天数),
+          on their own line so the name keeps its width. */}
+      {(!!node.price || !!node.cycle || node.days !== undefined) && (
+        <div className="-mt-1.5 flex w-full items-center justify-end gap-1">
+          <PricePill node={node} size="desk" />
+          <DaysPill node={node} size="desk" />
+        </div>
+      )}
       <div className="grid w-full grid-cols-2 gap-x-4 gap-y-2.5">
         <Meter
           fill={node.cpu}

@@ -3742,45 +3742,46 @@ export default function NodePage() {
               </div>
               {/* Plan 378: 公开探针「¥800/年」 + 皇冠 (add-only row). */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-start gap-2">
-                  <Input
-                    className="min-w-0 flex-1"
-                    data-testid="node-price"
-                    description="公开探针显示，例如「¥800/年」；留空 = 不显示价格"
-                    errorMessage={errors.priceText}
-                    inputMode="decimal"
-                    isInvalid={!!errors.priceText}
-                    label="价格（可选）"
-                    placeholder="例如 800 或 39.9"
-                    value={form.priceText}
-                    variant="bordered"
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        priceText: event.target.value,
-                      }))
-                    }
-                  />
-                  <Select
-                    className="w-28 shrink-0"
-                    data-testid="node-price-currency"
-                    label="币种"
-                    selectedKeys={[form.priceCurrency]}
-                    variant="bordered"
-                    onSelectionChange={(keys) => {
-                      const v = Array.from(keys)[0];
+                <div className="space-y-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-start gap-2">
+                    <Input
+                      data-testid="node-price"
+                      errorMessage={errors.priceText}
+                      inputMode="decimal"
+                      isInvalid={!!errors.priceText}
+                      label="价格（可选）"
+                      placeholder="例如 800 或 39.9"
+                      value={form.priceText}
+                      variant="bordered"
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          priceText: event.target.value,
+                        }))
+                      }
+                    />
+                    <Select
+                      label="币种"
+                      selectedKeys={[form.priceCurrency]}
+                      variant="bordered"
+                      onSelectionChange={(keys) => {
+                        const v = Array.from(keys)[0];
 
-                      if (v === "CNY" || v === "USD")
-                        setForm((prev) => ({ ...prev, priceCurrency: v }));
-                    }}
-                  >
-                    <SelectItem key="CNY" textValue="¥ 人民币">
-                      ¥ 人民币
-                    </SelectItem>
-                    <SelectItem key="USD" textValue="$ 美元">
-                      $ 美元
-                    </SelectItem>
-                  </Select>
+                        if (v === "CNY" || v === "USD")
+                          setForm((prev) => ({ ...prev, priceCurrency: v }));
+                      }}
+                    >
+                      <SelectItem key="CNY" textValue="¥ 人民币">
+                        ¥ 人民币
+                      </SelectItem>
+                      <SelectItem key="USD" textValue="$ 美元">
+                        $ 美元
+                      </SelectItem>
+                    </Select>
+                  </div>
+                  <p className="text-xs text-default-500">
+                    公开探针显示，例如「¥800/年」；留空 = 不显示价格
+                  </p>
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 text-sm">

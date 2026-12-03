@@ -31,7 +31,7 @@ export interface OrderNode {
 }
 
 /** Members in probe order: the stored order first, then the rest in the
- *  default (node list) order. */
+ *  default (node list) order; only machines the list knows. */
 export function effectiveOrder(
   members: number[],
   order: number[] | undefined,
@@ -41,8 +41,10 @@ export function effectiveOrder(
   const out: number[] = [];
   const seen = new Set<number>();
 
+  const known = new Set(all.map((n) => n.id));
+
   for (const id of order ?? []) {
-    if (inGroup.has(id) && !seen.has(id)) {
+    if (inGroup.has(id) && known.has(id) && !seen.has(id)) {
       seen.add(id);
       out.push(id);
     }
@@ -53,8 +55,8 @@ export function effectiveOrder(
       out.push(n.id);
     }
   }
-  // Members the list does not know (should not happen) keep their place.
-  for (const id of members) if (!seen.has(id)) out.push(id);
+  // Members the list does not know (e.g. a 救命版 machine that is the same
+  // machine as an FLVX node, so never shown on its own) are left out.
 
   return out;
 }

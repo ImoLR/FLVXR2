@@ -427,7 +427,6 @@ export function ProbeGroupsEditor({
           <Select
             aria-label="默认打开分组"
             className="w-44 shrink-0"
-            data-testid="probe-default-group"
             selectedKeys={[String(openDefault)]}
             size="sm"
             variant="bordered"
