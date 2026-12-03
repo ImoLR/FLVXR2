@@ -1,5 +1,10 @@
 # 379 — Release fork.202: 公开探针手机版 + 价格/皇冠 + 组内排序 + 默认打开分组 (plan 378)
 
+> **SUPERSEDED (12-04, task `leikwan-seamless-switch-376-r5`):** the user asked for ONE release with 376 →
+> plan 378 ships in **fork.201** together with plan 376; the release checklist lives in
+> `plans/380-release-fork201-376-378.md`. There is no separate fork.202 for 378. The checklist below is kept
+> unticked as the original draft.
+
 Task `probe-mobile-378` (Claude xhigh). Panel only (backend + frontend), additive DB columns
 (`node.price_cents`, `node.price_currency`, `node.crown`) + additive config JSON
 (`probe_groups[].order`, `probe_nodes.old_prices/old_crowns`, `probe_default_group`). No agent
