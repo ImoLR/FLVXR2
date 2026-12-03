@@ -17,8 +17,8 @@ const LK_LIVE_EVERY_MS = 5_000;
 /** Same transition longer than this (re-point failing…) → slow cadence. */
 const LK_LIVE_SLOW_AFTER_MS = 5 * 60_000;
 const LK_LIVE_SLOW_EVERY_MS = 30_000;
-/** After a grant save: fast reads even before the state shows (pending). */
-const LK_LIVE_KICK_MS = 60_000;
+/** After a grant save: fast reads until the transition shows (at most). */
+const LK_LIVE_KICK_MS = 30_000;
 /** The re-read after a grace end comes this much later (clock / pass). */
 const LK_LIVE_END_SLACK_MS = 1_500;
 
@@ -88,6 +88,12 @@ export function useLkLiveRefresh(
   const scheduleRef = useRef<(now?: boolean) => void>(() => {});
 
   refreshRef.current = refresh;
+  // The transition a save started is visible → the state drives the
+  // cadence from here (the kick ends; settled = no more reads).
+  const setLive = useCallback((gs: Grants) => {
+    stateRef.current = lkLiveState(gs, stateRef.current);
+    if (stateRef.current.busy) kickUntilRef.current = 0;
+  }, []);
 
   useEffect(() => {
     let timer = 0;
@@ -103,7 +109,7 @@ export function useLkLiveRefresh(
       try {
         const gs = await refreshRef.current();
 
-        if (gs && alive) stateRef.current = lkLiveState(gs, stateRef.current);
+        if (gs && alive) setLive(gs);
       } catch {
         // keep the cadence; the next read tries again
       } finally {
@@ -161,7 +167,7 @@ export function useLkLiveRefresh(
   const key = `${next.busy ? 1 : 0}|${next.end}|${next.sig}`;
 
   useEffect(() => {
-    stateRef.current = lkLiveState(grants, stateRef.current);
+    setLive(grants);
     scheduleRef.current();
     // grants is read through `key` (what matters for the cadence).
   }, [key]);

@@ -13,8 +13,9 @@ re-reads it. Only timer on the page: the 2-min 套餐流量 card.
 ## Design (frontend only)
 - New hook `useLkLiveRefresh` (`vite-frontend/src/pages/leikwan/panel/live-state.ts`):
   - transitional = any grant with `grace`, or `entryDomain.state` `pending` / ready+`repointing`;
-  - while transitional (or 60 s after a grant save = kick): one silent re-read every 5 s
+  - while transitional (or up to 30 s after a grant save = kick): one silent re-read every 5 s
     (setTimeout chain, never two requests at once), slowed to 30 s if the same state lasts > 5 min;
+    the kick (30 s) ends as soon as the transition shows, so a settled page stops right away;
   - one exact re-read 1.5 s after the earliest `grace.until`;
   - stops when settled; paused while the tab is hidden, one read on visible.
 - Admin 利群汇聚: re-reads `leikwan/grant/list` only (DB/panel memory, no vendor call) → grant
@@ -29,8 +30,21 @@ re-reads it. Only timer on the page: the 2-min 套餐流量 card.
 - [x] Admin page wiring (grants re-read, kick after save, dialog live grant)
 - [x] User page wiring
 - [x] Gates: tsc 0, eslint 0 on changed files, npm build ok
-- [ ] Lab proof (copy of prod SQLite, faked transition): hint → 已就绪 / pill gone without reload,
+- [x] Lab proof (copy of prod SQLite, faked transition): hint → 已就绪 / pill gone without reload,
       desktop + 390 px; network log: polling stops when settled, pauses when hidden
-- [ ] Gallery /root/mmwx-preview/leikwan-live-state/
+- [x] Gallery /root/mmwx-preview/leikwan-live-state/
 - [ ] Commit + push feature branch, CI green
 - [ ] Release fork.200 after fork.199 is live (plan 375)
+
+## Lab result (12-03, lab dir /root/flvx-workers/runs/leikwan-live-state-374/lab)
+prod fork.198 paneld on a COPY of the prod SQLite inside `unshare -n -m` (no agents / DDNS / Cloudflare / TG);
+new dist vs prod fork.198 dist side by side. 26/26 checks:
+- A desktop, real 换主入口 via the dialog (lab grant/save): 「等入口域名改指」 0.2 s after save, 3 reads in
+  10 s (kick); name answers (DB) → 已就绪 + 「到 HH:mm」 in 2.2 s; pill gone 1.6 s after grace end; 0 reads in
+  the next 20 s; fork.198 stays stale throughout.
+- B phone 390: 正在就绪 → hidden 15 s = 0 reads → visible = 1 read → 已就绪, then 0 reads; grace sequence
+  same as A; the open card stays open.
+- C user page (wings lab grant = concept) phone + desktop: notice 正在改指 → 已指向新入口 … 最晚 HH:mm → gone
+  1.2–1.6 s after the end; 0 reads after.
+- D open 换主入口 dialog: 入口域名 line flips to 已就绪 in 2.8 s, dialog stays open.
+Gallery http://104.145.236.29:8791/leikwan-live-state/
