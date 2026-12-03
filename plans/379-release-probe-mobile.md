@@ -8,6 +8,14 @@ change, no OTA, App unchanged.
 Order: after 376's fork.201 is live on prod → `maintenance/3.0.27-fork.202-probe-mobile` =
 fork.201 head + merge `feature/3.0.27-378-probe-mobile`.
 
+## Status
+
+- 12-03 17:13 UTC (task probe-mobile-378-r2): **blocked, not released.** Worker
+  `leikwan-seamless-switch-376-r4` ended without releasing fork.201 (it stops before release and
+  waits for the user to OK its r4 screenshots); prod stays fork.200. Per the brief this release
+  must not go on top of fork.200, so it waits for fork.201. Feature branch gates are green
+  (plan 378, branch CI 47153280179); the merge gates below still have to run on the fork.201 head.
+
 ## Checklist
 
 - [ ] fork.201 live on prod (docker image tag / ledger)
