@@ -495,9 +495,11 @@ func (h *Handler) oldPanelInputs(m oldPanelMatch, st probeSettings) []probe.Node
 			}
 			region = regions[n.ID]
 		}
+		price := st.OldPrices[n.ID]
 		out = append(out, probe.NodeInput{
 			ID: -n.ID, Name: name, Region: region, Version: n.Version, LastSeen: seen,
 			ExpiryTime: n.ExpiryTime, RenewalCycle: n.RenewalCycle, SampleMaxAge: oldPanelOnlineAge,
+			PriceCents: price.Cents, PriceCurrency: price.Currency, Crown: price.Crown,
 		})
 	}
 	return out

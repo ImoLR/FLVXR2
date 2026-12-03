@@ -2,6 +2,9 @@
 // first data from a GET fired before this chunk loaded, no spinner after the
 // first paint, memoized cards keyed by the opaque node key, CSS transitions
 // for bars, tabular numbers, nothing animated on entry.
+// Plan 378: phones (< 640 px) get one compact list (rows.tsx PhoneRow), the
+// desktop 「表格」 is a grid list in the same style; 「默认打开分组」 and the
+// admin's per-group machine order come with the snapshot.
 import type { ProbeGroupMode, ProbeNode, ProbeSnapshot } from "./api";
 
 import {
@@ -16,10 +19,12 @@ import {
 import * as Dialog from "@radix-ui/react-dialog";
 
 import { isProbeOnlyHost, speedHistory, useProbe } from "./api";
-import { CompactRow, NodeTitle, ServerCard, StatusPill } from "./card";
+import { NodeTitle, ServerCard, StatusPill } from "./card";
 import { formatBytes, formatSpeed } from "./format";
+import { DeskHeader, DeskRow, PhoneRow, deskColumns } from "./rows";
 import { Sparkline, seriesColors } from "./sparkline";
 
+import { useMobileBreakpoint } from "@/hooks/useMobileBreakpoint";
 import { compareRegions, regionFlag, regionName } from "@/utils/region";
 import { currentBuildId } from "@/utils/build-id";
 import {
@@ -38,6 +43,10 @@ const VIEW_KEY = "flvx-probe-view";
 const SORT_KEY = "flvx-probe-sort";
 // Plan 189: the visitor's 地区 / 分组 choice (absent = the admin default).
 const GROUP_MODE_KEY = "flvx-probe-group-mode";
+// Plan 378: the visitor's group chip ("" = 全部; absent = 「默认打开分组」).
+const GROUP_KEY = "flvx-probe-group";
+// Phones below this width get the compact list (mockups v5).
+const PHONE_MAX = 640;
 // Pill value for machines in no custom group.
 const UNGROUPED = "\u0000none";
 
@@ -180,11 +189,17 @@ function Header({ snap, dark }: { snap: ProbeSnapshot; dark: boolean }) {
   );
 }
 
-function ThemeToggle({ dark }: { dark: boolean }) {
+function ThemeToggle({
+  dark,
+  className = "h-8 w-8 bg-slate-500/15 text-slate-600 hover:bg-slate-500/25 dark:bg-slate-400/20 dark:text-slate-300",
+}: {
+  dark: boolean;
+  className?: string;
+}) {
   return (
     <button
       aria-label={dark ? "切换到亮色" : "切换到暗色"}
-      className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-500/15 text-slate-600 hover:bg-slate-500/25 dark:bg-slate-400/20 dark:text-slate-300"
+      className={`flex shrink-0 items-center justify-center rounded-full ${className}`}
       type="button"
       onClick={() => {
         saveMode(getEffectiveMode() === "dark" ? "light" : "dark");
@@ -252,7 +267,101 @@ function Notice({ title, text }: { title: string; text: string }) {
   );
 }
 
-const SEG = "rounded-full px-3 py-1 text-xs font-semibold transition-colors";
+const SEG =
+  "rounded-full px-2.5 py-[3px] text-xs font-semibold transition-colors";
+// Group / region chips (mockup v5): count a little lighter.
+const CHIP =
+  "shrink-0 whitespace-nowrap rounded-full font-semibold transition-colors";
+const chipTone = (active: boolean) =>
+  active
+    ? "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300"
+    : "bg-slate-500/10 text-default-500 hover:text-foreground dark:bg-slate-400/10";
+
+const ICON_BTN =
+  "flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full";
+const iconTone = (active: boolean) =>
+  active
+    ? "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300"
+    : "bg-slate-500/10 text-default-500 dark:bg-slate-400/15 dark:text-default-500";
+
+function SearchIcon() {
+  return (
+    <svg
+      className="h-[17px] w-[17px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
+function SortIcon() {
+  return (
+    <svg
+      className="h-[17px] w-[17px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" />
+    </svg>
+  );
+}
+
+function LoginIcon() {
+  return (
+    <svg
+      className="h-[17px] w-[17px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" />
+    </svg>
+  );
+}
+
+/** Phone summary: 在线 | 总网速 on one line (mockup v5). */
+function PhoneSummary({ snap, dark }: { snap: ProbeSnapshot; dark: boolean }) {
+  let online = 0;
+  let rx = 0;
+  let tx = 0;
+
+  for (const n of snap.nodes) {
+    if (!n.online) continue;
+    online++;
+    rx += n.net_in;
+    tx += n.net_out;
+  }
+  const colors = seriesColors(dark);
+
+  return (
+    <div className="mb-3 flex items-center gap-3.5 rounded-[14px] border border-divider bg-content1 px-3.5 py-2.5 tabular-nums">
+      <div className="shrink-0">
+        <div className="text-[11px] text-default-500">在线</div>
+        <div className="text-base font-bold">
+          <span className="text-green-600 dark:text-green-400">{online}</span>
+          <span className="text-default-400"> / {snap.nodes.length}</span>
+        </div>
+      </div>
+      <div className="w-px self-stretch bg-divider" />
+      <div className="min-w-0 flex-1">
+        <div className="text-[11px] text-default-500">总网速</div>
+        <div className="truncate whitespace-nowrap text-sm font-bold">
+          <span style={{ color: colors.a }}>↓ {formatSpeed(rx)}</span>
+          {"\u00a0\u00a0"}
+          <span style={{ color: colors.b }}>↑ {formatSpeed(tx)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Segmented<T extends string>({
   value,
@@ -268,14 +377,14 @@ function Segmented<T extends string>({
   return (
     <div
       aria-label={label}
-      className="flex shrink-0 items-center gap-1 rounded-full bg-slate-500/10 p-0.5 dark:bg-slate-400/10"
+      className="flex shrink-0 items-center rounded-full bg-slate-500/10 p-0.5 dark:bg-slate-400/10"
       role="group"
     >
       {options.map((o) => (
         <button
           key={o.v}
           aria-pressed={value === o.v}
-          className={`${SEG} ${value === o.v ? "bg-teal-500/20 text-teal-700 dark:bg-teal-400/20 dark:text-teal-200" : "text-default-500 hover:text-foreground"}`}
+          className={`${SEG} ${value === o.v ? "bg-content1 text-foreground shadow-sm dark:bg-default-200/60" : "text-default-500 hover:text-foreground"}`}
           type="button"
           onClick={() => onChange(o.v)}
         >
@@ -286,11 +395,22 @@ function Segmented<T extends string>({
   );
 }
 
+function storedGroup(): string | null {
+  try {
+    return localStorage.getItem(GROUP_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export default function ProbeApp() {
   const { snap, status, live } = useProbe();
   const dark = useDarkMode();
+  const phone = useMobileBreakpoint(PHONE_MAX);
   const now = useCoarseNow(30_000);
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const [region, setRegion] = useState("");
   const [sort, setSort] = useState<SortKey>(() =>
     stored(
@@ -300,8 +420,8 @@ export default function ProbeApp() {
     ),
   );
   const [view, setView] = useState<ViewMode>(() =>
-    // Plan 201: 表格 is the default view on desktop and phone; a stored
-    // 卡片 choice is still honoured.
+    // Plan 201: 表格 is the default view on desktop; a stored 卡片 choice is
+    // still honoured. Plan 378: phones always use the list.
     stored(VIEW_KEY, ["cards", "table"] as const, "table"),
   );
   const [modePref, setModePref] = useState<ProbeGroupMode | null>(() => {
@@ -309,7 +429,8 @@ export default function ProbeApp() {
 
     return v === "" ? null : v;
   });
-  const [group, setGroup] = useState("");
+  // null = the visitor never picked a chip → 「默认打开分组」.
+  const [groupPref, setGroupPref] = useState<string | null>(storedGroup);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [probeHost, setProbeHost] = useState<boolean | null>(() => {
     try {
@@ -322,6 +443,7 @@ export default function ProbeApp() {
       return null;
     }
   });
+  const chipRow = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void isProbeOnlyHost().then(setProbeHost);
@@ -375,9 +497,11 @@ export default function ProbeApp() {
     [nameSig],
   );
 
-  // Plan 194: 「到期」 sort / table column only while the snapshot carries days
-  // (admin switch 显示到期天数 off → the page looks exactly as before).
+  // Plan 194: 「到期」 sort only while the snapshot carries days (admin switch
+  // 显示到期天数 off → the page looks exactly as before).
   const hasExpiry = !!nodes?.some((n) => n.days !== undefined);
+  // Plan 378: the 价格 column only while some machine has a price or cycle.
+  const hasPrice = !!nodes?.some((n) => !!n.price || !!n.cycle);
   const sortBy: SortKey = sort === "expiry" && !hasExpiry ? "default" : sort;
 
   const regions = useMemo(() => {
@@ -396,9 +520,18 @@ export default function ProbeApp() {
     [groupSig],
   );
   const hasGroups = groupNames.length > 0;
+  // Plan 378: 「默认打开分组」 (absent / deleted / empty → 全部).
+  const defaultGroup =
+    snap?.group_default !== undefined
+      ? groupNames[snap.group_default]
+      : undefined;
   const mode: ProbeGroupMode = hasGroups
-    ? (modePref ?? snap?.group_mode ?? "region")
+    ? (modePref ??
+      (groupPref === null && defaultGroup
+        ? "group"
+        : (snap?.group_mode ?? "region")))
     : "region";
+  const group = groupPref ?? defaultGroup ?? "";
   const groupCounts = useMemo(() => {
     const counts = groupNames.map(() => 0);
     let none = 0;
@@ -419,6 +552,11 @@ export default function ProbeApp() {
       : groupIdx >= 0
         ? group
         : "";
+  // Plan 378: the admin's machine order of the selected group (「默认」 sort).
+  const orderSig =
+    mode === "group" && groupIdx >= 0
+      ? (snap?.groups?.[groupIdx]?.o?.join(",") ?? "")
+      : "";
 
   const shown = useMemo(() => {
     let list: ProbeNode[] = nodes ?? [];
@@ -454,16 +592,55 @@ export default function ProbeApp() {
       list = [...list].sort(
         (a, b) => Number(b.online) - Number(a.online) || val(b) - val(a),
       );
+    } else if (orderSig && nodes) {
+      const rank = new Map<string, number>();
+
+      orderSig.split(",").forEach((pos, r) => {
+        const n = nodes[Number(pos)];
+
+        if (n) rank.set(n.k, r);
+      });
+      list = [...list].sort(
+        (a, b) =>
+          (rank.get(a.k) ?? Number.MAX_SAFE_INTEGER) -
+          (rank.get(b.k) ?? Number.MAX_SAFE_INTEGER),
+      );
     }
 
     return list;
-  }, [nodes, query, region, sortBy, mode, groupSel, groupIdx, groupNames]);
+  }, [
+    nodes,
+    query,
+    region,
+    sortBy,
+    mode,
+    groupSel,
+    groupIdx,
+    groupNames,
+    orderSig,
+  ]);
 
   const onOpen = useCallback((k: string) => setOpenKey(k), []);
   const openNode = openKey ? nodes?.find((n) => n.k === openKey) : undefined;
   const lastOpen = useRef<ProbeNode | undefined>(undefined);
 
   if (openNode) lastOpen.current = openNode;
+
+  // Phone: keep the selected chip in view (e.g. the default group is not
+  // the first one). Horizontal only; the page never scrolls for it.
+  const chipKey = mode === "group" ? `g:${groupSel}` : `r:${region}`;
+
+  useEffect(() => {
+    const row = chipRow.current;
+    const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+
+    if (!row || !on) return;
+    if (
+      on.offsetLeft < row.scrollLeft ||
+      on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth
+    )
+      row.scrollLeft = Math.max(0, on.offsetLeft - 16);
+  }, [chipKey, phone, hasGroups]);
 
   const setSortStored = (v: SortKey) => {
     setSort(v);
@@ -481,8 +658,16 @@ export default function ProbeApp() {
       /* ignore */
     }
   };
-  const pill = (active: boolean) =>
-    `${SEG} ${active ? "bg-teal-500/20 text-teal-700 dark:bg-teal-400/20 dark:text-teal-200" : "bg-slate-500/10 text-default-600 dark:bg-slate-400/10"}`;
+  // Plan 378: a picked chip is remembered (and so is 分组 mode with it).
+  const pickGroup = (v: string) => {
+    setGroupPref(v);
+    try {
+      localStorage.setItem(GROUP_KEY, v);
+    } catch {
+      /* ignore */
+    }
+    if (modePref === null) setModeStored("group");
+  };
   const setViewStored = (v: ViewMode) => {
     setView(v);
     try {
@@ -492,12 +677,113 @@ export default function ProbeApp() {
     }
   };
 
+  const total = snap?.nodes.length ?? 0;
+  const chipSize = phone
+    ? "px-3 py-[5px] text-[13px]"
+    : "px-3 py-1 text-[12.5px]";
+  const count = (n: number) =>
+    phone ? <b className="ml-[3px] font-semibold opacity-60">{n}</b> : ` ${n}`;
+  const chips =
+    mode === "group" ? (
+      <>
+        {groupNames.map((name, i) => (
+          <button
+            key={name}
+            aria-pressed={groupSel === name}
+            className={`${CHIP} ${chipSize} ${chipTone(groupSel === name)}`}
+            type="button"
+            onClick={() => pickGroup(groupSel === name ? "" : name)}
+          >
+            {name}
+            {count(groupCounts.counts[i])}
+          </button>
+        ))}
+        {groupCounts.none > 0 && (
+          <button
+            aria-pressed={groupSel === UNGROUPED}
+            className={`${CHIP} ${chipSize} ${chipTone(groupSel === UNGROUPED)}`}
+            type="button"
+            onClick={() => pickGroup(groupSel === UNGROUPED ? "" : UNGROUPED)}
+          >
+            未分组{count(groupCounts.none)}
+          </button>
+        )}
+        <button
+          aria-pressed={groupSel === ""}
+          className={`${CHIP} ${chipSize} ${chipTone(groupSel === "")}`}
+          type="button"
+          onClick={() => pickGroup("")}
+        >
+          全部{count(total)}
+        </button>
+      </>
+    ) : regions.length > 1 ? (
+      <>
+        {regions.map(([code, n]) => (
+          <button
+            key={code || "-"}
+            aria-pressed={region === (code || "-")}
+            className={`${CHIP} ${chipSize} ${chipTone(region === (code || "-"))}`}
+            type="button"
+            onClick={() =>
+              setRegion(region === (code || "-") ? "" : code || "-")
+            }
+          >
+            {regionFlag(code)} {regionName(code)}
+            {count(n)}
+          </button>
+        ))}
+        <button
+          aria-pressed={region === ""}
+          className={`${CHIP} ${chipSize} ${chipTone(region === "")}`}
+          type="button"
+          onClick={() => setRegion("")}
+        >
+          全部{count(total)}
+        </button>
+      </>
+    ) : null;
+  const modeSwitch = hasGroups && (
+    <Segmented
+      label="分组方式"
+      options={[
+        { v: "group", t: "分组" },
+        { v: "region", t: "地区" },
+      ]}
+      value={mode}
+      onChange={setModeStored}
+    />
+  );
+  const sortOptions: { v: SortKey; t: string }[] = [
+    { v: "default", t: "默认" },
+    { v: "cpu", t: "CPU" },
+    { v: "net", t: "网速" },
+    { v: "tcp", t: "TCP" },
+    ...(hasExpiry ? [{ v: "expiry" as const, t: "到期" }] : []),
+  ];
+  const scopeLabel =
+    mode === "group"
+      ? groupSel === ""
+        ? "全部"
+        : groupSel === UNGROUPED
+          ? "未分组"
+          : groupSel
+      : region === ""
+        ? "全部"
+        : regionName(region === "-" ? "" : region);
+  const empty = shown.length === 0 && (
+    <div className="py-16 text-center text-sm text-default-500">
+      没有符合条件的服务器
+    </div>
+  );
+  const { cols, template } = deskColumns(hasPrice, hasExpiry);
+
   return (
     <div className="min-h-screen bg-default-50/60 text-foreground dark:bg-background">
-      <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-4 sm:px-6">
-        <header className="mb-4 flex items-center justify-between gap-3">
+      <div className="mx-auto max-w-[1400px] px-4 pb-10 pt-3.5 sm:px-6 sm:pt-4">
+        <header className="relative mb-3 flex items-center justify-between gap-3 sm:mb-4">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate text-lg font-bold text-foreground sm:text-xl">
+            <h1 className="truncate text-[19px] font-bold text-foreground sm:text-xl">
               {snap?.title ?? "探针"}
             </h1>
             {status === "ok" && (
@@ -507,17 +793,92 @@ export default function ProbeApp() {
               />
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {probeHost === false && (
-              <a
-                className="rounded-full bg-teal-500/15 px-3 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-500/25 dark:bg-teal-400/15 dark:text-teal-300"
-                href="/"
+          {phone ? (
+            <div className="flex shrink-0 items-center gap-2">
+              {snap && status !== "off" && (
+                <>
+                  <button
+                    aria-label="搜索"
+                    aria-pressed={searchOpen}
+                    className={`${ICON_BTN} ${iconTone(searchOpen || query !== "")}`}
+                    type="button"
+                    onClick={() => {
+                      if (searchOpen) setQuery("");
+                      setSearchOpen(!searchOpen);
+                    }}
+                  >
+                    <SearchIcon />
+                  </button>
+                  <button
+                    aria-expanded={sortOpen}
+                    aria-label="排序"
+                    className={`${ICON_BTN} ${iconTone(sortOpen || sortBy !== "default")}`}
+                    type="button"
+                    onClick={() => setSortOpen(!sortOpen)}
+                  >
+                    <SortIcon />
+                  </button>
+                </>
+              )}
+              {probeHost === false && (
+                <a
+                  aria-label="登录面板"
+                  className={`${ICON_BTN} ${iconTone(false)}`}
+                  href="/"
+                  title="登录面板"
+                >
+                  <LoginIcon />
+                </a>
+              )}
+              <ThemeToggle
+                className={`h-[34px] w-[34px] ${iconTone(false)}`}
+                dark={dark}
+              />
+            </div>
+          ) : (
+            <div className="flex shrink-0 items-center gap-2">
+              {probeHost === false && (
+                <a
+                  className="rounded-full bg-teal-500/15 px-3 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-500/25 dark:bg-teal-400/15 dark:text-teal-300"
+                  href="/"
+                >
+                  登录面板
+                </a>
+              )}
+              <ThemeToggle dark={dark} />
+            </div>
+          )}
+          {phone && sortOpen && (
+            <>
+              <button
+                aria-label="关闭排序"
+                className="fixed inset-0 z-20 cursor-default"
+                type="button"
+                onClick={() => setSortOpen(false)}
+              />
+              <div
+                className="absolute right-0 top-full z-30 mt-2 w-40 overflow-hidden rounded-xl border border-divider bg-content1 py-1 shadow-lg"
+                role="menu"
               >
-                登录面板
-              </a>
-            )}
-            <ThemeToggle dark={dark} />
-          </div>
+                {sortOptions.map((o) => (
+                  <button
+                    key={o.v}
+                    aria-checked={sortBy === o.v}
+                    className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm ${sortBy === o.v ? "font-semibold text-teal-700 dark:text-teal-300" : "text-foreground"}`}
+                    role="menuitemradio"
+                    type="button"
+                    onClick={() => {
+                      setSortStored(o.v);
+                      setSortOpen(false);
+                    }}
+                  >
+                    {o.t}
+                    {sortBy === o.v && <span aria-hidden>✓</span>}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </header>
 
         {status === "off" && (
@@ -531,94 +892,67 @@ export default function ProbeApp() {
         )}
         {status === "loading" && !snap && <Skeleton />}
 
-        {snap && status !== "off" && (
+        {snap && status !== "off" && phone && (
           <>
-            <Header dark={dark} snap={snap} />
-            <div className="my-4 flex flex-wrap items-center gap-2">
+            {searchOpen && (
               <input
+                // eslint-disable-next-line jsx-a11y/no-autofocus
+                autoFocus
                 aria-label="搜索服务器"
-                className="h-8 w-full rounded-full border border-divider bg-content1 px-3 text-sm text-foreground outline-none placeholder:text-default-400 focus:border-teal-500 sm:w-56"
+                className="mb-3 h-9 w-full rounded-full border border-divider bg-content1 px-3.5 text-sm text-foreground outline-none placeholder:text-default-400 focus:border-teal-500"
                 placeholder="搜索名称或地区"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              {hasGroups && (
-                <Segmented
-                  label="分组方式"
-                  options={[
-                    { v: "region", t: "地区" },
-                    { v: "group", t: "分组" },
-                  ]}
-                  value={mode}
-                  onChange={setModeStored}
-                />
-              )}
-              {mode === "group" && (
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    className={pill(groupSel === "")}
-                    type="button"
-                    onClick={() => setGroup("")}
-                  >
-                    全部 {snap.nodes.length}
-                  </button>
-                  {groupNames.map((name, i) => (
-                    <button
-                      key={name}
-                      className={pill(groupSel === name)}
-                      type="button"
-                      onClick={() => setGroup(groupSel === name ? "" : name)}
-                    >
-                      {name} {groupCounts.counts[i]}
-                    </button>
-                  ))}
-                  {groupCounts.none > 0 && (
-                    <button
-                      className={pill(groupSel === UNGROUPED)}
-                      type="button"
-                      onClick={() =>
-                        setGroup(groupSel === UNGROUPED ? "" : UNGROUPED)
-                      }
-                    >
-                      未分组 {groupCounts.none}
-                    </button>
-                  )}
-                </div>
-              )}
-              {mode === "region" && regions.length > 1 && (
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    className={`${SEG} ${region === "" ? "bg-teal-500/20 text-teal-700 dark:bg-teal-400/20 dark:text-teal-200" : "bg-slate-500/10 text-default-600 dark:bg-slate-400/10"}`}
-                    type="button"
-                    onClick={() => setRegion("")}
-                  >
-                    全部 {snap.nodes.length}
-                  </button>
-                  {regions.map(([code, count]) => (
-                    <button
-                      key={code || "-"}
-                      className={`${SEG} ${region === (code || "-") ? "bg-teal-500/20 text-teal-700 dark:bg-teal-400/20 dark:text-teal-200" : "bg-slate-500/10 text-default-600 dark:bg-slate-400/10"}`}
-                      type="button"
-                      onClick={() =>
-                        setRegion(region === (code || "-") ? "" : code || "-")
-                      }
-                    >
-                      {regionFlag(code)} {regionName(code)} {count}
-                    </button>
-                  ))}
-                </div>
-              )}
+            )}
+            <PhoneSummary dark={dark} snap={snap} />
+            {chips && (
+              <div
+                ref={chipRow}
+                className="relative -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {chips}
+              </div>
+            )}
+            <div className="mx-1 mb-1.5 mt-0.5 flex items-center justify-between gap-3 text-xs text-default-500">
+              <span data-probe-scope className="min-w-0 truncate">
+                {scopeLabel} · {shown.length} 台
+              </span>
+              {modeSwitch}
+            </div>
+            {empty}
+            {shown.length > 0 && (
+              <div
+                className="overflow-hidden rounded-[14px] border border-divider bg-content1"
+                data-probe-list="phone"
+              >
+                {shown.map((n) => (
+                  <PhoneRow key={n.k} node={n} onOpen={onOpen} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {snap && status !== "off" && !phone && (
+          <>
+            <Header dark={dark} snap={snap} />
+            <div className="my-4 flex flex-wrap items-center gap-2">
+              <input
+                aria-label="搜索服务器"
+                className="h-8 w-56 rounded-full border border-divider bg-content1 px-3 text-sm text-foreground outline-none placeholder:text-default-400 focus:border-teal-500"
+                placeholder="搜索名称或地区"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {modeSwitch}
+              {chips && <div className="flex flex-wrap gap-1.5">{chips}</div>}
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 <Segmented
                   label="排序"
-                  options={[
-                    { v: "default", t: "默认" },
-                    { v: "cpu", t: "CPU" },
-                    { v: "net", t: "网速" },
-                    { v: "tcp", t: "TCP" },
-                    ...(hasExpiry ? [{ v: "expiry" as const, t: "到期" }] : []),
-                  ]}
+                  options={sortOptions}
                   value={sortBy}
                   onChange={setSortStored}
                 />
@@ -634,11 +968,7 @@ export default function ProbeApp() {
               </div>
             </div>
 
-            {shown.length === 0 && (
-              <div className="py-16 text-center text-sm text-default-500">
-                没有符合条件的服务器
-              </div>
-            )}
+            {empty}
 
             {view === "cards" ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -654,42 +984,23 @@ export default function ProbeApp() {
               </div>
             ) : (
               shown.length > 0 && (
-                <div className="overflow-x-auto rounded-xl border border-divider bg-content1 shadow-sm">
-                  <table className="w-full min-w-[960px] text-sm">
-                    <thead>
-                      <tr className="text-left text-xs text-default-500">
-                        {[
-                          "服务器",
-                          "状态",
-                          ...(hasExpiry ? ["到期"] : []),
-                          "CPU",
-                          "内存",
-                          "硬盘",
-                          "负载",
-                          "网速",
-                          "流量",
-                          "TCP",
-                          "延迟",
-                        ].map((h) => (
-                          <th key={h} className="px-3 py-2 font-medium">
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shown.map((n) => (
-                        <CompactRow
-                          key={n.k}
-                          expiryCol={hasExpiry}
-                          names={names}
-                          node={n}
-                          now={n.online ? 0 : now}
-                          onOpen={onOpen}
-                        />
-                      ))}
-                    </tbody>
-                  </table>
+                <div
+                  className="overflow-x-auto rounded-[14px] border border-divider bg-content1"
+                  data-probe-list="desk"
+                >
+                  <div className="min-w-[1080px]">
+                    <DeskHeader cols={cols} template={template} />
+                    {shown.map((n) => (
+                      <DeskRow
+                        key={n.k}
+                        hasDays={hasExpiry}
+                        hasPrice={hasPrice}
+                        node={n}
+                        template={template}
+                        onOpen={onOpen}
+                      />
+                    ))}
+                  </div>
                 </div>
               )
             )}

@@ -16,6 +16,13 @@ export interface ProbeAdminNode {
   /** 救命版 rows: GeoIP region and the admin's override ("" = automatic). */
   regionAuto?: string;
   regionOverride?: string;
+  /** Plan 378, 救命版 rows only (FLVX nodes: 节点 dialog): price in cents,
+   *  currency (CNY / USD) and 皇冠. */
+  priceCents?: number;
+  priceCurrency?: string;
+  crown?: boolean;
+  /** UI only: the price as typed. */
+  priceText?: string;
 }
 
 // Plan 189 custom groups. New groups carry a temporary id ≤ 0; the panel
@@ -24,6 +31,8 @@ export interface ProbeAdminGroup {
   id: number;
   name: string;
   nodes: number[];
+  /** Plan 378 「机器排序」: probe order of the members (absent = default). */
+  order?: number[];
 }
 
 export type ProbeGroupMode = "region" | "group";
@@ -41,6 +50,8 @@ export interface ProbeAdminSettings {
   expiry: boolean;
   /** Plan 195: 救命版 source — "" not configured, "ok", "error". */
   oldPanel?: "" | "ok" | "error";
+  /** Plan 378: 「默认打开分组」 group id (0 = 全部). */
+  defaultGroup?: number;
 }
 
 export interface ProbeAdminSave {
@@ -53,11 +64,17 @@ export interface ProbeAdminSave {
     hidden: boolean;
     /** 救命版 rows only: region override ("" = automatic). */
     region?: string;
+    /** Plan 378, 救命版 rows only: price (cents, 0 = none) / currency / 皇冠. */
+    priceCents?: number;
+    priceCurrency?: string;
+    crown?: boolean;
   }[];
   groups: ProbeAdminGroup[];
   groupMode: ProbeGroupMode;
   /** Plan 194: 显示到期天数 (default on). */
   expiry: boolean;
+  /** Plan 378: 「默认打开分组」 by name ("" = 全部; new groups have no id). */
+  defaultGroupName?: string;
 }
 
 export const getProbeSettings = () =>

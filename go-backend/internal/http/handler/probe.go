@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -94,6 +95,9 @@ type probeSettings struct {
 	OldNames map[int64]string
 	// 救命版 has no region column: GeoIP by default, admin may override.
 	OldRegions map[int64]string
+	// Plan 378: price / currency / 皇冠 of 救命版-only machines (FLVX nodes
+	// keep theirs on the node row).
+	OldPrices map[int64]repo.NodePrice
 }
 
 // probeNodesConfig is the probe_nodes row. Plan 195 adds the 救命版 fields
@@ -104,6 +108,15 @@ type probeNodesConfig struct {
 	OldShown   []int64           `json:"old_shown,omitempty"`
 	OldNames   map[string]string `json:"old_names,omitempty"`
 	OldRegions map[string]string `json:"old_regions,omitempty"`
+	// Plan 378 (additive): 救命版 machines' price and 皇冠.
+	OldPrices map[string]probeOldPrice `json:"old_prices,omitempty"`
+	OldCrowns []int64                  `json:"old_crowns,omitempty"`
+}
+
+// probeOldPrice: one 救命版 machine's price (cents > 0) and currency code.
+type probeOldPrice struct {
+	C   int64  `json:"c"`
+	Cur string `json:"cur"`
 }
 
 // probeGroup is one stored custom group (probe_groups row, admin only).
@@ -271,7 +284,7 @@ func (h *Handler) noteProbeConfigChange(key string) {
 
 func (h *Handler) loadProbeSettings() probeSettings {
 	st := probeSettings{Latency: true, Expiry: true, Hidden: map[int64]bool{}, Names: map[int64]string{}, GroupMode: probe.GroupModeRegion,
-		OldShown: map[int64]bool{}, OldNames: map[int64]string{}, OldRegions: map[int64]string{}}
+		OldShown: map[int64]bool{}, OldNames: map[int64]string{}, OldRegions: map[int64]string{}, OldPrices: map[int64]repo.NodePrice{}}
 	if h.repo == nil {
 		return st
 	}
@@ -316,6 +329,22 @@ func (h *Handler) loadProbeSettings() probeSettings {
 			for k, v := range nc.OldRegions {
 				if id, err := strconv.ParseInt(k, 10, 64); err == nil && id > 0 && probe.CleanRegion(v) != "" {
 					st.OldRegions[id] = probe.CleanRegion(v)
+				}
+			}
+			for k, v := range nc.OldPrices {
+				if id, err := strconv.ParseInt(k, 10, 64); err == nil && id > 0 && v.C > 0 && v.C <= nodePriceMaxCents {
+					if cur, err := normalizeNodePriceCurrency(v.Cur, v.C); err == nil {
+						p := st.OldPrices[id]
+						p.Cents, p.Currency = v.C, cur
+						st.OldPrices[id] = p
+					}
+				}
+			}
+			for _, id := range nc.OldCrowns {
+				if id > 0 {
+					p := st.OldPrices[id]
+					p.Crown = true
+					st.OldPrices[id] = p
 				}
 			}
 		}
@@ -999,6 +1028,11 @@ type probeAdminNode struct {
 	// 救命版 rows: GeoIP region and the admin's override ("" = automatic).
 	RegionAuto     string `json:"regionAuto,omitempty"`
 	RegionOverride string `json:"regionOverride,omitempty"`
+	// Plan 378, 救命版 rows only: price (cents) / currency / 皇冠 (FLVX nodes
+	// edit theirs in the 节点 dialog).
+	PriceCents    int64  `json:"priceCents,omitempty"`
+	PriceCurrency string `json:"priceCurrency,omitempty"`
+	Crown         bool   `json:"crown,omitempty"`
 }
 
 type probeAdminSettings struct {
@@ -1031,6 +1065,10 @@ type probeAdminSave struct {
 		Hidden    bool   `json:"hidden"`
 		// Plan 195, 救命版 rows only: region override ("" = automatic).
 		Region *string `json:"region"`
+		// Plan 378, 救命版 rows only (nil = keep): price / currency / 皇冠.
+		PriceCents    interface{} `json:"priceCents"`
+		PriceCurrency *string     `json:"priceCurrency"`
+		Crown         *bool       `json:"crown"`
 	} `json:"nodes"`
 	// Plan 189. Groups nil = leave the stored groups as they are (an older
 	// open card); an empty list clears them.
@@ -1095,8 +1133,10 @@ func (h *Handler) probeAdminGet(w http.ResponseWriter, r *http.Request) {
 			if v := st.OldRegions[n.ID]; v != "" {
 				region = v
 			}
+			price := st.OldPrices[n.ID]
 			out.Nodes = append(out.Nodes, probeAdminNode{ID: -n.ID, Name: n.Name, ProbeName: st.OldNames[n.ID], Hidden: !st.OldShown[n.ID],
-				Region: region, RegionAuto: auto, RegionOverride: st.OldRegions[n.ID], Online: h.oldPanelOnline(n.ID, now), Source: "old"})
+				Region: region, RegionAuto: auto, RegionOverride: st.OldRegions[n.ID], Online: h.oldPanelOnline(n.ID, now), Source: "old",
+				PriceCents: price.Cents, PriceCurrency: price.Currency, Crown: price.Crown})
 		}
 	}
 	out.Groups = make([]probeGroup, 0, len(st.Groups))
@@ -1198,6 +1238,25 @@ func normalizeProbeConfigValue(key, value string) (string, error) {
 			}
 			nc.OldRegions[k] = probe.CleanRegion(v)
 		}
+		if len(nc.OldPrices) > 4096 || len(nc.OldCrowns) > 4096 {
+			return "", errors.New("探针节点设置过多")
+		}
+		for k, v := range nc.OldPrices {
+			id, err := strconv.ParseInt(k, 10, 64)
+			if err != nil || id <= 0 || v.C <= 0 || v.C > nodePriceMaxCents {
+				return "", errors.New("价格格式不正确")
+			}
+			cur, err := normalizeNodePriceCurrency(v.Cur, v.C)
+			if err != nil {
+				return "", err
+			}
+			nc.OldPrices[k] = probeOldPrice{C: v.C, Cur: cur}
+		}
+		for _, id := range nc.OldCrowns {
+			if id <= 0 {
+				return "", errors.New("探针节点设置格式不正确")
+			}
+		}
 		if nc.Hidden == nil {
 			nc.Hidden = []int64{}
 		}
@@ -1296,6 +1355,12 @@ func (h *Handler) probeAdminSave(w http.ResponseWriter, r *http.Request) {
 	oldShown := make(map[int64]bool, len(cur.OldShown))
 	oldNames := make(map[int64]string, len(cur.OldNames))
 	oldRegions := make(map[int64]string, len(cur.OldRegions))
+	oldPrices := make(map[int64]repo.NodePrice, len(cur.OldPrices))
+	for id, v := range cur.OldPrices {
+		if knownOld == nil || knownOld[id] {
+			oldPrices[id] = v
+		}
+	}
 	for id, v := range cur.OldRegions {
 		if knownOld == nil || knownOld[id] {
 			oldRegions[id] = v
@@ -1339,6 +1404,26 @@ func (h *Handler) probeAdminSave(w http.ResponseWriter, r *http.Request) {
 					oldRegions[oid] = probe.CleanRegion(code)
 				}
 			}
+			// Plan 378: price / currency / 皇冠 (absent keys keep them).
+			pr := map[string]interface{}{}
+			if n.PriceCents != nil {
+				pr["priceCents"] = n.PriceCents
+			}
+			if n.PriceCurrency != nil {
+				pr["priceCurrency"] = *n.PriceCurrency
+			}
+			if n.Crown != nil {
+				pr["crown"] = *n.Crown
+			}
+			price, _, err := nodePriceFromRequest(pr, oldPrices[oid])
+			if err != nil {
+				response.WriteJSON(w, response.ErrDefault(err.Error()))
+				return
+			}
+			delete(oldPrices, oid)
+			if price.Cents > 0 || price.Crown {
+				oldPrices[oid] = price
+			}
 			continue
 		}
 		if !known[n.ID] {
@@ -1364,6 +1449,18 @@ func (h *Handler) probeAdminSave(w http.ResponseWriter, r *http.Request) {
 			nc.OldRegions[strconv.FormatInt(id, 10)] = v
 		}
 	}
+	for id, v := range oldPrices {
+		if v.Cents > 0 {
+			if nc.OldPrices == nil {
+				nc.OldPrices = make(map[string]probeOldPrice, len(oldPrices))
+			}
+			nc.OldPrices[strconv.FormatInt(id, 10)] = probeOldPrice{C: v.Cents, Cur: v.Currency}
+		}
+		if v.Crown {
+			nc.OldCrowns = append(nc.OldCrowns, id)
+		}
+	}
+	sort.Slice(nc.OldCrowns, func(i, j int) bool { return nc.OldCrowns[i] < nc.OldCrowns[j] })
 	nodesJSON, _ := json.Marshal(nc)
 	latency := "true"
 	if req.Latency != nil && !*req.Latency {

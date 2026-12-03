@@ -11,6 +11,9 @@ Branch `feature/3.0.27-378-probe-mobile` from fork.200 (c4d567e8), worktree
   (varchar(8), `CNY`/`USD`, default ''), `node.crown` (bool, default false). Edited in the
   节点 edit dialog under 续费周期 / 续费基准时间 (new row, nothing restyled). Absent keys keep
   the stored value (same rule as 节点提示). Stripped from node/list for non-admin roles.
+- **救命版-only machines** (6 shown on prod, no node row): price / currency / 皇冠 are edited
+  on their row in 设置 → 公开探针页 (next to the region override) and stored in
+  `probe_nodes` JSON (`old_prices {id: {c, cur}}`, `old_crowns [ids]`, additive).
 - **Public snapshot (whitelist):** `price` (cents, omitted when 0), `cur` (「¥」/「$」, only
   with a price), `crown` (only when true). `cycle` is now also published when a price is
   set (it is part of 「¥800/年」), not only with `days`. Nothing else new per node.
@@ -44,10 +47,10 @@ Branch `feature/3.0.27-378-probe-mobile` from fork.200 (c4d567e8), worktree
       generic config validation, node-page save keeps order
 - [x] Backend tests: probe unit tests + contract tests (snapshot whitelist, order, default
       group, node update price/crown, node-page save keeps order)
-- [ ] Frontend api types + mergeSnapshot SCALARS (days, cycle, price, cur, crown) + group sig
-- [ ] Frontend phone list (probe-app + new phone components)
-- [ ] Frontend desktop grid rows + card pills/crown
-- [ ] Frontend admin: 节点 dialog price/currency/crown; 探针分组 「机器排序」 (drag + ↑↓) +
+- [x] Frontend api types + mergeSnapshot SCALARS (days, cycle, price, cur, crown) + group sig
+- [x] Frontend phone list (probe-app + new phone components)
+- [x] Frontend desktop grid rows + card pills/crown
+- [x] Frontend admin: 节点 dialog price/currency/crown; 探针分组 「机器排序」 (drag + ↑↓) +
       「默认打开分组」
 - [ ] Gates: go vet, go test ./... (SQLite, compare vs base), contract tests, tsc, eslint
       (changed files), npm build
