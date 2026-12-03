@@ -201,6 +201,55 @@ Round 3 results:
   「…（用户自己换）」), rejected: 火山上海 (not allowed), re-pick while re-pointing, a user id in the body; amber 主入口
   chip while re-pointing → normal after the confirm; Δy 0 on the user's 专线 taps (desktop + H5). Gallery 62 PNGs.
 
+## Round 4 — tidy layouts (task `leikwan-seamless-switch-376-r4`, build + gallery, STOP before release)
+User feedback on the r3 gallery (12-03 night):
+1. Admin desktop 授权 cards = the phone card: header (avatar + name + 主入口 chip), then label / value rows
+   主入口 · 限额 · 域名 · 备线 · 转发 · 旧入口 · 流量, then 换主入口 / 取消授权. One shared component for desktop
+   (always open, no ＋/−) and H5 (＋/− row); every grant state (switching, open / draining, closed-attempts, IP sub).
+   Narrow column: labels left, values wrap inside their own row.
+2. User 利群汇聚 = the admin's structure, own content:
+   - no chip heap on top: a collapsed 「流量」 card (the admin's 「套餐流量 x / y ＋」 pattern) 「流量 332 MB / 不限」;
+     open = 已用 (+ bar when capped), 总量 (不限 when 0), 到期 (the earlier of grant / account — date only, the source
+     in the hover text), 周期 (每月 N 号重置, when the account resets; backend adds `flowResetDay` to the grant view);
+   - H5 tabs 「转发 N」 / 「入口」 (like the admin's 转发 / 授权 / 入口机): 转发 = the shared 专线 accordion; 入口 = the
+     user's entry card with the admin card's rows (主入口 + 换入口 when > 1 allowed, 域名 ➜ X, 备线, 旧入口, 流量 »»»),
+     no IPs; desktop = the admin's grid: left 专线 · 转发, right column 流量 card + 入口 card;
+   - the live notice banners stay (GraceNotice) on both.
+3. 专线 headers: 「我的 N 条」 → a bare count pill 「N」 (admin and user, desktop like H5); empty 专线: no closed
+   summary line (the 「0」 says it), open = 「还没有转发」 + 「添加转发」; short labels (备线 「开」, details in hover).
+
+### Round 4 checklist
+- [x] Backend: `flowResetDay` on the grant view (+ contract assertion)
+- [x] Shared grant card (`grant-card.tsx`): fields rows + buttons; admin desktop + H5 use it; `LkExpandCard fixed`
+- [x] User page: 流量 card (collapsed / open), H5 tabs 转发 / 入口, desktop grid (tree | 流量 + 入口), entry card
+      (主入口 + 换入口, 域名, 备线, 旧入口, 流量), banners kept, no IPs
+- [x] rule-tree: count pill 「N」, no empty closed summary, short empty-line text
+- [x] Found in the lab: at 1280 px windows the tree is ~610 px once the right column is there — the rows (admin
+      today, the user page worse) were crushed → the tree card is a size container; below 760 px the buttons get
+      their own line under the row
+- [x] Gates: tsc 0, eslint 0 on changed files, npm build ok; backend vet + `go test ./...` (SQLite) 30/30
+- [x] Lab (prod-DB copy, isolated) + gallery r4 (r3 vs r4, desktop + 390 px, light + dark; admin grant cards in
+      every state, user 转发 / 入口 tabs, 流量 collapsed / open, user switching, 1 allowed entry) — checks: no IP in
+      the user HTML, Δy 0, no horizontal scroll at 390 px
+- [ ] Push, CI green; summary runs/leikwan-seamless-switch-376-r4/summary.md; STOP (no tag / deploy / OTA)
+
+Round 4 results:
+- Backend: grant view `flowResetDay` (the account's reset day, 0 = never; `lkGrantLimitsView`); contract
+  `TestLeiKwanUserEntrySwitchContract` asserts it (SQLite local; PG in CI).
+- Frontend: new `grant-card.tsx` — `AdminGrantCard` (desktop `fixed`, H5 accordion row; rows 主入口 · 限额 · 域名 ·
+  备线 · 转发 · 旧入口 · 流量; `EntryChip` / `GracePill` moved here from admin-page), `UserEntryCard` (主入口 +
+  换入口, 域名, 备线, 旧入口, 流量; names only), `UserFlowCard` (closed 「x / y」, open 已用 · 总量 · 到期 date ·
+  周期). `LkExpandCard fixed` (always open, header wraps the chip under the name in a narrow column);
+  `LkField` values `break-words` (a time stays whole). `SwitchPills` `bare` / `self`; `GrantLimitPills` wraps,
+  「流量」 label, no `always` mode. User page: H5 tabs 转发 / 入口 under 流量 + 生成订阅; desktop = the admin
+  grid. rule-tree: bare count pill (admin + user), no closed summary for an empty 专线, 「还没有转发」 +
+  「添加转发」; `RULE_TREE_CONTAINER` + container-query grids.
+- Lab (prod-DB copy in `unshare -n -m`, paneld leikwanlab :19391, dists r4 :19392 / r3 :19393; wings = concept user,
+  his account expiry 2027-03-23 + reset day 25 are real): 227/227 checks — no entry IP in any user page / dialog,
+  no horizontal scroll at 390 px, Δy 0 (专线 taps desktop + H5, rule card, 流量 card), every chip inside its card /
+  none cut off / user name on one line (admin desktop + H5 cards, user cards, all states), user switch through the
+  real API. Gallery 83 PNGs http://104.145.236.29:8791/leikwan-seamless-switch/r4/
+
 ## Release notes for fork.201 (next round)
 - r3: AutoMigrate adds `leikwan_grant.allowed_entries` (text, default ''); fork.200 ignores it. The grant's
   `flow_gb` / `exp_time` are enforced again (block reasons) — prod's only grant has 0 / 0, so nothing changes; a
