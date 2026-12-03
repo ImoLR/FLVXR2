@@ -52,8 +52,20 @@ Branch `feature/3.0.27-378-probe-mobile` from fork.200 (c4d567e8), worktree
 - [x] Frontend desktop grid rows + card pills/crown
 - [x] Frontend admin: 节点 dialog price/currency/crown; 探针分组 「机器排序」 (drag + ↑↓) +
       「默认打开分组」
-- [ ] Gates: go vet, go test ./... (SQLite, compare vs base), contract tests, tsc, eslint
-      (changed files), npm build
-- [ ] Lab on prod-DB copy + screenshots vs v5 mockups → gallery /probe-mobile-build/
-- [ ] Snapshot size / re-render check
-- [ ] Commit + push, CI green
+- [x] Gates: go vet, go test ./... (SQLite, compare vs base), contract tests, tsc, eslint
+      (changed files), npm build — r2 12-03 16:4x UTC on 1c23f228: `go test ./...` RC=0 (all ok,
+      incl. tests/contract 241 s), go vet 0, probe/node-group/probe_mobile/probe_oldpanel
+      contract tests 8 PASS, tsc 0, eslint 0 errors on changed files except node.tsx 7 errors =
+      same 7 on the unmodified fork.200 node.tsx (pre-existing a11y), npm build ok
+- [x] Lab on prod-DB copy + screenshots vs v5 mockups → gallery /probe-mobile-build/ (r1: 28
+      images, results.json all ok)
+- [x] Snapshot size / re-render check — same prod-DB copy, no prices/crowns/order/default group
+      (= prod default), fork.200 paneld vs branch paneld, `/api/v1/probe/snapshot` 3 reads each:
+      200 = 9248 / 10754 / 10754 B, 378 = 9248 / 10754 / 10755 B (gzip 1870 vs 1854 B; ±1 B =
+      metric digits); JSON key sets identical (price/cur/crown/o/group_default all omitempty).
+      Re-render: PhoneRow / DeskRow / ServerCard are `memo` with primitive props + stable
+      `onOpen` (useCallback); mergeSnapshot keeps the old node object when every SCALAR
+      (now incl. days/cycle/price/cur/crown) + latency + g are equal, and returns `prev` itself
+      when nothing changed → a 5 s tick re-renders only rows whose data moved; bars use CSS
+      transitions only
+- [x] Commit + push, CI green (branch CI 47153280179: Go backend, Agent, PG contract, Frontend ✓)
