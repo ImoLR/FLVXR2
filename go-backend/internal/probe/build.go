@@ -3,6 +3,8 @@ package probe
 import (
 	"sort"
 	"time"
+
+	"go-backend/internal/renewal"
 )
 
 // NodeInput is a shown node as the caller resolved it (hidden nodes are
@@ -17,6 +19,11 @@ type NodeInput struct {
 	// only the derived day count / cycle token are published.
 	ExpiryTime   int64
 	RenewalCycle string
+	// Plan 378: price (cents, 0 = none) + currency code (CNY / USD) and
+	// 「皇冠」; only the price, a currency sign and the flag are published.
+	PriceCents    int64
+	PriceCurrency string
+	Crown         bool
 	// SampleMaxAge: how old the newest sample may be to count as live data
 	// (0 = 30 s). Plan 195: 救命版 machines report in batches → 45 s.
 	SampleMaxAge time.Duration
@@ -58,6 +65,11 @@ type BuildInput struct {
 type GroupInput struct {
 	Name  string
 	Nodes []int64
+	// Plan 378: the admin's machine order (member ids; members missing here
+	// follow in the shown order). Empty = no order published.
+	Order []int64
+	// Plan 378: 「默认打开分组」 (at most one group has it).
+	Open bool
 }
 
 const (
@@ -89,6 +101,13 @@ func BuildSnapshot(in BuildInput) Snapshot {
 				node.Days, node.Cycle = &d, cycle
 			}
 		}
+		if sign := currencySign(n.PriceCurrency); n.PriceCents > 0 && sign != "" {
+			node.Price, node.Cur = n.PriceCents, sign
+			if node.Cycle == "" {
+				node.Cycle = renewal.NormalizeCycle(n.RenewalCycle)
+			}
+		}
+		node.Crown = n.Crown
 		maxAge := sampleMaxAge
 		if n.SampleMaxAge > 0 {
 			maxAge = n.SampleMaxAge
@@ -153,7 +172,11 @@ func applyGroups(out *Snapshot, groups []GroupInput, mode string, shown map[int6
 			used = true
 		}
 		if used {
-			out.Groups = append(out.Groups, Group{Name: g.Name})
+			out.Groups = append(out.Groups, Group{Name: g.Name, O: groupOrder(g, shown)})
+			if g.Open && out.GroupDefault == nil {
+				d := idx
+				out.GroupDefault = &d
+			}
 		}
 	}
 	if len(out.Groups) == 0 {
@@ -163,6 +186,51 @@ func applyGroups(out *Snapshot, groups []GroupInput, mode string, shown map[int6
 	if mode == GroupModeGroup {
 		out.GroupMode = GroupModeGroup
 	}
+}
+
+// groupOrder: positions in Snapshot.Nodes of the shown members, the admin's
+// order first, then the remaining members in the shown order. nil when the
+// group has no order.
+func groupOrder(g GroupInput, shown map[int64]int) []int {
+	if len(g.Order) == 0 {
+		return nil
+	}
+	member := make(map[int64]bool, len(g.Nodes))
+	for _, id := range g.Nodes {
+		if _, ok := shown[id]; ok {
+			member[id] = true
+		}
+	}
+	out := make([]int, 0, len(member))
+	done := make(map[int64]bool, len(member))
+	for _, id := range g.Order {
+		if member[id] && !done[id] {
+			done[id] = true
+			out = append(out, shown[id])
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	rest := make([]int, 0, len(member)-len(out))
+	for id := range member {
+		if !done[id] {
+			rest = append(rest, shown[id])
+		}
+	}
+	sort.Ints(rest)
+	return append(out, rest...)
+}
+
+// currencySign: the public sign of a stored currency code ("" = unknown).
+func currencySign(code string) string {
+	switch code {
+	case "CNY":
+		return "¥"
+	case "USD":
+		return "$"
+	}
+	return ""
 }
 
 func nonNeg(v int64) int64 {

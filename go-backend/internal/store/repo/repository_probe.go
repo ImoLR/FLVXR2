@@ -27,6 +27,10 @@ type ProbeNodeRow struct {
 	ServerIPV4 string
 	ServerIPV6 string
 	ExtraIPs   string
+	// Plan 378: price (cents, 0 = none) + currency (CNY / USD) and 「皇冠」.
+	PriceCents    int64
+	PriceCurrency string
+	Crown         bool
 }
 
 func (r *Repository) ListProbeNodes() ([]ProbeNodeRow, error) {
@@ -34,7 +38,7 @@ func (r *Repository) ListProbeNodes() ([]ProbeNodeRow, error) {
 		return nil, errors.New("repository not initialized")
 	}
 	var nodes []model.Node
-	err := r.db.Select("id", "inx", "name", "region", "version", "expiry_time", "renewal_cycle", "server_ip", "server_ip_v4", "server_ip_v6", "extra_ips").
+	err := r.db.Select("id", "inx", "name", "region", "version", "expiry_time", "renewal_cycle", "server_ip", "server_ip_v4", "server_ip_v6", "extra_ips", "price_cents", "price_currency", "crown").
 		Where("is_remote = ?", 0).
 		Order("inx ASC, id ASC").
 		Find(&nodes).Error
@@ -44,7 +48,8 @@ func (r *Repository) ListProbeNodes() ([]ProbeNodeRow, error) {
 	out := make([]ProbeNodeRow, 0, len(nodes))
 	for _, n := range nodes {
 		row := ProbeNodeRow{ID: n.ID, Inx: n.Inx, Name: n.Name, Region: n.Region, Version: n.Version.String, RenewalCycle: n.RenewalCycle.String,
-			ServerIP: n.ServerIP, ServerIPV4: n.ServerIPV4.String, ServerIPV6: n.ServerIPV6.String, ExtraIPs: n.ExtraIPs.String}
+			ServerIP: n.ServerIP, ServerIPV4: n.ServerIPV4.String, ServerIPV6: n.ServerIPV6.String, ExtraIPs: n.ExtraIPs.String,
+			PriceCents: n.PriceCents, PriceCurrency: n.PriceCurrency, Crown: n.Crown}
 		if n.ExpiryTime.Valid && n.ExpiryTime.Int64 > 0 {
 			row.ExpiryTime = n.ExpiryTime.Int64
 		}

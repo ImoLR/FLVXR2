@@ -1199,6 +1199,8 @@ func (r *Repository) ListNodes(opts *ListNodesOptions) ([]map[string]interface{}
 			// Plan 318: VPS 厂商 (admins only, stripped like adminNotice).
 			"vendors":     NodeVendorPickOf(&n).Keys,
 			"vendorOther": n.VendorOther,
+			// Plan 378: price (cents) + currency and 「皇冠」 (admins only, stripped like adminNotice).
+			"priceCents": n.PriceCents, "priceCurrency": n.PriceCurrency, "crown": n.Crown,
 			"remark":       nullableString(n.Remark),
 			"expiryTime":   nullableInt64(n.ExpiryTime),
 			"renewalCycle": nullableString(n.RenewalCycle),
