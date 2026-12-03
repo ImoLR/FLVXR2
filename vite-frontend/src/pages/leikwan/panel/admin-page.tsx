@@ -87,7 +87,7 @@ import {
   type LkAccItem,
   trimLkFiller,
   useLkAccordion,
-} from "@/pages/leikwan/panel/lk-accordion";
+} from "@/utils/lk-accordion";
 import {
   PhoneEntryCopy,
   PhoneEntryField,

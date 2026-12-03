@@ -22,11 +22,18 @@ export function HelpTip({
   children,
   label,
   className,
+  text,
+  panelClassName,
 }: {
   children: ReactNode;
   /** What the tip is about (screen readers: 「<label>：说明」). */
   label: string;
   className?: string;
+  /** Plan 372: a short question after the ⓘ (the 说明条 「利群汇聚是什么？」);
+   *  the ⓘ and the text are one button. Without it: the plain ⓘ. */
+  text?: ReactNode;
+  /** Plan 372: extra classes for the bubble (e.g. a wider max width). */
+  panelClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   // "hover" = opened by a resting mouse (closes when the mouse leaves);
@@ -75,9 +82,12 @@ export function HelpTip({
       <DropdownMenuTrigger asChild>
         <button
           ref={triggerRef}
-          aria-label={`${label}：说明`}
+          // With a visible question the button is named by it.
+          aria-label={text ? undefined : `${label}：说明`}
           className={cn(
-            "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full align-middle text-default-500 transition-colors hover:bg-default-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=open]:bg-default-100 data-[state=open]:text-foreground",
+            text
+              ? "inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 align-middle text-xs font-medium text-default-600 transition-colors hover:bg-default-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=open]:bg-default-100 data-[state=open]:text-foreground"
+              : "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full align-middle text-default-500 transition-colors hover:bg-default-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=open]:bg-default-100 data-[state=open]:text-foreground",
             className,
           )}
           data-help-tip=""
@@ -102,11 +112,15 @@ export function HelpTip({
           onPointerLeave={onLeave}
         >
           <Info aria-hidden size={14} strokeWidth={2} />
+          {text}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="flvx-help-tip w-max min-w-0 max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal break-words p-2.5 text-xs leading-5 text-default-700"
+        className={cn(
+          "flvx-help-tip w-max min-w-0 max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal break-words p-2.5 text-xs leading-5 text-default-700",
+          panelClassName,
+        )}
         collisionPadding={12}
         data-help-tip-panel=""
         onCloseAutoFocus={(event) => {

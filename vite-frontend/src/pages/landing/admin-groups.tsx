@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 
-import { useCallback, useState } from "react";
-
 import { LandingTone, Pill } from "./pill";
 import {
   AdminAttention,
@@ -27,28 +25,8 @@ import {
 // and every group starts collapsed. Grouping is client-side over the lists the
 // page already loaded.
 
-/**
- * Open / closed state of one group list. Plan 287: an accordion like the
- * 转发 / 隧道 pages — at most ONE group open per list; opening another one
- * collapses it. Plan 289 (user): the open group lives in component memory
- * only — it stays open while the user stays on the page (list reloads, tab
- * switch, jumps), and every visit (or a browser reload) starts with every
- * group collapsed. The old stored keys are removed at app start
- * (utils/forget-group-open).
- */
-export function useGroupOpenState() {
-  const [openKey, setOpenKey] = useState("");
-  const isOpen = (key: string) => key !== "" && key === openKey;
-  const toggle = (key: string) =>
-    setOpenKey((prev) => (prev === key ? "" : key));
-  // Jumps (⚠ 查看, 创建节点 …) open their target group (the first key), the
-  // others collapse.
-  const open = useCallback((keys: string[]) => {
-    if (keys[0]) setOpenKey(keys[0]);
-  }, []);
-
-  return { isOpen, toggle, open };
-}
+// Plan 372: the 我的节点 groups' open state is utils/lk-accordion (the 利群汇聚
+// lists) — still component memory only (plan 289), every visit starts closed.
 
 // ---------------------------------------------------------------- servers
 
@@ -537,14 +515,20 @@ export function LandingCardTree({
   cols,
   gridClassName,
   items,
+  body = false,
 }: {
   cols: "auto" | "md2" | "one";
   gridClassName: string;
   /** extra class on the leaf (e.g. a divider row). */
   items: { key: string | number; node: ReactNode; className?: string }[];
+  /** Plan 372: the open part of a utils/lk-accordion group (`data-group-body`). */
+  body?: boolean;
 }) {
   return (
-    <div className={`flvx-landing-tree-wrap flvx-landing-tree-${cols}`}>
+    <div
+      className={`flvx-landing-tree-wrap flvx-landing-tree-${cols}`}
+      data-group-body={body ? "" : undefined}
+    >
       <div className={`flvx-landing-tree-grid ${gridClassName}`}>
         {items.map((item) => (
           <div

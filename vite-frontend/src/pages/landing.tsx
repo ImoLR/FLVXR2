@@ -1,6 +1,13 @@
 import type { MouseEvent, ReactNode } from "react";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Link2, Lock, Minus, Plug, Plus, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
@@ -14,7 +21,6 @@ import {
   NodeServerGroup,
   groupNodesByServer,
   LandingCardTree,
-  useGroupOpenState,
 } from "./landing/admin-groups";
 import {
   ServerStatusPill,
@@ -111,6 +117,12 @@ import {
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import { isAdmin } from "@/utils/auth";
 import { JwtUtil } from "@/utils/jwt";
+import {
+  dropLkFiller,
+  lkFillerRef,
+  trimLkFiller,
+  useLkAccordion,
+} from "@/utils/lk-accordion";
 import {
   compareRegions,
   regionFlag,
@@ -470,8 +482,10 @@ const GLOW_MS = 15000;
 // Plan 348 round 2: the 我的节点 server boxes (and the 外部节点 groups) keep
 // the fork.188 card + green open look — without the thick accent bar on the
 // left of an open box (styles/globals.css `flvx-mytree-box`). "thin" = the box
-// keeps its thin outline (shipped); "none" = no outline (gallery variant B).
-const SERVER_OUTLINE: "thin" | "none" = "thin";
+// keeps its thin outline (fork.190–198); "none" = no outline inside the thick
+// 地区 / 用户 frame (plan 372, user 12-03: no second box line inside the
+// frame; a box that is itself the outermost frame keeps its outline).
+const SERVER_OUTLINE: "thin" | "none" = "none";
 
 // Plan 348 round 2 C: the outermost frame of 我的节点 (an open 地区 frame in
 // 只看我的, an open 用户 frame in 全部用户). "normal" = 1.5 px declared, drawn
@@ -533,13 +547,46 @@ export default function LandingPage() {
       ),
     [admin, servers],
   );
-  // Plan 287/289: one open group per level, never remembered, no position
-  // correction. Plan 333 levels: top = 地区 / 用户 (or the flat server list)
-  // + 我的外部节点; mid = the servers (+ a user's 外部节点) inside one.
-  const topOpen = useGroupOpenState();
-  const midOpen = useGroupOpenState();
-  const openTop = topOpen.open;
-  const openMid = midOpen.open;
+  // Plan 287/289: one open group per level, never remembered, no glide.
+  // Plan 333 levels: top = 地区 / 用户 (or the flat server list) + 我的外部节点;
+  // mid = the servers (+ a user's 外部节点) inside one. Plan 372: both levels
+  // are 利群汇聚 lists (utils/lk-accordion) — the tapped header never moves;
+  // another open group that is still on screen stays open until it has
+  // scrolled off (closes at the scroll stop) or the next tap (353 C / 365);
+  // closing near the page bottom keeps the header still too (355 filler).
+  const topAcc = useLkAccordion<string>();
+  const midAcc = useLkAccordion<string>();
+  const showTop = topAcc.show;
+  const showMid = midAcc.show;
+  // Jumps (⚠ 查看, ?focus=, ?server=, 设置 saved) open their group path only.
+  const openTop = useCallback(
+    (keys: string[]) => {
+      if (keys[0]) showTop(keys[0]);
+    },
+    [showTop],
+  );
+  const openMid = useCallback(
+    (keys: string[]) => {
+      if (keys[0]) showMid(keys[0]);
+    },
+    [showMid],
+  );
+  // The row attributes of one group (wrapper): its list + key; the open part
+  // runs to the group's bottom edge (「收起」 footer, frame).
+  const accAttrs = (level: "top" | "mid", key: string) => {
+    const item = (level === "top" ? topAcc : midAcc).item(key);
+
+    return {
+      "data-lk-acc": item["data-lk-acc"],
+      "data-lk-acc-key": item["data-lk-acc-key"],
+      "data-lk-acc-rest": "",
+    };
+  };
+
+  // Plan 372 (plan 355 filler): shrink it after every render; a scope switch
+  // (只看我的 ↔ 全部用户) never inherits it.
+  useLayoutEffect(() => trimLkFiller());
+  useLayoutEffect(() => dropLkFiller(), [scope]);
   const rulesStale = useRef(false);
 
   const load = useCallback(async () => {
@@ -891,7 +938,7 @@ export default function LandingPage() {
   const isOpen = (level: "top" | "mid", key: string) =>
     query
       ? !searchClosed.has(key)
-      : (level === "top" ? topOpen : midOpen).isOpen(key);
+      : (level === "top" ? topAcc : midAcc).isOpen(key);
   const toggleOpen = (level: "top" | "mid", key: string) => {
     if (query) {
       setSearchClosed((prev) => {
@@ -905,7 +952,7 @@ export default function LandingPage() {
 
       return;
     }
-    (level === "top" ? topOpen : midOpen).toggle(key);
+    (level === "top" ? topAcc : midAcc).tap(key);
   };
 
   // --------------------------------------------------------------- focus
@@ -1933,6 +1980,7 @@ export default function LandingPage() {
         data-group-key={group.key}
         data-landing-server-group={group.key}
         data-mytree-server={group.serverId}
+        {...accAttrs(level, group.key)}
         {...(server && attentionById.get(server.id)
           ? { "data-attention-card": String(server.id) }
           : {})}
@@ -1952,6 +2000,7 @@ export default function LandingPage() {
         </TreeGroupHeader>
         {!collapsed && (
           <LandingCardTree
+            body
             cols="one"
             gridClassName="grid gap-3"
             items={group.nodes.map((node) => ({
@@ -2029,9 +2078,11 @@ export default function LandingPage() {
   const serverList = (
     items: { key: string | number; node: ReactNode }[],
     className = "",
+    body = false,
   ) => (
     <div
       className={`flvx-mytree-servers grid gap-3 ${className}`}
+      data-group-body={body ? "" : undefined}
       data-mytree-servers=""
     >
       {items.map((item) => (
@@ -2108,6 +2159,7 @@ export default function LandingPage() {
       className={`flvx-landing-region flvx-mytree-section${collapsed ? "" : " flvx-mytree-section-open"}${glowKey === sectionKey ? " flvx-mytree-glow" : ""}`}
       data-group-key={sectionKey}
       data-region-tone={tone}
+      {...accAttrs("top", sectionKey)}
       {...data}
     >
       <TreeGroupHeader
@@ -2142,7 +2194,7 @@ export default function LandingPage() {
           </span>
         )}
       </TreeGroupHeader>
-      {!collapsed && serverList(items, "pt-3")}
+      {!collapsed && serverList(items, "pt-3", true)}
       {!collapsed && (
         <TreeGroupFooter
           name={footerName}
@@ -2316,6 +2368,7 @@ export default function LandingPage() {
         className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-ext flvx-mytree-box`}
         data-group-key={key}
         data-mytree-external-group={key}
+        {...accAttrs(level, key)}
       >
         <TreeGroupHeader
           guardTaps
@@ -2357,6 +2410,7 @@ export default function LandingPage() {
         </TreeGroupHeader>
         {!collapsed && (
           <LandingCardTree
+            body
             cols="one"
             gridClassName="grid gap-3"
             items={cards.map((card) => ({
@@ -2779,6 +2833,9 @@ export default function LandingPage() {
           </ModalContent>
         </Modal>
       </div>
+      {/* Plan 372 (plan 355): 页面底部补一段（同背景）— height 0 unless closing a
+          group near the page bottom needs it; outside the space-y list. */}
+      <div ref={lkFillerRef} aria-hidden="true" data-lk-filler="" />
     </AnimatedPage>
   );
 }

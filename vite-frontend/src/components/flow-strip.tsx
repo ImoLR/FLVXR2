@@ -1,22 +1,21 @@
 // Plan 341: one slim picture instead of paragraphs — how a 转发 travels:
 // 你的设备 → 入口 → 隧道 → 落地. Blue = the 隧道 part (built by the admin), green = the 落地 (the
-// user's own node). Open on the first visit, collapsed after that; the user's own open / close
-// is remembered per page and account (localStorage, best effort). Plan 346: the 利群汇聚 page
-// uses the same strip (teal = the 利群专线, like the page's own 利群 pills).
+// user's own node). Plan 346: the 利群汇聚 page uses the same strip (teal = the 利群专线, like
+// the page's own 利群 pills). Plan 372 (user 12-03): it took too much room — now only a small
+// 「ⓘ 问题」 line; the picture opens in a bubble on tap (the 预热 ⓘ bubble, HelpTip), never by
+// itself, and nothing is remembered (old `flvx.flow-strip.v1.*` keys are left alone).
 import type { LucideIcon } from "lucide-react";
 
 import {
   ArrowRight,
-  ChevronDown,
-  ChevronUp,
-  Info,
   LogIn,
   LogOut,
   Server,
   Smartphone,
   Waypoints,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+
+import { HelpTip } from "@/components/help-tip";
 
 type Tone = "device" | "tunnel" | "landing" | "line";
 type Page = "forward" | "tunnel" | "leikwan";
@@ -117,53 +116,7 @@ function sentence(page: Page, admin: boolean) {
   );
 }
 
-const storageKey = (page: string) => {
-  let uid = "";
-
-  try {
-    uid = localStorage.getItem("user_id") || "";
-  } catch {
-    uid = "";
-  }
-
-  return `flvx.flow-strip.v1.${page}.${uid}`;
-};
-
-function readStored(page: string): "open" | "closed" | null {
-  try {
-    const stored = localStorage.getItem(storageKey(page));
-
-    return stored === "open" || stored === "closed" ? stored : null;
-  } catch {
-    // Storage blocked (private mode / WebView): treat as a first visit.
-    return null;
-  }
-}
-
 export function FlowStrip({ page, admin }: { page: Page; admin: boolean }) {
-  const [stored] = useState(() => readStored(page));
-  const [open, setOpen] = useState(stored !== "closed");
-
-  useEffect(() => {
-    // First visit: shown open this time; the next visit starts collapsed.
-    if (stored !== null) return;
-    try {
-      localStorage.setItem(storageKey(page), "closed");
-    } catch {
-      // best effort
-    }
-  }, [page, stored]);
-
-  const toggle = () => {
-    const next = !open;
-
-    setOpen(next);
-    try {
-      localStorage.setItem(storageKey(page), next ? "open" : "closed");
-    } catch {
-      // best effort
-    }
-  };
   const steps =
     page === "leikwan"
       ? admin
@@ -173,71 +126,55 @@ export function FlowStrip({ page, admin }: { page: Page; admin: boolean }) {
         ? TUNNEL_STEPS
         : FORWARD_STEPS;
 
-  if (!open)
-    return (
-      <div className="mb-3" data-flow-strip="closed">
-        <button
-          aria-expanded={false}
-          className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-medium text-default-600 transition-colors hover:bg-default-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-          data-flow-strip-toggle=""
-          type="button"
-          onClick={toggle}
-        >
-          <Info aria-hidden size={14} />
-          {page === "leikwan" ? "利群汇聚是什么？" : "隧道和转发是什么？"}
-          <ChevronDown aria-hidden size={14} />
-        </button>
-      </div>
-    );
-
+  // Plan 372: only the small 「ⓘ 问题」 line; the picture + sentence live in a
+  // bubble (tap / click / hover, Esc) — never open by itself, nothing stored.
   return (
-    <section
-      aria-label={page === "leikwan" ? "利群转发怎么走" : "转发怎么走"}
-      className="flvx-flow-strip mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-default-200 bg-default-50/70 px-3 py-2 dark:border-default-200/60"
-      data-flow-strip="open"
-    >
-      <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1.5">
-        {steps.map((step, index) => {
-          const Icon = step.icon;
-
-          return (
-            <li key={step.label} className="flex items-center gap-1">
-              <span
-                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold leading-5 ${toneClass[step.tone]}`}
-              >
-                <Icon aria-hidden className="shrink-0" size={13} />
-                {step.label}
-                {step.sub && (
-                  <span className="ml-0.5 font-normal opacity-90">
-                    {step.sub}
-                  </span>
-                )}
-              </span>
-              {/* The arrow ends its pill, so a wrapped line starts with a pill. */}
-              {index < steps.length - 1 && (
-                <ArrowRight
-                  aria-hidden
-                  className="shrink-0 text-default-400"
-                  size={13}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="min-w-0 flex-1 basis-44 text-sm leading-5 text-default-700">
-        {sentence(page, admin)}
-      </p>
-      <button
-        aria-expanded
-        className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium text-default-600 transition-colors hover:bg-default-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-        data-flow-strip-toggle=""
-        type="button"
-        onClick={toggle}
+    <div className="mb-3 flex" data-flow-strip="">
+      <HelpTip
+        label={page === "leikwan" ? "利群汇聚" : "隧道和转发"}
+        panelClassName="max-w-[min(21rem,calc(100vw-2rem))] p-3"
+        text={page === "leikwan" ? "利群汇聚是什么？" : "隧道和转发是什么？"}
       >
-        收起
-        <ChevronUp aria-hidden size={14} />
-      </button>
-    </section>
+        <div
+          aria-label={page === "leikwan" ? "利群转发怎么走" : "转发怎么走"}
+          className="flvx-flow-strip space-y-2"
+          data-flow-strip-panel=""
+          role="group"
+        >
+          <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1.5">
+            {steps.map((step, index) => {
+              const Icon = step.icon;
+
+              return (
+                <li key={step.label} className="flex items-center gap-1">
+                  <span
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold leading-5 ${toneClass[step.tone]}`}
+                  >
+                    <Icon aria-hidden className="shrink-0" size={13} />
+                    {step.label}
+                    {step.sub && (
+                      <span className="ml-0.5 font-normal opacity-90">
+                        {step.sub}
+                      </span>
+                    )}
+                  </span>
+                  {/* The arrow ends its pill, so a wrapped line starts with a pill. */}
+                  {index < steps.length - 1 && (
+                    <ArrowRight
+                      aria-hidden
+                      className="shrink-0 text-default-400"
+                      size={13}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <p className="text-[13px] leading-5 text-default-700">
+            {sentence(page, admin)}
+          </p>
+        </div>
+      </HelpTip>
+    </div>
   );
 }
