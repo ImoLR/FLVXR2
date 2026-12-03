@@ -193,18 +193,23 @@ var lkBlockMu sync.Mutex
 // leiKwanBlockReason: ” = the rule may run. Plan 276: a rule whose owner is
 // gone is blocked (「用户已删除」, never open), and a stopped grant (status 0)
 // blocks its rules (「授权已停用」).
-func leiKwanBlockReason(u model.User, ok bool, grantOff bool, pausedNodes []int64, names map[int64]string, now int64) string {
+// Plan 376 r3: the grant's own 到期 / 利群流量 (whichever limit comes first).
+func leiKwanBlockReason(u model.User, ok bool, gl lkGrantLimit, pausedNodes []int64, names map[int64]string, now int64) string {
 	switch {
 	case !ok:
 		return "用户已删除"
-	case grantOff:
+	case gl.Off:
 		return "授权已停用"
 	case u.Status != 1:
 		return "账号已禁用"
 	case u.ExpTime > 0 && u.ExpTime <= now:
 		return "账号已到期"
+	case gl.Exp > 0 && gl.Exp <= now:
+		return "利群授权已到期"
 	case u.Flow*bytesPerGB < u.InFlow+u.OutFlow:
 		return "总流量已用完"
+	case gl.FlowGB > 0 && gl.FlowGB*bytesPerGB <= gl.Used:
+		return "利群流量已用完"
 	case len(pausedNodes) > 0:
 		list := []string{}
 		for _, id := range pausedNodes {
@@ -251,10 +256,11 @@ func (h *Handler) leiKwanReconcileBlocks() {
 		return
 	}
 	names := h.leiKwanNodeNames(entries)
-	grantOff := map[int64]bool{}
+	grantLim := map[int64]lkGrantLimit{}
+	used := lkRulesUsed(rules)
 	if grants, err := h.repo.ListLeiKwanGrants(); err == nil {
 		for _, g := range grants {
-			grantOff[g.UserID] = g.Status != 1
+			grantLim[g.UserID] = lkGrantLimit{Off: g.Status != 1, Exp: g.ExpTime, FlowGB: g.FlowGB, Used: used[g.UserID]}
 		}
 	}
 	now := time.Now().UnixMilli()
@@ -265,7 +271,7 @@ func (h *Handler) leiKwanReconcileBlocks() {
 	backupRule := map[int64]model.LeiKwanRule{}
 	for _, x := range rules {
 		u, ok := users[x.UserID]
-		reason := leiKwanBlockReason(u, ok, grantOff[x.UserID], paused[x.UserID], names, now)
+		reason := leiKwanBlockReason(u, ok, grantLim[x.UserID], paused[x.UserID], names, now)
 		if x.BackupMode == "auto" && x.BackupForwardID > 0 {
 			backupRun[x.BackupForwardID] = backupRun[x.BackupForwardID] || reason == ""
 			backupRule[x.BackupForwardID] = x

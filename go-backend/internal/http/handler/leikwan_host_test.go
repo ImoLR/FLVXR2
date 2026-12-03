@@ -131,26 +131,26 @@ func TestLeiKwanCounterDeltas(t *testing.T) {
 func TestLeiKwanBlockReason(t *testing.T) {
 	now := time.Now().UnixMilli()
 	ok := model.User{Status: 1, ExpTime: now + 1000, Flow: 10, InFlow: 1}
-	if r := leiKwanBlockReason(ok, true, false, nil, nil, now); r != "" {
+	if r := leiKwanBlockReason(ok, true, lkGrantLimit{}, nil, nil, now); r != "" {
 		t.Fatalf("ok user blocked: %q", r)
 	}
-	if r := leiKwanBlockReason(model.User{Status: 0, Flow: 10}, true, false, nil, nil, now); r != "账号已禁用" {
+	if r := leiKwanBlockReason(model.User{Status: 0, Flow: 10}, true, lkGrantLimit{}, nil, nil, now); r != "账号已禁用" {
 		t.Fatal(r)
 	}
-	if r := leiKwanBlockReason(model.User{Status: 1, ExpTime: now - 1, Flow: 10}, true, false, nil, nil, now); r != "账号已到期" {
+	if r := leiKwanBlockReason(model.User{Status: 1, ExpTime: now - 1, Flow: 10}, true, lkGrantLimit{}, nil, nil, now); r != "账号已到期" {
 		t.Fatal(r)
 	}
-	if r := leiKwanBlockReason(model.User{Status: 1, Flow: 1, InFlow: 2 << 30}, true, false, nil, nil, now); r != "总流量已用完" {
+	if r := leiKwanBlockReason(model.User{Status: 1, Flow: 1, InFlow: 2 << 30}, true, lkGrantLimit{}, nil, nil, now); r != "总流量已用完" {
 		t.Fatal(r)
 	}
-	if r := leiKwanBlockReason(ok, true, false, []int64{58}, map[int64]string{58: "百度云广州"}, now); r != "单服务器流量已用完（百度云广州）" {
+	if r := leiKwanBlockReason(ok, true, lkGrantLimit{}, []int64{58}, map[int64]string{58: "百度云广州"}, now); r != "单服务器流量已用完（百度云广州）" {
 		t.Fatal(r)
 	}
 	// Plan 276: a missing owner is blocked, never open; a stopped grant blocks.
-	if r := leiKwanBlockReason(model.User{}, false, false, nil, nil, now); r != "用户已删除" {
+	if r := leiKwanBlockReason(model.User{}, false, lkGrantLimit{}, nil, nil, now); r != "用户已删除" {
 		t.Fatal(r)
 	}
-	if r := leiKwanBlockReason(ok, true, true, nil, nil, now); r != "授权已停用" {
+	if r := leiKwanBlockReason(ok, true, lkGrantLimit{Off: true}, nil, nil, now); r != "授权已停用" {
 		t.Fatal(r)
 	}
 }

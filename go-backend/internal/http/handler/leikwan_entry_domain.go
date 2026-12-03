@@ -909,9 +909,6 @@ func (h *Handler) lkEntryDomainView(g model.LeiKwanGrant, d *model.LeiKwanEntryD
 	}
 	repointing := state == "ready" && (g.EntryDNSWait == 1 || d.DNSNodeID != g.MainEntryNodeID || !strings.EqualFold(d.DNSTarget, d.Target))
 	v["repointing"] = repointing
-	if !admin {
-		return v
-	}
 	nodeName := func(id int64) string {
 		if e := leiKwanEntryByID(entries, id); e != nil {
 			return e.Name
@@ -921,8 +918,13 @@ func (h *Handler) lkEntryDomainView(g model.LeiKwanGrant, d *model.LeiKwanEntryD
 		}
 		return ""
 	}
-	if d.DNSNodeID > 0 {
+	// r3: users see where their name points too — by entry name only (no
+	// record target / IP, no error).
+	if d.DNSNodeID > 0 && (admin || state == "ready") {
 		v["pointsTo"], v["pointsToNodeId"] = nodeName(d.DNSNodeID), d.DNSNodeID
+	}
+	if !admin {
+		return v
 	}
 	if d.Target != "" {
 		v["recordType"], v["target"] = d.RecordType, d.Target
@@ -978,15 +980,32 @@ func lkHostPort(host string, port int) string {
 // lkGrantViewForUser (plan 370): a user's own grant shows his fixed name and
 // its state only (no target host, no Cloudflare error); his 主入口 address is
 // the name once handed out.
-func (h *Handler) lkGrantViewForUser(gv map[string]interface{}, g model.LeiKwanGrant, entries []leiKwanEntryNode) {
+// r3 (user 12-03): no entry IP for ordinary users — 主入口 host = the name
+// or nothing; the entries he may switch to himself, by name.
+// caps = the drain-capable agents (nil = read them).
+func (h *Handler) lkGrantViewForUser(gv map[string]interface{}, g model.LeiKwanGrant, entries []leiKwanEntryNode, caps map[int64]bool) {
 	d := h.lkEntryDomainOf(g.UserID)
 	delete(gv, "entryDomain")
 	if ed := h.lkEntryDomainView(g, d, entries, false); ed != nil {
 		gv["entryDomain"] = ed
 	}
+	delete(gv, "mainEntryHost")
 	if d != nil && d.HandedOut() {
 		gv["mainEntryHost"] = d.Domain
 	}
+	delete(gv, "allowedEntryNodeIds")
+	delete(gv, "mainEntryOutsideGroup")
+	allowed := lkAllowedView(g, entries)
+	if caps == nil && len(allowed) > 1 {
+		caps = h.leiKwanDrainCaps() // the 换主入口 dialog's wording (plan 376)
+	}
+	for _, a := range allowed {
+		if caps[a["id"].(int64)] {
+			a["drain"] = true
+		}
+	}
+	gv["allowedEntries"] = allowed
+	gv["canSwitch"] = len(allowed) > 1 && g.Status == 1
 }
 
 // LeiKwanLightPassNow runs the 1-min 利群 light pass once (tests).

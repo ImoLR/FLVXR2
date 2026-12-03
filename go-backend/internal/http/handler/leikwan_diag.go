@@ -285,6 +285,10 @@ func (h *Handler) leiKwanDiagPrepare(r *http.Request) (*lkDiagJob, error) {
 	}
 	path := map[string]interface{}{"entryName": j.entry.Name, "entryAddress": net.JoinHostPort(strings.Trim(j.entry.addr(), "[]"), strconv.Itoa(x.ListenPort)),
 		"lineName": j.line.Name, "routeLabel": j.line.RouteLabel, "local": j.local}
+	if !admin && !j.local && j.entry.Domain == "" {
+		// r3 (user 12-03): no entry IP for ordinary users — name : port.
+		path["entryAddress"] = fmt.Sprintf("%s :%d", j.entry.Name, x.ListenPort)
+	}
 	switch {
 	case x.LandingNodeID > 0:
 		path["landingKind"] = "node"
