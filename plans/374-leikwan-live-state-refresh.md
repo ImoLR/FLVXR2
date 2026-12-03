@@ -34,7 +34,7 @@ re-reads it. Only timer on the page: the 2-min 套餐流量 card.
       desktop + 390 px; network log: polling stops when settled, pauses when hidden
 - [x] Gallery /root/mmwx-preview/leikwan-live-state/
 - [x] Commit + push feature branch, CI green (47083827210 + push 2)
-- [ ] Release fork.200 after fork.199 is live (plan 375)
+- [x] Release fork.200 after fork.199 is live (plan 375): live 12-03 18:47 TW, tag 3.0.27-fork.200 → 2ca229df
 
 ## Lab result (12-03, lab dir /root/flvx-workers/runs/leikwan-live-state-374/lab)
 prod fork.198 paneld on a COPY of the prod SQLite inside `unshare -n -m` (no agents / DDNS / Cloudflare / TG);
