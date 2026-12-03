@@ -223,6 +223,7 @@ export function LeiKwanGrantDialog({
   phone = false,
   presetPhone = false,
   onGoConnect,
+  liveGrants,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -247,6 +248,9 @@ export function LeiKwanGrantDialog({
   phone?: boolean;
   /** Plan 297: 手机本地 drawer 「设为入口…」 preselects it */
   presetPhone?: boolean;
+  /** Plan 374: the page's live grants — the 入口域名 line follows them (the
+   *  form is not reset) */
+  liveGrants?: LeiKwanGrant[];
   /** Plan 344: 「去连接」 → 入口机 → 手机本地 (App) */
   onGoConnect?: () => void;
 }) {
@@ -260,6 +264,8 @@ export function LeiKwanGrantDialog({
   const [picked, setPicked] = useState<LeiKwanGrant | null>(null);
   const pickGrant = !grant && !!grants && presetEntry !== undefined;
   const g = grant || picked;
+  // Plan 374: the same grant as the page re-reads it (入口域名 state).
+  const liveG = (g && liveGrants?.find((x) => x.userId === g.userId)) || g;
   // Plan 297: 手机本地 (App only).
   const phoneCtx = usePhoneCtx();
   const phoneOn = phone && !!phoneCtx;
@@ -309,7 +315,7 @@ export function LeiKwanGrantDialog({
   const changedEntry =
     !!g && entry !== "" && String(g.mainEntryNodeId) !== entry && !pickedPhone;
   // Plan 370: the user's clients dial his fixed entry name.
-  const named = g?.entryDomain?.state === "ready";
+  const named = liveG?.entryDomain?.state === "ready";
   // Plan 297: the phone-only choice changes (nothing written for the entry).
   const phoneSwitch = phoneOn && pickedPhone !== phoneLocal && !changedEntry;
   const title =
@@ -593,8 +599,8 @@ export function LeiKwanGrantDialog({
             </div>
           )}
           {/* Plan 370: the user's fixed 利群 entry name (admin view). */}
-          {g?.entryDomain && !pickedPhone && (
-            <EntryDomainLine admin className="-mt-1" ed={g.entryDomain} />
+          {liveG?.entryDomain && !pickedPhone && (
+            <EntryDomainLine admin className="-mt-1" ed={liveG.entryDomain} />
           )}
           {pickedPhone && (
             <div
@@ -683,7 +689,7 @@ export function LeiKwanGrantDialog({
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
                   lines={[
-                    `这个用户的订阅和链接里，利群入口都是 ${g?.entryDomain?.domain || "入口域名"}。换主入口只把它改指到 ${entryNode?.name || "新入口"}（约 1 分钟生效），客户端和分流都不用动，也不用刷新订阅。`,
+                    `这个用户的订阅和链接里，利群入口都是 ${liveG?.entryDomain?.domain || "入口域名"}。换主入口只把它改指到 ${entryNode?.name || "新入口"}（约 1 分钟生效），客户端和分流都不用动，也不用刷新订阅。`,
                     entryLock &&
                       `域名改好后，旧入口 ${g?.mainEntryName || ""} 再保留 3 分钟，然后停用。`,
                   ]}
