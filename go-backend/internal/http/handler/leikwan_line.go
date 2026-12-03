@@ -546,6 +546,10 @@ func (h *Handler) leikwanLineList(w http.ResponseWriter, r *http.Request) {
 	}
 	global := parseLeiKwanGlobal(setting.Global)
 	entryNodes := h.leiKwanEntryNodes(setting.EntryGroupID)
+	caps := h.leiKwanDrainCaps() // plan 376: the grant dialog's wording
+	for i := range entryNodes {
+		entryNodes[i].Drain = caps[entryNodes[i].ID]
+	}
 	fronts := h.leiKwanFronts(entryNodes)
 	response.WriteJSON(w, response.OK(map[string]interface{}{
 		"setting":       map[string]interface{}{"accountId": setting.AccountID, "entryGroupId": setting.EntryGroupID, "entryGroupName": groupName, "groupName": setting.GroupName, "global": global},
