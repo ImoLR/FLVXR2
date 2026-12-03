@@ -230,6 +230,10 @@ func TestLeiKwanTrafficTickDrain(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"v":1,"traffic":true,"ports":[1],"block":[2]}`), &s); err != nil || s.Drain != nil || s.Watch != nil {
 		t.Fatalf("old sync %+v %v", s, err)
 	}
+	// The panel's keys (go-backend lkSync: "drain" / "watch").
+	if err := json.Unmarshal([]byte(`{"v":1,"block":[2],"drain":[3],"watch":[4]}`), &s); err != nil || !reflect.DeepEqual(s.Drain, []int{3}) || !reflect.DeepEqual(s.Watch, []int{4}) {
+		t.Fatalf("panel sync %+v %v", s, err)
+	}
 	// The host state says the agent understands drain.
 	_, st := m.read()
 	if st.Drain != lkHostDrainVersion {

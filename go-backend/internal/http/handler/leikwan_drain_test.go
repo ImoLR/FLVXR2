@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http/httptest"
 	"reflect"
 	"strconv"
@@ -141,6 +142,13 @@ func TestLeiKwanDrainPhasesByTraffic(t *testing.T) {
 	}
 	if b, _, _ := lkSyncPorts(t, h, 60); lkHas(b, 20001) || lkHas(b, 20002) {
 		t.Fatalf("60 main: %v", b)
+	}
+	// The sync the agent gets (JSON keys = the agent's LeiKwanHostSync).
+	host, _ := r.EnsureLeiKwanHost(58)
+	g, _ := h.newLKGen()
+	s, _, _ := h.leiKwanHostSyncPayload(host, g)
+	if raw, _ := json.Marshal(s); !bytes.Contains(raw, []byte(`"drain":[20001]`)) || bytes.Contains(raw, []byte(`"watch"`)) {
+		t.Fatalf("sync JSON: %s", raw)
 	}
 	lkSetDrainAgent(t, r, 58, 0)
 	if b, d, _ := lkSyncPorts(t, h, 58); !lkHas(b, 20001) || len(d) != 0 {

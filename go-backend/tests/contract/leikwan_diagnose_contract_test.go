@@ -217,6 +217,9 @@ func leiKwanEntryLockSubFlow(t *testing.T, dialect string) {
 		t.Fatal("grace missing after the second change")
 	}
 	e.must(e.r.DB().Model(&model.LeiKwanGrant{}).Where("user_id = ?", 2).UpdateColumn("entry_changed_at", time.Now().Add(-4*time.Minute).UnixMilli()).Error)
+	// Plan 376: the 1-min pass ends it (these agents report no drain → the
+	// old entry closes outright, as before).
+	e.h.LeiKwanLightPassNow()
 	if !e.blocks(52)[p1] {
 		t.Fatal("grace older than 3 min still open")
 	}
