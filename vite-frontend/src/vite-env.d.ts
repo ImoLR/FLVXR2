@@ -4,8 +4,6 @@
 interface ImportMetaEnv {
   readonly VITE_API_BASE?: string;
   readonly VITE_APP_VERSION?: string;
-  /** Plan 376 r2 gallery: "1" = variant B (every entry with traffic gets its own »»» chip) */
-  readonly VITE_LK_FLOW_SEPARATE?: string;
 }
 
 interface ImportMeta {

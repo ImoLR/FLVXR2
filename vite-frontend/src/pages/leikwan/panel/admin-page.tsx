@@ -5,7 +5,6 @@ import type {
   LeiKwanGrant,
   LeiKwanHostList,
   LeiKwanHostManage,
-  LeiKwanLine,
   LeiKwanLineList,
   LeiKwanPhoneReq,
   LeiKwanRule,
@@ -23,15 +22,7 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  AlertTriangle,
-  Copy,
-  Link2,
-  Plus,
-  RefreshCw,
-  Route,
-  Settings,
-} from "lucide-react";
+import { Link2, Plus, RefreshCw, Route, Settings } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { getAllUsers } from "@/api";
@@ -50,17 +41,16 @@ import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { AttentionIcon } from "@/pages/landing/admin-attention";
 import { Pill } from "@/pages/landing/pill";
-import { BackupRebuildButton } from "@/pages/leikwan/panel/backup-tunnel";
 import {
+  AllowedEntriesPill,
   EntryDomainLine,
-  EntryLimitPills,
   GraceNotice,
-  OfflinePill,
+  GrantLimitPills,
+  MainEntryPill,
   hostOnline,
   hostRunning,
   hostStatusText,
   HostStatusPill,
-  limitOf,
 } from "@/pages/leikwan/panel/entry-state";
 import {
   LeiKwanGrantDialog,
@@ -75,46 +65,37 @@ import {
 import {
   LkCard,
   LkCardTitle,
-  LkChevron,
   LkDot,
   LkExpandCard,
   LkField,
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
-import { LineChips } from "@/pages/leikwan/panel/line-pills";
+import {
+  LineGroupBlock,
+  PhoneLineBlock,
+  type LineGroup,
+} from "@/pages/leikwan/panel/rule-tree";
 import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
 import {
-  FlowOnChip,
   SwitchPills,
   TrafficPill,
-  flowAttachedIds,
-  flowHost,
-  flowLine,
   lkClock,
-  oldFlowNode,
   openConnsText,
-  trafficAllAttached,
 } from "@/pages/leikwan/panel/live-switch";
 import {
   dropLkFiller,
-  type LkAccItem,
   trimLkFiller,
   useLkAccordion,
 } from "@/utils/lk-accordion";
 import {
-  PhoneEntryCopy,
-  PhoneEntryField,
   PhoneHostRow,
   PhoneHostTile,
   PhoneMainChip,
   PhoneProvider,
-  PhoneWarmChip,
-  phoneLimitsNote,
   usePhoneCtx,
   usePhonePlanSync,
   usePhoneEntry,
-  usePhoneRule,
   type PhoneCtx,
 } from "@/pages/leikwan/panel/phone-entry";
 import {
@@ -122,25 +103,6 @@ import {
   PhoneEntryDetails,
 } from "@/pages/leikwan/panel/phone-setup";
 import {
-  LineEndInTag,
-  phoneArg,
-  RuleLatencyField,
-  RuleLatencyTag,
-} from "@/pages/leikwan/panel/rule-latency";
-import {
-  AdminBackupChip,
-  AllEntriesPill,
-  BlockedPill,
-  BackupFlowPill,
-  FlowPill,
-  PendingBlock,
-  RuleButtons,
-  RuleDot,
-  blockedNote,
-  copyText,
-  externalNote,
-  externalProtocol,
-  protocolLabel,
   routeShort,
   useLeiKwanRuleActions,
   type LeiKwanRuleActions,
@@ -153,11 +115,9 @@ import {
   DevicesPhoneList,
   PackageCard,
   PackagePhoneBlock,
-  VendorFlowPill,
 } from "@/pages/leikwan/panel/usage-parts";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
-import { findGroupHeader } from "@/utils/group-accordion";
 import { getSessionName } from "@/utils/session";
 import { appHas, isAppMode } from "@/utils/app-bridge";
 
@@ -172,168 +132,6 @@ import { appHas, isAppMode } from "@/utils/app-bridge";
 // phone. Browsers: no phone context, the fork.162 page as is.
 
 type Pipe = LeiKwanLineList["pipes"][number];
-
-interface LineGroup {
-  id: number;
-  line?: LeiKwanLine;
-  name: string;
-  route: string;
-  rules: LeiKwanRule[];
-}
-
-const testNote = (r: LeiKwanRule) =>
-  (r.accelOverride?.note || "").includes("测试")
-    ? r.accelOverride?.note
-    : undefined;
-
-function WarmChip({ rule }: { rule: LeiKwanRule }) {
-  if (!rule.accel) return null;
-  // Plan 295: the owner's 主入口 has no 预热池 → grey, with the reason.
-  const noWarm = limitOf(rule.entryLimits, "warm");
-
-  if (rule.accel.warmMain > 0 && noWarm)
-    return (
-      <Pill
-        title={`设置是预热 ${rule.accel.warmMain}，但${noWarm.why}：这条转发现在不预热`}
-        tone="slate"
-      >
-        预热 · 入口不支持
-      </Pill>
-    );
-
-  // Plan 350: 预热 on = a feature that is on (green); 不预热 = grey.
-  return rule.accel.warmMain > 0 ? (
-    <Pill title={rule.accelOverride?.note} tone={LK.ok}>
-      预热 {rule.accel.warmMain}
-    </Pill>
-  ) : (
-    <Pill title={rule.accelOverride?.note} tone="slate">
-      不预热
-    </Pill>
-  );
-}
-
-/** Plan 301: 「只开主入口」 keeps this forward closed on the shown entry. */
-function EntryClosedPill({ rule }: { rule: LeiKwanRule }) {
-  const phone = usePhoneCtx();
-
-  if (!rule.entryClosed || phone?.local) return null;
-
-  return (
-    <Pill
-      title="只开主入口：这条转发只在它主人的主入口上能连，这个入口上没开"
-      tone="slate"
-    >
-      这个入口没开
-    </Pill>
-  );
-}
-
-/** Plan 295 (H5): one line naming what the shown entry cannot run. */
-const limitsNote = (r: LeiKwanRule) => {
-  const list = r.entryLimits || [];
-  const stable = list.some((l) => l.why.includes("稳定版"));
-
-  return `主入口 ${r.entry?.nodeName || ""} 不支持 ${list.map((l) => l.label).join("、")}${stable ? "（利群客户端是稳定版）" : ""}`;
-};
-
-function LandingCell({
-  rule,
-  actions,
-}: {
-  rule: LeiKwanRule;
-  actions: LeiKwanRuleActions;
-}) {
-  const manual = rule.landing.kind === "manual";
-
-  // Plan 272: a 外部节点 landing = its name + muted 「外部节点 · 协议」.
-  if (rule.landing.kind === "external")
-    return (
-      <div className="min-w-0 space-y-1">
-        <div
-          className="break-words text-sm"
-          title={`${rule.landing.host}:${rule.landing.port}`}
-        >
-          {rule.landing.name || `${rule.landing.host}:${rule.landing.port}`}
-        </div>
-        <div className="text-xs text-default-500">{externalNote(rule)}</div>
-        <PendingBlock compact rule={rule} onSwap={actions.openSwap} />
-        {rule.landingHint && !rule.pendingLanding && (
-          <div className="text-[11px] text-amber-600 dark:text-amber-300">
-            {rule.landingHint}
-          </div>
-        )}
-      </div>
-    );
-
-  return (
-    <div className="min-w-0 space-y-1">
-      {manual ? (
-        <div className="break-all font-mono text-xs text-default-700">
-          {rule.landing.host}:{rule.landing.port}
-        </div>
-      ) : (
-        <div
-          className="break-words text-sm"
-          title={`${rule.landing.host}:${rule.landing.port}`}
-        >
-          {rule.landing.serverName || "落地"} · {rule.landing.name}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-1">
-        {manual ? (
-          <Pill title={rule.landingHint} tone={LK.proto}>
-            手动
-          </Pill>
-        ) : (
-          <Pill tone="pink">{protocolLabel(rule.landing.protocol)}</Pill>
-        )}
-      </div>
-      <PendingBlock compact rule={rule} onSwap={actions.openSwap} />
-      {rule.landingHint && !rule.pendingLanding && (
-        <div className="text-[11px] text-amber-600 dark:text-amber-300">
-          {rule.landingHint}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function EntryCopy({ rule }: { rule: LeiKwanRule }) {
-  if (!rule.entry)
-    return <span className="text-xs text-default-400">授权没有主入口</span>;
-
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      <EntryCopyButton rule={rule} />
-      {rule.entry.online === false && (
-        <OfflinePill
-          inline
-          label={`${rule.entry.nodeName} 离线`}
-          since={rule.entry.offlineSince}
-        />
-      )}
-    </div>
-  );
-}
-
-function EntryCopyButton({ rule }: { rule: LeiKwanRule }) {
-  if (!rule.entry) return null;
-
-  return (
-    <button
-      className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-default-100 px-2 py-1 text-foreground hover:bg-default-200 dark:bg-default-100/50"
-      title={`入口 ${rule.entry.nodeName} · 点一下复制`}
-      type="button"
-      onClick={() => void copyText(rule.entry!.address, "入口地址")}
-    >
-      <span className="whitespace-nowrap font-mono text-xs">
-        {rule.entry.address}
-      </span>
-      <Copy className="shrink-0 text-default-400" size={12} />
-    </button>
-  );
-}
 
 // Plan 346: the 授权 / 入口机 notes (desktop card footers + H5 tab lines),
 // word for word, behind one ⓘ each (same text on desktop and H5).
@@ -353,225 +151,6 @@ const HOSTS_TIP = (
     ]}
   />
 );
-
-// Plan 276 (F13): the 入口地址 column fits a 15-character IPv4 + port unbroken.
-const RULE_GRID =
-  "grid grid-cols-[minmax(0,1.2fr)_184px_minmax(0,1fr)_184px] gap-2.5";
-
-function AdminRuleRow({
-  rule: r,
-  actions,
-}: {
-  rule: LeiKwanRule;
-  actions: LeiKwanRuleActions;
-}) {
-  const test = testNote(r);
-  // Plan 297: an own forward while 手机本地 is this phone's entry.
-  const pv = usePhoneRule(r);
-
-  return (
-    <div
-      className={`${RULE_GRID} items-center rounded-xl border border-divider bg-default-50/60 px-2.5 py-2.5 dark:bg-default-50/30`}
-      data-leikwan-rule={r.name}
-    >
-      <div className="min-w-0 space-y-1.5">
-        <div className="flex items-start gap-1.5">
-          <RuleDot rule={r} />
-          {r.backupError && (
-            <AlertTriangle
-              aria-label="备线未建好"
-              className="mt-0.5 shrink-0 text-red-700"
-              size={15}
-            />
-          )}
-          <span className="min-w-0 break-words text-sm font-semibold leading-5">
-            {r.name}
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {/* Plan 310 r3: 到落地 tag (the 利群 # number is in its hover
-              text; 手机本地 rows: 本机 → 落地); none without a landing value. */}
-          <RuleLatencyTag phone={phoneArg(pv)} rule={r} />
-          <AdminBackupChip rule={r} />
-          {pv ? <PhoneWarmChip view={pv} /> : <WarmChip rule={r} />}
-          <EntryLimitPills limits={pv ? pv.limits : r.entryLimits} />
-          <EntryClosedPill rule={r} />
-          {r.userName && <Pill tone={LK.person}>{r.userName}</Pill>}
-          {test && (
-            <Pill title={test} tone="amber">
-              测试
-            </Pill>
-          )}
-          {r.userExpired && (
-            <Pill title="用户已到期：不能添加利群转发" tone="red">
-              已到期
-            </Pill>
-          )}
-          <BlockedPill rule={r} />
-          <FlowPill rule={r} />
-          <BackupFlowPill rule={r} />
-          <VendorFlowPill rule={r} />
-          <AllEntriesPill actions={actions} rule={r} />
-        </div>
-        {r.blockReason && (
-          <div className="text-[11px] text-red-700 dark:text-red-300">
-            {blockedNote(r)}
-          </div>
-        )}
-      </div>
-      <div className="min-w-0">
-        {pv ? <PhoneEntryCopy view={pv} /> : <EntryCopy rule={r} />}
-      </div>
-      <LandingCell actions={actions} rule={r} />
-      <div className="flex flex-wrap justify-end gap-1.5">
-        <RuleButtons admin compact actions={actions} rule={r} />
-      </div>
-    </div>
-  );
-}
-
-// Plan 287 / 351: the 专线 wrapper key (data-group-key); plan 351 keeps the
-// tapped header still on a tap (no glide to the top).
-const lineGroupKey = (id: number) => `lk-line:${id}`;
-
-function LineGroupBlock({
-  group: g,
-  item,
-  onChanged,
-  actions,
-  data,
-}: {
-  group: LineGroup;
-  /** Plan 376 r2: the 备线隧道 list (path + latency in the 备线 panel) */
-  data: LeiKwanLineList | null;
-  /** Plan 353: this 专线's row of the list accordion (useLkAccordion) */
-  item: LkAccItem;
-  onChanged: () => void;
-  actions: LeiKwanRuleActions;
-}) {
-  const line = g.line;
-  const attention = g.rules.some((r) => r.backupError);
-  const { open, onTap, ...accAttrs } = item;
-  const onToggle = () => onTap(findGroupHeader(lineGroupKey(g.id)));
-
-  return (
-    <div
-      className="flvx-group-anchor relative border-b border-divider last:border-b-0"
-      data-group-key={lineGroupKey(g.id)}
-      data-leikwan-line={g.name}
-      data-open={open ? "" : undefined}
-      {...accAttrs}
-    >
-      {}
-      <div
-        aria-expanded={open}
-        className={`flex cursor-pointer flex-col gap-2 px-4 py-3.5 ${open ? "bg-teal-500/[0.06] dark:bg-teal-400/[0.07]" : "hover:bg-default-50 dark:hover:bg-default-50/30"}`}
-        data-group-header=""
-        role="button"
-        tabIndex={0}
-        onClick={onToggle}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onToggle();
-          }
-        }}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <LkChevron open={open} />
-            <span className="text-[15px] font-semibold">{g.name}</span>
-            <Pill title={g.route} tone="teal">
-              {routeShort(g.route)}
-            </Pill>
-            {line && <Pill tone="pink">{line.transport}</Pill>}
-            <Pill tone="purple">{g.rules.length} 条</Pill>
-            {line && line.status !== 1 && <Pill tone="slate">已停用</Pill>}
-            {attention && (
-              <AlertTriangle
-                aria-label="有备线未建好"
-                className="text-red-700"
-                size={15}
-              />
-            )}
-          </div>
-          {/* Plan 351: 「编辑专线」 moved into the top 「专线」 button (picker);
-              only the 备线 rebuild stays in the header. */}
-          {line && (line.backupStats?.stale || 0) > 0 && (
-            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-            <span
-              className="flex shrink-0 flex-wrap items-center justify-end gap-1.5"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <BackupRebuildButton line={line} onDone={onChanged} />
-            </span>
-          )}
-        </div>
-        {line && (
-          <div
-            className="flex flex-wrap gap-1.5 pl-6"
-            data-leikwan-line-chips=""
-          >
-            {/* Plan 376 r2: states outside, details behind a tap. */}
-            <LineChips data={data} line={line} rules={g.rules} />
-          </div>
-        )}
-      </div>
-      {/* Plan 353: while open, the closed summary stays as an invisible,
-          out-of-flow twin (no layout / clicks) so the list knows exactly how
-          much this 专线 shrinks when it closes. */}
-      <div
-        aria-hidden={open || undefined}
-        className={`px-4 pb-3 pl-10 text-xs leading-5 text-default-500 ${open ? "pointer-events-none invisible absolute inset-x-0 top-0" : ""}`}
-        data-group-closed={open ? "" : undefined}
-      >
-        {g.rules.length ? g.rules.map((r) => r.name).join(" · ") : "还没有转发"}
-      </div>
-      {open && (
-        <div className="space-y-2 pb-3 pl-8 pr-3 pt-1" data-group-body="">
-          {/* Plan 315 r4 (user 11-26): 「端内」 left the header — the opened
-              专线 shows it in the 转发 column, same pill size and left edge as
-              the 到落地 tags of the rows below (1 px = their border). */}
-          {g.rules.length > 0 && line?.endIn && (
-            <div
-              className={`${RULE_GRID} px-[11px]`}
-              data-leikwan-line-endin-row=""
-            >
-              <span className="flex">
-                <LineEndInTag endIn={line.endIn} />
-              </span>
-            </div>
-          )}
-          {g.rules.length > 0 && (
-            <div className={`${RULE_GRID} px-2.5 text-xs text-default-500`}>
-              <span>转发</span>
-              <span>入口地址</span>
-              <span>落地</span>
-              <span className="text-right">操作</span>
-            </div>
-          )}
-          {g.rules.map((r) => (
-            <AdminRuleRow key={r.id} actions={actions} rule={r} />
-          ))}
-          {g.rules.length === 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-divider px-4 py-3 text-sm text-default-500">
-              这条专线还没有转发
-              <Button
-                color="success"
-                size="sm"
-                startContent={<Plus size={14} />}
-                variant="flat"
-                onPress={() => actions.openCreate(g.id)}
-              >
-                在这条专线添加转发
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function HostTile({
   host,
@@ -604,7 +183,8 @@ function HostTile({
 
 const initial = (name?: string) => (name || "?").slice(0, 1);
 
-/** Plan 295: the 主入口 chip — red when offline, click = 换主入口. */
+/** Plan 295: the 主入口 chip — red when offline, click = 换主入口; r3: amber
+ *  「主入口 百度云广州 ➜ 阿里广州」 while the entry name is re-pointed. */
 function EntryChip({
   g,
   onEntry,
@@ -614,17 +194,13 @@ function EntryChip({
   onEntry?: (g: LeiKwanGrant) => void;
   prefix?: string;
 }) {
-  const off = g.mainEntryOnline === false;
   const pill = (
-    <Pill
-      title={`${g.mainEntryHost || ""}${off ? " · 离线" : ""}${onEntry ? " · 点一下换主入口" : ""}`}
-      tone={off ? "red" : g.mainEntryOutsideGroup ? "amber" : "teal"}
-    >
-      {prefix}
-      {g.mainEntryName || "—"}
-      {g.mainEntryOutsideGroup ? " · 不在入口组" : ""}
-      {off ? " · 离线" : ""}
-    </Pill>
+    <MainEntryPill
+      g={g}
+      hint={onEntry ? " · 点一下换主入口" : ""}
+      host={g.mainEntryHost}
+      prefix={prefix}
+    />
   );
 
   if (!onEntry) return pill;
@@ -671,9 +247,11 @@ function GrantChips({
       <EntryDomainLine
         admin
         ed={g.entryDomain}
-        live={g.live}
         mainNodeId={g.mainEntryNodeId}
       />
+      {/* r3: entries the user may switch to himself + the grant's limits. */}
+      <AllowedEntriesPill g={g} />
+      <GrantLimitPills g={g} />
       {(g.backupFlow || 0) > 0 && (
         <Pill
           title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
@@ -697,21 +275,16 @@ function shortTime(t: number) {
 /** Plan 272: the old 主入口 kept open after a change (grace). */
 function GracePill({ g }: { g: LeiKwanGrant }) {
   if (!g.grace) return null;
-  // Plan 376 r2 (variant A): the »»» mark of the old entry rides here.
-  const prev = oldFlowNode(g, g.grace.prevEntryNodeId);
-  const mark = <FlowOnChip host={flowHost(g.live, prev)} />;
-  const flow = flowLine(g.live, prev);
 
   // Plan 370: held until the entry name answers the new 主入口.
   if (g.grace.dnsWait)
     return (
       <Pill
         wrap
-        icon={mark}
         title={
           g.grace.drainNext
-            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时，到点一定关闭）${flow}`
-            : `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟${flow}`
+            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时，到点一定关闭）`
+            : `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟`
         }
         tone="amber"
       >
@@ -726,8 +299,7 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
       <span className="inline-flex min-w-0 max-w-full" data-leikwan-old="open">
         <Pill
           wrap
-          icon={mark}
-          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时${g.grace.closeBy ? `，最晚 ${lkClock(g.grace.closeBy)} 一定关闭` : ""}）${flow}`}
+          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时${g.grace.closeBy ? `，最晚 ${lkClock(g.grace.closeBy)} 一定关闭` : ""}）`}
           tone="amber"
         >
           旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中
@@ -739,8 +311,7 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
     return (
       <Pill
         wrap
-        icon={mark}
-        title={`入口域名已指向新主入口，旧入口「${g.grace.prevEntryName}」到 ${shortTime(g.grace.until)} 停用（刷新订阅不会提前停用）${flow}`}
+        title={`入口域名已指向新主入口，旧入口「${g.grace.prevEntryName}」到 ${shortTime(g.grace.until)} 停用（刷新订阅不会提前停用）`}
         tone="amber"
       >
         旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
@@ -751,8 +322,7 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
   return (
     <Pill
       wrap
-      icon={mark}
-      title={`换主入口后旧入口「${g.grace.prevEntryName}」暂时保留：这个用户刷新任一订阅后就停用，最晚到 ${shortTime(g.grace.until)}${flow}`}
+      title={`换主入口后旧入口「${g.grace.prevEntryName}」暂时保留：这个用户刷新任一订阅后就停用，最晚到 ${shortTime(g.grace.until)}`}
       tone="amber"
     >
       旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
@@ -1211,13 +781,10 @@ export function LeiKwanAdminView() {
           onEntry={openEntryDialog}
         />
         <GracePill g={g} />
-        {/* Plan 376: 流量正在走 / 旧入口收尾 / 客户端还在连已停用的入口;
-            r2: the »»» mark rides on the arrow tag / old-entry chips. */}
+        {/* Plan 376: 流量正在走 / 旧入口收尾 / 客户端还在连已停用的入口. */}
         <SwitchPills g={g} />
-        <TrafficPill
-          attached={flowAttachedIds(g, { pointer: true })}
-          live={g.live}
-        />
+        {/* r3: variant B — one 「»»» X」 chip per entry with traffic. */}
+        <TrafficPill live={g.live} />
       </div>
       {/* Plan 350 (user 11-30): 「修改」 is gone — it opened the same
           dialog as 换主入口 (主入口 + 备线 only). */}
@@ -1434,6 +1001,7 @@ export function LeiKwanAdminView() {
             {groups.map((g) => (
               <LineGroupBlock
                 key={g.id}
+                admin
                 actions={actions}
                 data={data}
                 group={g}
@@ -1533,124 +1101,6 @@ export function LeiKwanAdminView() {
         {dialogs}
       </div>
     </PhoneProvider>
-  );
-}
-
-/** H5 rule row (＋ = details). Plan 297: own rows follow 手机本地. */
-function AdminRuleCard({
-  rule: r,
-  actions,
-  item,
-}: {
-  rule: LeiKwanRule;
-  actions: LeiKwanRuleActions;
-  /** Plan 353: the card's row of the list accordion */
-  item: LkAccItem;
-}) {
-  const pv = usePhoneRule(r);
-
-  return (
-    <LkExpandCard
-      data-leikwan-rule={r.name}
-      dot={<RuleDot rule={r} />}
-      name={
-        // Plan 315: the name is never squeezed by the 到落地 tag — words stay
-        // whole (CJK too) and the tag drops under the name when the row has
-        // no room (360 px / big WebView text); right of the name otherwise.
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="[word-break:keep-all]">
-            {r.backupError && (
-              <AlertTriangle className="mr-1 inline text-red-700" size={13} />
-            )}
-            {r.name}
-          </span>
-          <span className="ml-auto inline-flex font-normal">
-            <RuleLatencyTag phone={phoneArg(pv)} rule={r} />
-          </span>
-        </span>
-      }
-      {...item}
-    >
-      <LkField label="入口">
-        {pv ? (
-          <PhoneEntryField view={pv} />
-        ) : r.entry ? (
-          <button
-            className="font-mono text-xs"
-            type="button"
-            onClick={() => void copyText(r.entry!.address, "入口地址")}
-          >
-            {r.entry.address}
-          </button>
-        ) : (
-          "授权没有主入口"
-        )}
-        {!pv && r.entry?.online === false && (
-          <OfflinePill
-            inline
-            label={`主入口 ${r.entry.nodeName} 离线`}
-            since={r.entry.offlineSince}
-          />
-        )}
-      </LkField>
-      <LkField label="落地">
-        <span
-          className={r.landing.kind === "manual" ? "font-mono text-xs" : ""}
-        >
-          {r.landing.kind === "manual"
-            ? `${r.landing.host}:${r.landing.port}`
-            : r.landing.kind === "external"
-              ? r.landing.name || `${r.landing.host}:${r.landing.port}`
-              : `${r.landing.serverName || "落地"} · ${r.landing.name}`}
-        </span>
-        {r.landing.kind === "external" && (
-          <span className="text-xs text-default-500">{externalNote(r)}</span>
-        )}
-      </LkField>
-      {/* Plan 310 r3: the 到落地 parts (none without a landing value). */}
-      <RuleLatencyField phone={phoneArg(pv)} rule={r} />
-      {r.pendingLanding && (
-        <LkField label="待切换">
-          <PendingBlock compact inField rule={r} onSwap={actions.openSwap} />
-        </LkField>
-      )}
-      {r.blockReason && (
-        <LkField label="状态">
-          <span className="text-red-700 dark:text-red-300">
-            {blockedNote(r)}
-          </span>
-        </LkField>
-      )}
-      <LkField label="标签">
-        <AdminBackupChip rule={r} />
-        {pv ? <PhoneWarmChip view={pv} /> : <WarmChip rule={r} />}
-        <EntryLimitPills limits={pv ? pv.limits : r.entryLimits} />
-        {/* Plan 346: the old 「说明」 line, behind a ⓘ after its pill. */}
-        {(pv ? pv.limits.length > 0 : (r.entryLimits || []).length > 0) && (
-          <HelpTip label="入口不支持">
-            {pv ? phoneLimitsNote(pv) : limitsNote(r)}
-          </HelpTip>
-        )}
-        <EntryClosedPill rule={r} />
-        <Pill tone={LK.proto}>
-          {r.landing.kind === "manual"
-            ? "手动落地"
-            : r.landing.kind === "external"
-              ? externalProtocol(r.landing.protocol) || "外部节点"
-              : protocolLabel(r.landing.protocol)}
-        </Pill>
-        {r.userName && <Pill tone={LK.person}>{r.userName}</Pill>}
-        {testNote(r) && <Pill tone="amber">测试</Pill>}
-        {r.userExpired && <Pill tone="red">已到期</Pill>}
-        <FlowPill rule={r} />
-        <BackupFlowPill rule={r} />
-        <VendorFlowPill rule={r} />
-        <AllEntriesPill actions={actions} rule={r} />
-      </LkField>
-      <div className="flex flex-wrap gap-2 pt-1">
-        <RuleButtons admin fill actions={actions} rule={r} />
-      </div>
-    </LkExpandCard>
   );
 }
 
@@ -1824,98 +1274,17 @@ function AdminPhone({
               专线
             </Button>
           </div>
-          {groups.map((g) => {
-            const { open, onTap, ...accAttrs } = lineAcc.item(g.id);
-
-            return (
-              <div
-                key={g.id}
-                className="flvx-group-anchor rounded-2xl border border-divider bg-content1"
-                data-group-key={lineGroupKey(g.id)}
-                data-leikwan-line={g.name}
-                {...accAttrs}
-              >
-                {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-                <div
-                  className="flex min-h-[52px] cursor-pointer items-center gap-2 px-3 py-2"
-                  data-group-header=""
-                  onClick={(e) => onTap(e.currentTarget)}
-                >
-                  {/* Plan 315 r4 (user 11-26): the header is fork.173's again
-                      (name as stored, route pill, count); 端内 sits in the
-                      opened 专线 below. */}
-                  <LkChevron open={open} />
-                  <span
-                    className="min-w-0 break-words text-[15px] font-semibold"
-                    data-leikwan-line-name=""
-                  >
-                    {g.name}
-                  </span>
-                  <Pill title={g.route} tone="teal">
-                    {routeShort(g.route)}
-                  </Pill>
-                  {g.rules.some((r) => r.backupError) && (
-                    <AlertTriangle
-                      className="shrink-0 text-red-700"
-                      size={14}
-                    />
-                  )}
-                  <span className="flex-1" />
-                  <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-purple-500/15 px-1.5 text-xs font-semibold text-purple-700 dark:bg-purple-400/20 dark:text-purple-300">
-                    {g.rules.length}
-                  </span>
-                </div>
-                {open && (
-                  <div className="space-y-2 px-2.5 pb-2.5" data-group-body="">
-                    {g.line && (
-                      // Plan 315 r4: 「端内」 at the right end of the chip row
-                      // (wrapping under the chips when they do not fit); its
-                      // right edge on the 到落地 tags of the forward cards
-                      // below (their border 1 + padding 8 + ＋/− 32 + gap 8 =
-                      // 49 px = row padding 2 + 47 margin). Plan 351: 「编辑
-                      // 专线」 left this row (top 「专线」 button, picker).
-                      <div
-                        className="flex flex-wrap items-center gap-1 px-0.5"
-                        data-leikwan-line-inner=""
-                      >
-                        <LineChips
-                          data={lineData}
-                          line={g.line}
-                          rules={g.rules}
-                        />
-                        {g.line.endIn && (
-                          <span className="ml-auto mr-[47px] flex items-center gap-2">
-                            <LineEndInTag endIn={g.line.endIn} />
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {g.rules.map((r) => (
-                      <AdminRuleCard
-                        key={r.id}
-                        actions={actions}
-                        item={ruleAcc.item(r.id)}
-                        rule={r}
-                      />
-                    ))}
-                    {g.rules.length === 0 && (
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-divider px-3 py-2.5 text-sm text-default-500">
-                        还没有转发
-                        <Button
-                          color="success"
-                          size="sm"
-                          variant="flat"
-                          onPress={() => actions.openCreate(g.id)}
-                        >
-                          ＋ 添加转发
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {groups.map((g) => (
+            <PhoneLineBlock
+              key={g.id}
+              admin
+              actions={actions}
+              data={lineData}
+              group={g}
+              item={lineAcc.item(g.id)}
+              ruleItem={ruleAcc.item}
+            />
+          ))}
           {pipeCard}
         </div>
       )}
@@ -1966,14 +1335,21 @@ function AdminPhone({
                     <span className="font-mono text-xs">{g.mainEntryHost}</span>
                   </>
                 )}
+                {/* r3: entries the user may switch to himself. */}
+                <AllowedEntriesPill g={g} />
               </LkField>
+              {/* r3: the grant's own 利群流量 / 到期 (only when set). */}
+              {((g.flowLimitGb || 0) > 0 || (g.expireAt || 0) > 0) && (
+                <LkField label="限额">
+                  <GrantLimitPills g={g} />
+                </LkField>
+              )}
               {g.entryDomain && g.entryDomain.state !== "none" && (
                 <LkField label="域名">
                   <EntryDomainLine
                     admin
                     bare
                     ed={g.entryDomain}
-                    live={g.live}
                     mainNodeId={g.mainEntryNodeId}
                   />
                 </LkField>
@@ -2011,16 +1387,10 @@ function AdminPhone({
                   <SwitchPills g={g} />
                 </LkField>
               )}
-              {/* Plan 376 r2: only entries whose »»» mark has no other chip. */}
-              {!trafficAllAttached(
-                g.live,
-                flowAttachedIds(g, { pointer: true }),
-              ) && (
+              {/* r3: variant B — one 「»»» X」 chip per entry with traffic. */}
+              {g.live?.known && (
                 <LkField label="流量">
-                  <TrafficPill
-                    attached={flowAttachedIds(g, { pointer: true })}
-                    live={g.live}
-                  />
+                  <TrafficPill live={g.live} />
                 </LkField>
               )}
               {/* Plan 350: 「修改」 is gone (same dialog as 换主入口). */}

@@ -60,13 +60,9 @@ const conns = (o: LeiKwanLiveOld) =>
  * (static with prefers-reduced-motion, globals.css `.lk-flow`). Screen
  * readers and the hover title keep the words.
  *
- * Variant A (default): the mark rides on the chip that already names that
- * entry (the 入口域名 arrow tag, 「旧入口 X 保留中 / 收尾中」); entries without
- * such a chip get their own 「»»» X」 chip. Variant B (gallery build with
- * VITE_LK_FLOW_SEPARATE=1): every entry with traffic gets its own chip.
+ * r3 (user 12-03 night): variant B only — every entry with traffic gets its
+ * own 「»»» X」 chip; the arrow tag and the old-entry chips carry no mark.
  */
-export const LK_FLOW_ON_CHIPS = import.meta.env.VITE_LK_FLOW_SEPARATE !== "1";
-
 export function FlowMark({
   main,
   still = false,
@@ -107,63 +103,9 @@ export function FlowMark({
 export const flowTitle = (t: LeiKwanLiveHost) =>
   `流量正在走 ${t.name}${t.main ? "（主入口）" : "（不是主入口）"}：最近 5 分钟 ${fmtBytes(t.bytes)}`;
 
-/** The traffic of one entry in the last 5 min (undefined = none / unknown). */
-export const flowHost = (
-  live: LeiKwanGrantLive | null | undefined,
-  nodeId: number | undefined,
-): LeiKwanLiveHost | undefined =>
-  live?.known && nodeId
-    ? live.traffic.find((t) => t.nodeId === nodeId)
-    : undefined;
-
-/**
- * Variant A: entries whose mark another chip of this card already draws —
- * the arrow tag (pointer: the admin 入口域名 line is shown) and the old
- * entries (cards: GracePill + draining; withOpen: the dialog's open +
- * draining chips).
- */
-export function flowAttachedIds(
-  g: LeiKwanGrant,
-  {
-    pointer = false,
-    withOpen = false,
-  }: { pointer?: boolean; withOpen?: boolean },
-): number[] {
-  if (!LK_FLOW_ON_CHIPS) return [];
-  const ids: number[] = [];
-  const ed = g.entryDomain;
-
-  if (pointer && ed?.pointsTo && ed.pointsToNodeId) ids.push(ed.pointsToNodeId);
-  if (!withOpen && g.grace) ids.push(g.grace.prevEntryNodeId);
-  (g.live?.old || []).forEach((o) => {
-    if (withOpen || o.phase === "draining") ids.push(o.nodeId);
-  });
-
-  return ids;
-}
-
-/** A chip's flow mark + its words for screen readers (variant A only). */
-export function FlowOnChip({ host }: { host?: LeiKwanLiveHost }) {
-  if (!host || !LK_FLOW_ON_CHIPS) return null;
-
-  return (
-    <>
-      <FlowMark main={host.main} />
-      <span className="sr-only">流量正在走</span>
-    </>
-  );
-}
-
 /** 「»»» 阿里广州」 chips: the entries the user's 利群 traffic flows through
- *  (bytes of the user's 利群 ports, last 5 min), minus those whose mark
- *  rides on another chip (attached). */
-export function TrafficPill({
-  live,
-  attached = [],
-}: {
-  live?: LeiKwanGrantLive | null;
-  attached?: number[];
-}) {
+ *  (bytes of the user's 利群 ports, last 5 min). */
+export function TrafficPill({ live }: { live?: LeiKwanGrantLive | null }) {
   if (!live?.known) return null;
   if (!live.traffic.length)
     return (
@@ -180,11 +122,10 @@ export function TrafficPill({
         </Pill>
       </span>
     );
-  const rest = live.traffic.filter((t) => !attached.includes(t.nodeId));
 
   return (
     <>
-      {rest.map((t) => (
+      {live.traffic.map((t) => (
         <span
           key={t.nodeId}
           className="inline-flex min-w-0 max-w-full"
@@ -205,15 +146,6 @@ export function TrafficPill({
     </>
   );
 }
-
-/** True when TrafficPill draws nothing for these attachments. */
-export const trafficAllAttached = (
-  live: LeiKwanGrantLive | null | undefined,
-  attached: number[],
-) =>
-  !live?.known ||
-  (live.traffic.length > 0 &&
-    live.traffic.every((t) => attached.includes(t.nodeId)));
 
 /** Admin chips: old entries winding down + the red ⚠ (compact).
  *  withOpen: also the old entry still open (the grant dialog; the cards
@@ -244,10 +176,7 @@ export function SwitchPills({
         >
           <Pill
             wrap
-            icon={
-              <FlowOnChip host={flowHost(live, oldFlowNode(g, o.nodeId))} />
-            }
-            title={`旧入口「${o.name}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : ""}${flowLine(live, oldFlowNode(g, o.nodeId))}`}
+            title={`旧入口「${o.name}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : ""}`}
             tone="amber"
           >
             旧入口 {o.name} 保留中{o.connsKnown ? ` · ${o.conns} 个连接` : ""}
@@ -263,10 +192,7 @@ export function SwitchPills({
         >
           <Pill
             wrap
-            icon={
-              <FlowOnChip host={flowHost(live, oldFlowNode(g, o.nodeId))} />
-            }
-            title={`旧入口「${o.name}」不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : "（最长 2 小时）"}${flowLine(live, oldFlowNode(g, o.nodeId))}`}
+            title={`旧入口「${o.name}」不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : "（最长 2 小时）"}`}
             tone="amber"
           >
             旧入口 {o.name} 收尾中{o.connsKnown ? ` · ${conns(o)}` : ""}
@@ -294,25 +220,29 @@ export function SwitchPills({
   );
 }
 
-/** 「\n流量正在走 X：最近 5 分钟 …」 for a chip's title (variant A). */
-export const flowLine = (
-  live: LeiKwanGrantLive | null | undefined,
-  nodeId: number,
-) => {
-  const t = LK_FLOW_ON_CHIPS ? flowHost(live, nodeId) : undefined;
-
-  return t ? `\n${flowTitle(t)}` : "";
-};
-
 /**
- * Variant A, one mark per entry: an old-entry chip (保留中 / 收尾中) draws
- * the »»» of its entry unless the arrow tag already names that entry (the
- * name still answers the old entry while re-pointing).
+ * r3 (user 12-03 night): right after 换主入口 the 主入口 chip says so — the
+ * entry the user's clients are still sent to while the entry name is being
+ * re-pointed (「主入口 百度云广州 ➜ 阿里广州」, amber); "" once the name answers
+ * the new 主入口 (IP-sub grants switch at once: nothing to wait for).
  */
-export const oldFlowNode = (g: LeiKwanGrant, nodeId: number) =>
-  g.entryDomain?.pointsTo && g.entryDomain.pointsToNodeId === nodeId
-    ? 0
-    : nodeId;
+export function lkSwitchingFrom(g?: LeiKwanGrant | null): string {
+  if (!g) return "";
+  if (g.grace?.dnsWait)
+    return g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`;
+  const ed = g.entryDomain;
+
+  if (
+    ed?.state === "ready" &&
+    ed.repointing &&
+    ed.pointsTo &&
+    !!ed.pointsToNodeId &&
+    ed.pointsToNodeId !== g.mainEntryNodeId
+  )
+    return ed.pointsTo;
+
+  return "";
+}
 
 /** Text after 「旧入口 X 保留中」 on the admin chip (open phase); r2: + the
  *  latest close. */

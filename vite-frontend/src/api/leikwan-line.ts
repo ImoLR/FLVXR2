@@ -264,6 +264,30 @@ export interface LeiKwanGrant {
   // Plan 376: 「流量正在走」, old entries winding down, clients still dialing
   // a closed entry (absent from older panels).
   live?: LeiKwanGrantLive | null;
+  // Plan 376 r3: the entries the user may switch to himself (admin: ids;
+  // the user's own view: names, never an address) + canSwitch (> 1 entry).
+  allowedEntryNodeIds?: number[];
+  allowedEntries?: LeiKwanAllowedEntry[];
+  canSwitch?: boolean;
+  // Plan 376 r3: the grant's own 利群流量 cap (GB, 0 = 不限) and 到期 (ms,
+  // 0 = 跟账号); flowUsed = the user's 利群 bytes since his reset; expiry =
+  // the earlier of the account's and the grant's.
+  flowLimitGb?: number;
+  expireAt?: number;
+  flowUsed?: number;
+  expiry?: { at: number; by: "account" | "grant" | ""; expired?: boolean };
+}
+
+/** Plan 376 r3: one entry a user may pick as his own 主入口 (no address). */
+export interface LeiKwanAllowedEntry {
+  id: number;
+  name: string;
+  online: boolean;
+  main: boolean;
+  offlineSince?: number;
+  entryLabel?: { carrier?: string; ipv6?: boolean };
+  /** its agent winds an old 主入口 down by traffic */
+  drain?: boolean;
 }
 
 export interface LeiKwanGrantGrace {
@@ -334,9 +358,10 @@ export interface LeiKwanEntryDomain {
   reason?: string;
   /** ready, but the DNS still answers the previous 主入口 */
   repointing?: boolean;
-  // admin only
+  /** the entry the name answers now (r3: users too, by name) */
   pointsTo?: string;
   pointsToNodeId?: number;
+  // admin only
   recordType?: string;
   target?: string;
   error?: string;
@@ -1109,6 +1134,11 @@ export const saveLeiKwanGrant = (body: {
   mainEntryNodeId: number;
   backupLine: boolean;
   status?: number;
+  /** Plan 376 r3: entries the user may switch to himself (主入口 in it) */
+  allowedEntryNodeIds?: number[];
+  /** Plan 376 r3: 利群流量 GB (0 = 不限) / 到期 ms (0 = 跟账号) */
+  flowLimitGb?: number;
+  expireAt?: number;
 }) =>
   lk<{ grant: LeiKwanGrant; movedRules: number; warnings: string[] }>(
     "grant/save",
@@ -1170,6 +1200,11 @@ export const getLeiKwanPhonePlan = () => lk<PhonePlan>("phone/plan", {});
 // Plan 297: `phone` (im.gamer App only) also asks for phoneLimits.
 export const getLeiKwanRules = (userId = 0, phone?: LeiKwanPhoneReq) =>
   lkr<LeiKwanRuleList>("list", phone ? { userId, phone } : { userId });
+/** Plan 376 r3: the caller switches his own 主入口 (allowed entries only). */
+export const switchLeiKwanEntry = (mainEntryNodeId: number) =>
+  lkr<{ grant: LeiKwanGrant; movedRules: number }>("entry-switch", {
+    mainEntryNodeId,
+  });
 export const getLeiKwanRuleOptions = (userId = 0) =>
   lkr<LeiKwanRuleOptions>("options", { userId });
 export const createLeiKwanRule = (body: {
