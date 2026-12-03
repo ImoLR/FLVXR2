@@ -106,12 +106,17 @@ func leiKwanUserEntrySwitchFlow(t *testing.T, dialect string) {
 		t.Fatalf("admin grant view: %+v", ag)
 	}
 	// alice's account ends in 1 day, the grant in 10: the account's 到期 wins.
+	e.must(db.Model(&model.User{}).Where("id = ?", 2).Update("flow_reset_time", 15).Error)
 	var alice model.User
 	e.must(db.First(&alice, 2).Error)
 	ug = userList()["grant"].(map[string]interface{})
 	ex := ug["expiry"].(map[string]interface{})
 	if num(ex["at"]) != alice.ExpTime || ex["by"] != "account" || num(ug["flowLimitGb"]) != 50 {
 		t.Fatalf("user expiry / flow: %+v", ug)
+	}
+	// r4: the 周期 line = the account's reset day (0 = never).
+	if v, ok := ug["flowResetDay"]; !ok || num(v) != 15 || alice.FlowResetTime != 15 {
+		t.Fatalf("flowResetDay: %+v (account %d)", ug["flowResetDay"], alice.FlowResetTime)
 	}
 	names := []string{}
 	for _, it := range ug["allowedEntries"].([]interface{}) {

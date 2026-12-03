@@ -242,10 +242,13 @@ func lkExpiry(userExp, grantExp int64) (int64, string) {
 // lkGrantLimitsView adds the grant's 利群流量 / 到期 to a grant view.
 func lkGrantLimitsView(v map[string]interface{}, g model.LeiKwanGrant, u *model.User, used int64) {
 	v["flowLimitGb"], v["expireAt"], v["flowUsed"] = g.FlowGB, g.ExpTime, used
-	userExp := int64(0)
+	userExp, resetDay := int64(0), int64(0)
 	if u != nil {
-		userExp = u.ExpTime
+		userExp, resetDay = u.ExpTime, u.FlowResetTime
 	}
+	// r4: 利群流量 resets with the user's own traffic (day of month, 0 = never)
+	// — the 「周期」 line of the user's 流量 card.
+	v["flowResetDay"] = resetDay
 	at, by := lkExpiry(userExp, g.ExpTime)
 	ex := map[string]interface{}{"at": at, "by": by}
 	if at > 0 && at <= time.Now().UnixMilli() {
