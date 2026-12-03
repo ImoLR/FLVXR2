@@ -17,9 +17,10 @@ import {
   usageTone,
   type Tone,
 } from "./format";
+import { DaysPill, FlagCrown, PricePill } from "./tags";
 
 import { DistroIcon, getDistroColor } from "@/components/distro-icon";
-import { regionFlag, regionName } from "@/utils/region";
+import { regionName } from "@/utils/region";
 
 export function Pill({
   tone,
@@ -86,7 +87,6 @@ export function NodeTitle({
   node: ProbeNode;
   size?: "md" | "lg";
 }) {
-  const flag = regionFlag(node.region);
   const os = node.os || "linux";
 
   return (
@@ -109,15 +109,8 @@ export function NodeTitle({
         <div
           className={`flex min-w-0 items-center gap-1.5 font-semibold text-foreground ${size === "lg" ? "text-base" : "text-sm"}`}
         >
-          {flag && (
-            <span
-              aria-label={regionName(node.region)}
-              className="shrink-0"
-              role="img"
-            >
-              {flag}
-            </span>
-          )}
+          {/* Plan 378: the crown sits on the flag wherever the machine shows. */}
+          <FlagCrown node={node} />
           <span className="truncate">{node.name}</span>
         </div>
         <div className="truncate text-[11px] text-default-500">
@@ -244,8 +237,6 @@ interface CardProps {
   names: Map<string, string>;
   now: number;
   onOpen: (k: string) => void;
-  /** Table only: render the 「到期」 column (plan 194). */
-  expiryCol?: boolean;
 }
 
 /** Server card. Memoized per node object: an unchanged node never re-renders. */
@@ -265,15 +256,16 @@ export const ServerCard = memo(function ServerCard({
     >
       <div className="flex w-full items-start justify-between gap-2">
         <NodeTitle node={node} />
-        {node.days === undefined ? (
-          <StatusPill node={node} now={now} />
-        ) : (
-          <div className="flex shrink-0 flex-col items-end gap-0.5">
-            <StatusPill node={node} now={now} />
-            <ExpiryPill fit node={node} />
-          </div>
-        )}
+        <StatusPill node={node} now={now} />
       </div>
+      {/* Plan 378: the same price / days tags as the lists (were 剩余天数),
+          on their own line so the name keeps its width. */}
+      {(!!node.price || !!node.cycle || node.days !== undefined) && (
+        <div className="-mt-1.5 flex w-full items-center justify-end gap-1">
+          <PricePill node={node} size="desk" />
+          <DaysPill node={node} size="desk" />
+        </div>
+      )}
       <div className="grid w-full grid-cols-2 gap-x-4 gap-y-2.5">
         <Meter
           fill={node.cpu}
@@ -331,70 +323,5 @@ export const ServerCard = memo(function ServerCard({
       </div>
       {!off && <LatencyRows names={names} rows={node.latency} />}
     </button>
-  );
-});
-
-/** Compact table row (same memo rule). */
-export const CompactRow = memo(function CompactRow({
-  node,
-  names,
-  now,
-  onOpen,
-  expiryCol,
-}: CardProps) {
-  const off = !node.online;
-  const cell = "px-3 py-2 align-middle tabular-nums";
-  const first = node.latency?.[0];
-
-  return (
-    <tr
-      className={`cursor-pointer border-t border-divider hover:bg-default-100/60 dark:hover:bg-default-50/10 ${off ? "opacity-60" : ""}`}
-      onClick={() => onOpen(node.k)}
-    >
-      <td className={`${cell} max-w-[220px]`}>
-        <NodeTitle node={node} />
-      </td>
-      <td className={cell}>
-        <StatusPill node={node} now={now} />
-      </td>
-      {expiryCol && (
-        <td className={cell}>
-          {node.days === undefined ? "—" : <ExpiryPill node={node} />}
-        </td>
-      )}
-      <td className={cell}>
-        {off ? "—" : <Pill tone={usageTone(node.cpu)}>{pct(node.cpu)}</Pill>}
-      </td>
-      <td className={cell}>
-        {off ? "—" : <Pill tone={usageTone(node.mem)}>{pct(node.mem)}</Pill>}
-      </td>
-      <td className={cell}>
-        {off ? "—" : <Pill tone={usageTone(node.disk)}>{pct(node.disk)}</Pill>}
-      </td>
-      <td className={cell}>{off ? "—" : node.load1.toFixed(2)}</td>
-      <td className={`${cell} whitespace-nowrap text-xs`}>
-        {off
-          ? "—"
-          : `↓ ${formatSpeed(node.net_in)} ↑ ${formatSpeed(node.net_out)}`}
-      </td>
-      <td className={`${cell} whitespace-nowrap text-xs`}>
-        {off
-          ? "—"
-          : `↓ ${formatBytes(node.traffic_in)} ↑ ${formatBytes(node.traffic_out)}`}
-      </td>
-      <td className={cell}>{off ? "—" : node.tcp}</td>
-      <td className={`${cell} whitespace-nowrap text-xs`}>
-        {!off && first ? (
-          <span className="inline-flex items-center gap-1">
-            → {names.get(first.to) ?? "?"}
-            <Pill tone={latencyTone(first.ms, first.ok)}>
-              {first.ok ? `${Math.round(first.ms)} ms` : "超时"}
-            </Pill>
-          </span>
-        ) : (
-          "—"
-        )}
-      </td>
-    </tr>
   );
 });

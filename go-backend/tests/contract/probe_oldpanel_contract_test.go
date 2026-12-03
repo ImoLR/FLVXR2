@@ -446,6 +446,52 @@ func TestProbeOldPanelContract(t *testing.T) {
 				t.Fatalf("region batches %d → %d with unchanged addresses", before, after)
 			}
 
+			// 5b. Plan 378: 救命版 rows carry price / currency / 皇冠 in probe_nodes
+			// (FLVX nodes keep theirs on the node row); absent keys keep them; a
+			// group order may mix FLVX and 救命版 ids.
+			if out := call(e, "config/probe/save", map[string]interface{}{"title": "", "latency": true,
+				"nodes": []map[string]interface{}{{"id": -35, "hidden": false, "probeName": " 首尔 Vmiss ", "region": "kr", "priceCents": 4500, "priceCurrency": "USD", "crown": true},
+					{"id": -41, "hidden": false, "priceCents": 58000}, {"id": -1, "hidden": false}},
+				"groups": []map[string]interface{}{
+					{"id": 1, "name": "混合", "nodes": []int64{761, -35, -28}, "order": []int64{-35, 761}},
+					{"id": 2, "name": "备用组", "nodes": []int64{-41}},
+					{"id": 3, "name": "全是隐藏", "nodes": []int64{-28}},
+				}, "defaultGroupName": "备用组"}); out.Code != 0 {
+				t.Fatalf("save prices: %+v", out)
+			}
+			nodesRow = mustQueryString(t, r, "SELECT value FROM vite_config WHERE name = ?", "probe_nodes")
+			if !strings.Contains(nodesRow, `"old_prices":{"35":{"c":4500,"cur":"USD"},"41":{"c":58000,"cur":"CNY"}}`) || !strings.Contains(nodesRow, `"old_crowns":[35]`) {
+				t.Fatalf("stored 救命版 prices %s", nodesRow)
+			}
+			if out := call(e, "config/probe/save", map[string]interface{}{"title": "", "latency": true,
+				"nodes": []map[string]interface{}{{"id": -35, "hidden": false, "priceCents": 12.5}}}); out.Code == 0 {
+				t.Fatal("fractional cents accepted")
+			}
+			v, raw = adminGet(e)
+			if !strings.Contains(string(raw), `"crown":true,"hidden":false,"id":-35`) || !strings.Contains(string(raw), `"priceCents":4500,"priceCurrency":"USD"`) || !strings.Contains(string(raw), `"priceCents":58000,"priceCurrency":"CNY"`) {
+				t.Fatalf("admin view prices: %s", raw)
+			}
+			_, nodes, body = snapshot(e)
+			kr = nodes[keyer.Key(-35)]
+			if string(kr["price"]) != "4500" || string(kr["cur"]) != `"$"` || string(kr["crown"]) != "true" {
+				t.Fatalf("救命版 price in snapshot %v", kr)
+			}
+			if off := nodes[keyer.Key(-41)]; string(off["price"]) != "58000" || string(off["cur"]) != `"¥"` || off["crown"] != nil {
+				t.Fatalf("救命版 price (CNY default) %v", off)
+			}
+			if !bytes.Contains(body, []byte(`"group_default":1`)) || !bytes.Contains(body, []byte(`{"name":"混合","o":[`)) {
+				t.Fatalf("order / default group with 救命版 ids: %s", body)
+			}
+			// Back to the earlier picks for the rest of the test (prices off).
+			if out := call(e, "config/probe/save", map[string]interface{}{"title": "", "latency": true,
+				"nodes": []map[string]interface{}{{"id": -35, "hidden": false, "priceCents": 0, "crown": false}, {"id": -41, "hidden": false, "priceCents": 0}},
+				"defaultGroupName": ""}); out.Code != 0 {
+				t.Fatal(out)
+			}
+			if row := mustQueryString(t, r, "SELECT value FROM vite_config WHERE name = ?", "probe_nodes"); strings.Contains(row, "old_prices") || strings.Contains(row, "old_crowns") {
+				t.Fatalf("cleared prices still stored: %s", row)
+			}
+
 			// 6. Series by opaque key only.
 			w := get(e, "/api/v1/probe/series?range=1h&points=60&k="+keyer.Key(-1))
 			if w.Code != http.StatusOK {

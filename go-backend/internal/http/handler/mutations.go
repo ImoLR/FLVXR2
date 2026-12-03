@@ -845,6 +845,12 @@ func (h *Handler) nodeCreate(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
 		return
 	}
+	// Plan 378: 价格 / 币种 / 皇冠 (optional).
+	price, priceSet, err := nodePriceFromRequest(req, repo.NodePrice{})
+	if err != nil {
+		response.WriteJSON(w, response.ErrDefault(err.Error()))
+		return
+	}
 	// Plan 318: 「VPS 厂商」 is required (UI + admin API).
 	vendorPick, _, err := h.nodeVendorPickFromRequest(req, true)
 	if err != nil {
@@ -937,6 +943,14 @@ func (h *Handler) nodeCreate(w http.ResponseWriter, r *http.Request) {
 	if adminNotice != "" {
 		if created, err := h.repo.GetNodeBySecret(secret); err == nil && created != nil {
 			if err := h.repo.SetNodeAdminNotice(created.ID, adminNotice); err != nil {
+				response.WriteJSON(w, response.Err(-2, err.Error()))
+				return
+			}
+		}
+	}
+	if priceSet {
+		if created, err := h.repo.GetNodeBySecret(secret); err == nil && created != nil {
+			if err := h.repo.SetNodePrice(created.ID, price); err != nil {
 				response.WriteJSON(w, response.Err(-2, err.Error()))
 				return
 			}
@@ -1086,6 +1100,12 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		adminNoticeSet = adminNotice != oldNode.AdminNotice
 	}
+	// Plan 378: 价格 / 币种 / 皇冠 — absent keys keep the stored values.
+	price, priceSet, err := nodePriceFromRequest(req, repo.NodePriceOf(oldNode))
+	if err != nil {
+		response.WriteJSON(w, response.ErrDefault(err.Error()))
+		return
+	}
 	// Plan 318: 「VPS 厂商」 — absent keeps the stored pick; when sent it must
 	// not be empty (an old node without a vendor cannot be saved without one).
 	vendorPick, vendorSet, err := h.nodeVendorPickFromRequest(req, false)
@@ -1205,6 +1225,14 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 			response.WriteJSON(w, response.Err(-2, err.Error()))
 			return
 		}
+	}
+	if priceSet {
+		if err := h.repo.SetNodePrice(id, price); err != nil {
+			response.WriteJSON(w, response.Err(-2, err.Error()))
+			return
+		}
+		// The probe re-reads nodes every 15 s; show the new tags now.
+		h.resetProbeSettings()
 	}
 	if vendorSet {
 		if err := h.saveNodeVendors(id, vendorPick); err != nil {

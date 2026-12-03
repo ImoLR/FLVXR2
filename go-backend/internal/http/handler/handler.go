@@ -1013,6 +1013,9 @@ func (h *Handler) nodeList(w http.ResponseWriter, r *http.Request) {
 			delete(item, "adminNotice")
 			delete(item, "vendors")     // plan 318
 			delete(item, "vendorOther") // plan 318
+			delete(item, "priceCents")    // plan 378
+			delete(item, "priceCurrency") // plan 378
+			delete(item, "crown")         // plan 378
 		}
 	}
 
@@ -1655,7 +1658,7 @@ func (h *Handler) updateSingleConfig(w http.ResponseWriter, r *http.Request) {
 
 func normalizeAndValidateConfigValue(key, value string) (string, error) {
 	switch strings.TrimSpace(key) {
-	case probeTitleKey, probeDomainKey, probeLatencyKey, probeNodesKey, probeGroupsKey, probeGroupModeKey, probeExpiryKey:
+	case probeTitleKey, probeDomainKey, probeLatencyKey, probeNodesKey, probeGroupsKey, probeGroupModeKey, probeExpiryKey, probeDefaultGroupKey:
 		return normalizeProbeConfigValue(strings.TrimSpace(key), value)
 	case repo.SwitchMarginBestKey, repo.SwitchMarginRealityDomainKey, repo.SwitchMarginRealityIPKey:
 		n, err := repo.ParseSwitchMargin(value)

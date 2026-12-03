@@ -327,16 +327,20 @@ func (h *Handler) nodePageGroupsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	oldOf := make(map[int64][]int64, len(stored))
+	orderOf := make(map[int64][]int64, len(stored))
 	for _, g := range stored {
 		oldOf[g.ID] = g.Old
+		orderOf[g.ID] = g.Order
 	}
 	// The probe groups: FLVX ids only; each kept group carries its stored
-	// 救命版 members (the node page does not know them).
+	// 救命版 members and its probe 「机器排序」 (plan 378; the node page knows
+	// neither; normalising drops removed members from the order).
 	groups := make([]probeGroup, 0, len(req.Groups))
 	for _, g := range req.Groups {
 		pg := probeGroup{ID: g.ID, Name: g.Name, Nodes: g.Nodes}
 		if g.ID > 0 {
 			pg.Old = oldOf[g.ID]
+			pg.Order = orderOf[g.ID]
 		}
 		groups = append(groups, pg)
 	}

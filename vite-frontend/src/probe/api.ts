@@ -35,14 +35,23 @@ export interface ProbeNode {
    * negative = expired; absent = no expiry set or 显示到期天数 off.
    */
   days?: number;
-  /** Plan 194: renewal cycle token (absent = not set). */
+  /** Plan 194: renewal cycle token (absent = not set). Plan 378: also sent
+   *  with a price when there are no days. */
   cycle?: ProbeCycle;
+  /** Plan 378: price in cents (absent = no price) and its sign 「¥」 / 「$」. */
+  price?: number;
+  cur?: string;
+  /** Plan 378: 「皇冠」 machine (absent = no). */
+  crown?: boolean;
 }
 
 export type ProbeCycle = "month" | "quarter" | "halfyear" | "year";
 
 export interface ProbeGroup {
   name: string;
+  /** Plan 378: the admin's machine order as positions in `nodes` (absent =
+   *  default order). */
+  o?: number[];
 }
 
 export type ProbeGroupMode = "region" | "group";
@@ -55,6 +64,8 @@ export interface ProbeSnapshot {
   /** Plan 189: only groups with a shown machine; absent when none. */
   groups?: ProbeGroup[];
   group_mode?: ProbeGroupMode;
+  /** Plan 378 「默认打开分组」: index into `groups` (absent = 全部). */
+  group_default?: number;
 }
 
 export type ProbeStatus = "loading" | "ok" | "off" | "error";
@@ -132,7 +143,7 @@ function sameNums(a?: number[], b?: number[]) {
 }
 
 const groupSig = (s: ProbeSnapshot) =>
-  `${s.group_mode ?? ""}|${(s.groups ?? []).map((g) => g.name).join("\u0000")}`;
+  `${s.group_mode ?? ""}|${s.group_default ?? ""}|${(s.groups ?? []).map((g) => `${g.name}:${g.o?.join(",") ?? ""}`).join("\u0000")}`;
 
 const SCALARS: (keyof ProbeNode)[] = [
   "name",
@@ -151,6 +162,11 @@ const SCALARS: (keyof ProbeNode)[] = [
   "traffic_out",
   "uptime",
   "tcp",
+  "days",
+  "cycle",
+  "price",
+  "cur",
+  "crown",
 ];
 
 /** Keep the previous object of every node whose visible data did not change,

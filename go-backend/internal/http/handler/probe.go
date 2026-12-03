@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,27 +35,28 @@ import (
 )
 
 const (
-	probeSwitchKey    = "login_monitor_link" // 公开探针页 (was 登录页显示监控链接)
-	probeTitleKey     = "probe_title"
-	probeDomainKey    = "probe_domain"
-	probeLatencyKey   = "probe_latency"
-	probeNodesKey     = "probe_nodes"
-	probeGroupsKey    = "probe_groups"     // plan 189: [{id,name,nodes:[ids]}] in order
-	probeGroupModeKey = "probe_group_mode" // plan 189: region (default) | group
-	probeExpiryKey    = "probe_expiry"     // plan 194: 显示到期天数, default on
-	probeAppNameKey   = "app_name"
-	probeGroupsMax    = 30
-	probeGroupNameMax = 20
-	probeTitleMax     = 40
-	probeNameMax      = 30
-	probeSettingsTTL  = 5 * time.Second
-	probeNodesTTL     = 15 * time.Second
-	probeSeriesTTL    = 30 * time.Second
-	probeEdgeMaxAge   = 3 * time.Minute
-	probeWSReadLimit  = 512
-	probeWSPing       = 25 * time.Second
-	probeWSPongWait   = 60 * time.Second
-	probeWSWriteWait  = 10 * time.Second
+	probeSwitchKey       = "login_monitor_link" // 公开探针页 (was 登录页显示监控链接)
+	probeTitleKey        = "probe_title"
+	probeDomainKey       = "probe_domain"
+	probeLatencyKey      = "probe_latency"
+	probeNodesKey        = "probe_nodes"
+	probeGroupsKey       = "probe_groups"        // plan 189: [{id,name,nodes:[ids]}] in order
+	probeGroupModeKey    = "probe_group_mode"    // plan 189: region (default) | group
+	probeExpiryKey       = "probe_expiry"        // plan 194: 显示到期天数, default on
+	probeDefaultGroupKey = "probe_default_group" // plan 378: 默认打开分组 (group id, '' = 全部)
+	probeAppNameKey      = "app_name"
+	probeGroupsMax       = 30
+	probeGroupNameMax    = 20
+	probeTitleMax        = 40
+	probeNameMax         = 30
+	probeSettingsTTL     = 5 * time.Second
+	probeNodesTTL        = 15 * time.Second
+	probeSeriesTTL       = 30 * time.Second
+	probeEdgeMaxAge      = 3 * time.Minute
+	probeWSReadLimit     = 512
+	probeWSPing          = 25 * time.Second
+	probeWSPongWait      = 60 * time.Second
+	probeWSWriteWait     = 10 * time.Second
 	// Close code sent when the admin switches the probe off.
 	probeCloseOff = 4404
 )
@@ -86,11 +88,16 @@ type probeSettings struct {
 	GroupMode string
 	// Plan 194: publish 「剩余天数」 (default on).
 	Expiry bool
+	// Plan 378: 「默认打开分组」 = a probe group id (0 = 全部).
+	DefaultGroup int64
 	// Plan 195: 救命版-only machines are hidden unless ticked (old ids).
 	OldShown map[int64]bool
 	OldNames map[int64]string
 	// 救命版 has no region column: GeoIP by default, admin may override.
 	OldRegions map[int64]string
+	// Plan 378: price / currency / 皇冠 of 救命版-only machines (FLVX nodes
+	// keep theirs on the node row).
+	OldPrices map[int64]repo.NodePrice
 }
 
 // probeNodesConfig is the probe_nodes row. Plan 195 adds the 救命版 fields
@@ -101,6 +108,15 @@ type probeNodesConfig struct {
 	OldShown   []int64           `json:"old_shown,omitempty"`
 	OldNames   map[string]string `json:"old_names,omitempty"`
 	OldRegions map[string]string `json:"old_regions,omitempty"`
+	// Plan 378 (additive): 救命版 machines' price and 皇冠.
+	OldPrices map[string]probeOldPrice `json:"old_prices,omitempty"`
+	OldCrowns []int64                  `json:"old_crowns,omitempty"`
+}
+
+// probeOldPrice: one 救命版 machine's price (cents > 0) and currency code.
+type probeOldPrice struct {
+	C   int64  `json:"c"`
+	Cur string `json:"cur"`
 }
 
 // probeGroup is one stored custom group (probe_groups row, admin only).
@@ -111,6 +127,10 @@ type probeGroup struct {
 	Name  string  `json:"name"`
 	Nodes []int64 `json:"nodes"`
 	Old   []int64 `json:"old,omitempty"`
+	// Plan 378 「机器排序」: the probe order of the members (FLVX ids > 0,
+	// 救命版 ids < 0; members missing here follow in the default order).
+	// Probe only: the 节点 page tabs ignore it (and keep it on save).
+	Order []int64 `json:"order,omitempty"`
 }
 
 type probeSeriesKey struct {
@@ -254,7 +274,7 @@ func (h *Handler) resetProbeSettings() {
 // (and the old public stream within its own 10 s cache).
 func (h *Handler) noteProbeConfigChange(key string) {
 	switch key {
-	case probeSwitchKey, probeAppNameKey, probeTitleKey, probeDomainKey, probeLatencyKey, probeNodesKey, probeGroupsKey, probeGroupModeKey, probeExpiryKey:
+	case probeSwitchKey, probeAppNameKey, probeTitleKey, probeDomainKey, probeLatencyKey, probeNodesKey, probeGroupsKey, probeGroupModeKey, probeExpiryKey, probeDefaultGroupKey:
 		h.resetProbeSettings()
 		if key == probeSwitchKey {
 			h.wsServer.ResetPublicSwitch()
@@ -264,11 +284,11 @@ func (h *Handler) noteProbeConfigChange(key string) {
 
 func (h *Handler) loadProbeSettings() probeSettings {
 	st := probeSettings{Latency: true, Expiry: true, Hidden: map[int64]bool{}, Names: map[int64]string{}, GroupMode: probe.GroupModeRegion,
-		OldShown: map[int64]bool{}, OldNames: map[int64]string{}, OldRegions: map[int64]string{}}
+		OldShown: map[int64]bool{}, OldNames: map[int64]string{}, OldRegions: map[int64]string{}, OldPrices: map[int64]repo.NodePrice{}}
 	if h.repo == nil {
 		return st
 	}
-	cfg, err := h.repo.GetConfigsByNames([]string{probeSwitchKey, probeTitleKey, probeDomainKey, probeLatencyKey, probeNodesKey, probeAppNameKey, probeGroupsKey, probeGroupModeKey, probeExpiryKey})
+	cfg, err := h.repo.GetConfigsByNames([]string{probeSwitchKey, probeTitleKey, probeDomainKey, probeLatencyKey, probeNodesKey, probeAppNameKey, probeGroupsKey, probeGroupModeKey, probeExpiryKey, probeDefaultGroupKey})
 	if err != nil {
 		// Fail closed: a DB hiccup must not open the page.
 		return st
@@ -311,6 +331,22 @@ func (h *Handler) loadProbeSettings() probeSettings {
 					st.OldRegions[id] = probe.CleanRegion(v)
 				}
 			}
+			for k, v := range nc.OldPrices {
+				if id, err := strconv.ParseInt(k, 10, 64); err == nil && id > 0 && v.C > 0 && v.C <= nodePriceMaxCents {
+					if cur, err := normalizeNodePriceCurrency(v.Cur, v.C); err == nil {
+						p := st.OldPrices[id]
+						p.Cents, p.Currency = v.C, cur
+						st.OldPrices[id] = p
+					}
+				}
+			}
+			for _, id := range nc.OldCrowns {
+				if id > 0 {
+					p := st.OldPrices[id]
+					p.Crown = true
+					st.OldPrices[id] = p
+				}
+			}
 		}
 	}
 	if raw := strings.TrimSpace(cfg[probeGroupsKey]); raw != "" {
@@ -322,6 +358,10 @@ func (h *Handler) loadProbeSettings() probeSettings {
 	}
 	if cfg[probeGroupModeKey] == probe.GroupModeGroup {
 		st.GroupMode = probe.GroupModeGroup
+	}
+	// A deleted group's id simply matches nothing (→ 全部).
+	if id, err := strconv.ParseInt(strings.TrimSpace(cfg[probeDefaultGroupKey]), 10, 64); err == nil && id > 0 {
+		st.DefaultGroup = id
 	}
 	return st
 }
@@ -370,7 +410,7 @@ func normalizeProbeGroups(groups []probeGroup, known, knownOld map[int64]bool) (
 			id = maxID
 		}
 		ids[id] = true
-		if len(g.Nodes)+len(g.Old) > 4096 {
+		if len(g.Nodes)+len(g.Old) > 4096 || len(g.Order) > 8192 {
 			return nil, errors.New("分组里的服务器过多")
 		}
 		members, err := probeGroupMembers(g.Nodes, known, name)
@@ -383,9 +423,36 @@ func normalizeProbeGroups(groups []probeGroup, known, knownOld map[int64]bool) (
 				return nil, err
 			}
 		}
-		out = append(out, probeGroup{ID: id, Name: name, Nodes: members, Old: old})
+		out = append(out, probeGroup{ID: id, Name: name, Nodes: members, Old: old, Order: probeGroupOrder(g.Order, members, old)})
 	}
 	return out, nil
+}
+
+// probeGroupOrder keeps the members of an order list once each (FLVX ids
+// > 0, 救命版 ids < 0 with old holding them positive); nil when nothing is
+// left.
+func probeGroupOrder(order, members, old []int64) []int64 {
+	if len(order) == 0 {
+		return nil
+	}
+	in := make(map[int64]bool, len(members)+len(old))
+	for _, id := range members {
+		in[id] = true
+	}
+	for _, id := range old {
+		in[-id] = true
+	}
+	out := make([]int64, 0, len(order))
+	for _, id := range order {
+		if in[id] {
+			delete(in, id)
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // cleanProbeGroupName: a group name trimmed, 1–20 characters, no control
@@ -427,7 +494,7 @@ func probeGroupMembers(ids []int64, known map[int64]bool, group string) ([]int64
 func probeGroupsFromAPI(groups []probeGroup) []probeGroup {
 	out := make([]probeGroup, 0, len(groups))
 	for _, g := range groups {
-		ng := probeGroup{ID: g.ID, Name: g.Name, Nodes: make([]int64, 0, len(g.Nodes))}
+		ng := probeGroup{ID: g.ID, Name: g.Name, Nodes: make([]int64, 0, len(g.Nodes)), Order: g.Order}
 		for _, id := range g.Nodes {
 			if id < 0 {
 				ng.Old = append(ng.Old, -id)
@@ -441,8 +508,9 @@ func probeGroupsFromAPI(groups []probeGroup) []probeGroup {
 	return out
 }
 
-// probeGroupInputs: the stored groups as the snapshot builder takes them.
-func probeGroupInputs(groups []probeGroup) []probe.GroupInput {
+// probeGroupInputs: the stored groups as the snapshot builder takes them
+// (openID = 「默认打开分组」, 0 = none).
+func probeGroupInputs(groups []probeGroup, openID int64) []probe.GroupInput {
 	if len(groups) == 0 {
 		return nil
 	}
@@ -456,7 +524,7 @@ func probeGroupInputs(groups []probeGroup) []probe.GroupInput {
 				nodes = append(nodes, -id)
 			}
 		}
-		out = append(out, probe.GroupInput{Name: g.Name, Nodes: nodes})
+		out = append(out, probe.GroupInput{Name: g.Name, Nodes: nodes, Order: g.Order, Open: openID > 0 && g.ID == openID})
 	}
 	return out
 }
@@ -530,7 +598,8 @@ func (h *Handler) probeShown(now time.Time, st probeSettings) []probe.NodeInput 
 		if v := st.Names[n.ID]; v != "" {
 			name = v
 		}
-		in := probe.NodeInput{ID: n.ID, Name: name, Region: n.Region, Version: n.Version, LastSeen: seen[n.ID], ExpiryTime: n.ExpiryTime, RenewalCycle: n.RenewalCycle}
+		in := probe.NodeInput{ID: n.ID, Name: name, Region: n.Region, Version: n.Version, LastSeen: seen[n.ID], ExpiryTime: n.ExpiryTime, RenewalCycle: n.RenewalCycle,
+			PriceCents: n.PriceCents, PriceCurrency: n.PriceCurrency, Crown: n.Crown}
 		if in.ExpiryTime <= 0 {
 			if exp, cycle, ok := oldPanelExpiry(m, n.ID); ok {
 				in.ExpiryTime, in.RenewalCycle = exp, cycle
@@ -580,7 +649,7 @@ func (h *Handler) buildProbeFrame(now time.Time) ([]byte, error) {
 		Online:    h.probeOnline,
 		Edges:     edges,
 		Key:       p.keyer.Key,
-		Groups:    probeGroupInputs(st.Groups),
+		Groups:    probeGroupInputs(st.Groups, st.DefaultGroup),
 		GroupMode: st.GroupMode,
 		ExpiryOn:  st.Expiry,
 	})
@@ -959,6 +1028,11 @@ type probeAdminNode struct {
 	// 救命版 rows: GeoIP region and the admin's override ("" = automatic).
 	RegionAuto     string `json:"regionAuto,omitempty"`
 	RegionOverride string `json:"regionOverride,omitempty"`
+	// Plan 378, 救命版 rows only: price (cents) / currency / 皇冠 (FLVX nodes
+	// edit theirs in the 节点 dialog).
+	PriceCents    int64  `json:"priceCents,omitempty"`
+	PriceCurrency string `json:"priceCurrency,omitempty"`
+	Crown         bool   `json:"crown,omitempty"`
 }
 
 type probeAdminSettings struct {
@@ -976,6 +1050,9 @@ type probeAdminSettings struct {
 	Expiry bool `json:"expiry"`
 	// Plan 195: 救命版 source — "" (not configured), "ok", "error".
 	OldPanel string `json:"oldPanel"`
+	// Plan 378: 「默认打开分组」 group id (0 = 全部, also when the stored
+	// group is gone).
+	DefaultGroup int64 `json:"defaultGroup"`
 }
 
 type probeAdminSave struct {
@@ -988,6 +1065,10 @@ type probeAdminSave struct {
 		Hidden    bool   `json:"hidden"`
 		// Plan 195, 救命版 rows only: region override ("" = automatic).
 		Region *string `json:"region"`
+		// Plan 378, 救命版 rows only (nil = keep): price / currency / 皇冠.
+		PriceCents    interface{} `json:"priceCents"`
+		PriceCurrency *string     `json:"priceCurrency"`
+		Crown         *bool       `json:"crown"`
 	} `json:"nodes"`
 	// Plan 189. Groups nil = leave the stored groups as they are (an older
 	// open card); an empty list clears them.
@@ -995,6 +1076,9 @@ type probeAdminSave struct {
 	GroupMode string        `json:"groupMode"`
 	// Plan 194. nil = leave the stored switch as it is (an older open card).
 	Expiry *bool `json:"expiry"`
+	// Plan 378 「默认打开分组」 by name (a new group has no id yet); "" =
+	// 全部, nil = leave as stored. Only read together with Groups.
+	DefaultGroupName *string `json:"defaultGroupName"`
 }
 
 func (h *Handler) probeAdminGet(w http.ResponseWriter, r *http.Request) {
@@ -1049,8 +1133,10 @@ func (h *Handler) probeAdminGet(w http.ResponseWriter, r *http.Request) {
 			if v := st.OldRegions[n.ID]; v != "" {
 				region = v
 			}
+			price := st.OldPrices[n.ID]
 			out.Nodes = append(out.Nodes, probeAdminNode{ID: -n.ID, Name: n.Name, ProbeName: st.OldNames[n.ID], Hidden: !st.OldShown[n.ID],
-				Region: region, RegionAuto: auto, RegionOverride: st.OldRegions[n.ID], Online: h.oldPanelOnline(n.ID, now), Source: "old"})
+				Region: region, RegionAuto: auto, RegionOverride: st.OldRegions[n.ID], Online: h.oldPanelOnline(n.ID, now), Source: "old",
+				PriceCents: price.Cents, PriceCurrency: price.Currency, Crown: price.Crown})
 		}
 	}
 	out.Groups = make([]probeGroup, 0, len(st.Groups))
@@ -1068,7 +1154,10 @@ func (h *Handler) probeAdminGet(w http.ResponseWriter, r *http.Request) {
 				members = append(members, -id)
 			}
 		}
-		out.Groups = append(out.Groups, probeGroup{ID: g.ID, Name: g.Name, Nodes: members})
+		out.Groups = append(out.Groups, probeGroup{ID: g.ID, Name: g.Name, Nodes: members, Order: probeGroupOrder(g.Order, members, nil)})
+		if g.ID == st.DefaultGroup {
+			out.DefaultGroup = g.ID
+		}
 	}
 	out.GroupMode = st.GroupMode
 	out.Expiry = st.Expiry
@@ -1149,6 +1238,25 @@ func normalizeProbeConfigValue(key, value string) (string, error) {
 			}
 			nc.OldRegions[k] = probe.CleanRegion(v)
 		}
+		if len(nc.OldPrices) > 4096 || len(nc.OldCrowns) > 4096 {
+			return "", errors.New("探针节点设置过多")
+		}
+		for k, v := range nc.OldPrices {
+			id, err := strconv.ParseInt(k, 10, 64)
+			if err != nil || id <= 0 || v.C <= 0 || v.C > nodePriceMaxCents {
+				return "", errors.New("价格格式不正确")
+			}
+			cur, err := normalizeNodePriceCurrency(v.Cur, v.C)
+			if err != nil {
+				return "", err
+			}
+			nc.OldPrices[k] = probeOldPrice{C: v.C, Cur: cur}
+		}
+		for _, id := range nc.OldCrowns {
+			if id <= 0 {
+				return "", errors.New("探针节点设置格式不正确")
+			}
+		}
 		if nc.Hidden == nil {
 			nc.Hidden = []int64{}
 		}
@@ -1169,6 +1277,15 @@ func normalizeProbeConfigValue(key, value string) (string, error) {
 			return v, nil
 		}
 		return "", errors.New("默认分组方式只能是 region 或 group")
+	case probeDefaultGroupKey:
+		v := strings.TrimSpace(value)
+		if v == "" {
+			return "", nil
+		}
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
+			return strconv.FormatInt(id, 10), nil
+		}
+		return "", errors.New("默认打开分组格式不正确")
 	}
 	return value, nil
 }
@@ -1238,6 +1355,12 @@ func (h *Handler) probeAdminSave(w http.ResponseWriter, r *http.Request) {
 	oldShown := make(map[int64]bool, len(cur.OldShown))
 	oldNames := make(map[int64]string, len(cur.OldNames))
 	oldRegions := make(map[int64]string, len(cur.OldRegions))
+	oldPrices := make(map[int64]repo.NodePrice, len(cur.OldPrices))
+	for id, v := range cur.OldPrices {
+		if knownOld == nil || knownOld[id] {
+			oldPrices[id] = v
+		}
+	}
 	for id, v := range cur.OldRegions {
 		if knownOld == nil || knownOld[id] {
 			oldRegions[id] = v
@@ -1281,6 +1404,26 @@ func (h *Handler) probeAdminSave(w http.ResponseWriter, r *http.Request) {
 					oldRegions[oid] = probe.CleanRegion(code)
 				}
 			}
+			// Plan 378: price / currency / 皇冠 (absent keys keep them).
+			pr := map[string]interface{}{}
+			if n.PriceCents != nil {
+				pr["priceCents"] = n.PriceCents
+			}
+			if n.PriceCurrency != nil {
+				pr["priceCurrency"] = *n.PriceCurrency
+			}
+			if n.Crown != nil {
+				pr["crown"] = *n.Crown
+			}
+			price, _, err := nodePriceFromRequest(pr, oldPrices[oid])
+			if err != nil {
+				response.WriteJSON(w, response.ErrDefault(err.Error()))
+				return
+			}
+			delete(oldPrices, oid)
+			if price.Cents > 0 || price.Crown {
+				oldPrices[oid] = price
+			}
 			continue
 		}
 		if !known[n.ID] {
@@ -1306,6 +1449,18 @@ func (h *Handler) probeAdminSave(w http.ResponseWriter, r *http.Request) {
 			nc.OldRegions[strconv.FormatInt(id, 10)] = v
 		}
 	}
+	for id, v := range oldPrices {
+		if v.Cents > 0 {
+			if nc.OldPrices == nil {
+				nc.OldPrices = make(map[string]probeOldPrice, len(oldPrices))
+			}
+			nc.OldPrices[strconv.FormatInt(id, 10)] = probeOldPrice{C: v.Cents, Cur: v.Currency}
+		}
+		if v.Crown {
+			nc.OldCrowns = append(nc.OldCrowns, id)
+		}
+	}
+	sort.Slice(nc.OldCrowns, func(i, j int) bool { return nc.OldCrowns[i] < nc.OldCrowns[j] })
 	nodesJSON, _ := json.Marshal(nc)
 	latency := "true"
 	if req.Latency != nil && !*req.Latency {
@@ -1321,6 +1476,23 @@ func (h *Handler) probeAdminSave(w http.ResponseWriter, r *http.Request) {
 		}
 		groupsJSON, _ := json.Marshal(groups)
 		writes = append(writes, [2]string{probeGroupsKey, string(groupsJSON)})
+		// Plan 378 「默认打开分组」: resolved by name after the new groups got
+		// their ids; an unknown name is refused (nothing written).
+		if req.DefaultGroupName != nil {
+			def := ""
+			if want := strings.ToLower(strings.TrimSpace(*req.DefaultGroupName)); want != "" {
+				for _, g := range groups {
+					if strings.ToLower(g.Name) == want {
+						def = strconv.FormatInt(g.ID, 10)
+					}
+				}
+				if def == "" {
+					response.WriteJSON(w, response.ErrDefault("默认打开分组不存在，请刷新后再试"))
+					return
+				}
+			}
+			writes = append(writes, [2]string{probeDefaultGroupKey, def})
+		}
 	}
 	if req.Expiry != nil {
 		expiry := "true"

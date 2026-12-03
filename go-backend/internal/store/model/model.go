@@ -239,6 +239,12 @@ type Node struct {
 	// (内置「屏蔽本机厂商官网」). Admins only.
 	Vendors     string `gorm:"column:vendors;type:text;not null;default:''" json:"-"`
 	VendorOther string `gorm:"column:vendor_other;type:varchar(64);not null;default:''" json:"-"`
+	// Plan 378: the machine's price (whole cents, 0 = not set) and currency
+	// (CNY / USD, '' = not set), plus 「皇冠」 (a highlighted machine). Shown on
+	// the public probe as 「¥800/年」 and a crown; admins only elsewhere.
+	PriceCents    int64  `gorm:"column:price_cents;not null;default:0" json:"-"`
+	PriceCurrency string `gorm:"column:price_currency;type:varchar(8);not null;default:''" json:"-"`
+	Crown         bool   `gorm:"column:crown;not null;default:false" json:"-"`
 }
 
 func (Node) TableName() string { return "node" }

@@ -184,6 +184,7 @@ import {
   formatNodeRenewalTime,
   type NodeRenewalCycle,
 } from "@/pages/node/renewal";
+import { centsToPriceText, priceTextToCents } from "@/pages/node/price";
 import {
   buildNodeSystemInfo,
   type NodeSystemInfo,
@@ -241,6 +242,10 @@ interface Node extends LeiKwanNodeDetection {
   region?: string;
   regionCity?: string;
   adminNotice?: string;
+  // Plan 378: 公开探针 price (cents) / currency and 「皇冠」 (admins only).
+  priceCents?: number;
+  priceCurrency?: string;
+  crown?: boolean;
   id: number;
   inx?: number;
   name: string;
@@ -312,6 +317,10 @@ interface NodeForm extends MachineProtectForm {
   region: string;
   regionCity: string;
   adminNotice: string;
+  // Plan 378: price as typed (yuan / dollars, ≤ 2 decimals), currency, crown.
+  priceText: string;
+  priceCurrency: "CNY" | "USD";
+  crown: boolean;
   id: number | null;
   name: string;
   remark: string;
@@ -537,6 +546,9 @@ export default function NodePage() {
     region: "",
     regionCity: "",
     adminNotice: "",
+    priceText: "",
+    priceCurrency: "CNY",
+    crown: false,
     expiryTime: 0,
     renewalCycle: "",
     groupId: null,
@@ -1348,6 +1360,9 @@ export default function NodePage() {
     if (Array.from(form.adminNotice.trim()).length > 512) {
       newErrors.adminNotice = "节点提示不能超过512个字符";
     }
+    if (priceTextToCents(form.priceText) === null) {
+      newErrors.priceText = "价格最多两位小数，例如 800 或 39.9";
+    }
     // Plan 318: VPS 厂商 is required (also for an old node being edited).
     Object.assign(newErrors, validateNodeVendors(form, vendorOptions));
     const v4 = form.serverIpV4.trim();
@@ -1413,6 +1428,9 @@ export default function NodePage() {
       region: node.region || "",
       regionCity: node.regionCity || "",
       adminNotice: node.adminNotice || "",
+      priceText: node.priceCents ? centsToPriceText(node.priceCents) : "",
+      priceCurrency: node.priceCurrency === "USD" ? "USD" : "CNY",
+      crown: node.crown === true,
       expiryTime: node.expiryTime || 0,
       renewalCycle: normalizeNodeRenewalCycle(node.renewalCycle),
       groupId: node.groupId || null,
@@ -2016,6 +2034,11 @@ export default function NodePage() {
         remark: form.remark.trim(),
         regionCity: form.regionCity.trim(),
         adminNotice: form.adminNotice.trim(),
+        // Plan 378: 价格 in cents (0 = none), currency, 皇冠.
+        priceText: undefined,
+        priceCents: priceTextToCents(form.priceText) ?? 0,
+        priceCurrency: form.priceCurrency,
+        crown: form.crown,
         expiryTime: form.expiryTime,
         renewalCycle: form.renewalCycle,
         groupId: nodeGroupId,
@@ -2087,6 +2110,11 @@ export default function NodePage() {
                     region: form.region,
                     regionCity: form.regionCity.trim(),
                     adminNotice: form.adminNotice.trim(),
+                    priceCents: priceTextToCents(form.priceText) ?? 0,
+                    priceCurrency: priceTextToCents(form.priceText)
+                      ? form.priceCurrency
+                      : "",
+                    crown: form.crown,
                     vendors: form.vendors,
                     vendorOther: form.vendorOtherOn
                       ? form.vendorOther.trim()
@@ -2170,6 +2198,9 @@ export default function NodePage() {
       region: "",
       regionCity: "",
       adminNotice: "",
+      priceText: "",
+      priceCurrency: "CNY",
+      crown: false,
       expiryTime: 0,
       renewalCycle: "",
       groupId: null,
@@ -3708,6 +3739,66 @@ export default function NodePage() {
                     }}
                   />
                 </DatePicker>
+              </div>
+              {/* Plan 378: 公开探针「¥800/年」 + 皇冠 (add-only row). */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-start gap-2">
+                    <Input
+                      data-testid="node-price"
+                      errorMessage={errors.priceText}
+                      inputMode="decimal"
+                      isInvalid={!!errors.priceText}
+                      label="价格（可选）"
+                      placeholder="例如 800 或 39.9"
+                      value={form.priceText}
+                      variant="bordered"
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          priceText: event.target.value,
+                        }))
+                      }
+                    />
+                    <Select
+                      label="币种"
+                      selectedKeys={[form.priceCurrency]}
+                      variant="bordered"
+                      onSelectionChange={(keys) => {
+                        const v = Array.from(keys)[0];
+
+                        if (v === "CNY" || v === "USD")
+                          setForm((prev) => ({ ...prev, priceCurrency: v }));
+                      }}
+                    >
+                      <SelectItem key="CNY" textValue="¥ 人民币">
+                        ¥ 人民币
+                      </SelectItem>
+                      <SelectItem key="USD" textValue="$ 美元">
+                        $ 美元
+                      </SelectItem>
+                    </Select>
+                  </div>
+                  <p className="text-xs text-default-500">
+                    公开探针显示，例如「¥800/年」；留空 = 不显示价格
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-sm">
+                    <Switch
+                      aria-label="皇冠"
+                      data-testid="node-crown"
+                      isSelected={form.crown}
+                      onValueChange={(crown) =>
+                        setForm((prev) => ({ ...prev, crown }))
+                      }
+                    />
+                    <span>皇冠</span>
+                  </div>
+                  <p className="text-xs text-default-500">
+                    公开探针里这台机器的国旗上戴一顶小皇冠，整行淡金色。
+                  </p>
+                </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {ddnsOwnedDomain(form.ddns, "A") ? (

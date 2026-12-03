@@ -29,12 +29,18 @@ type Snapshot struct {
 	// order; both fields are omitted when no group is published.
 	GroupMode string  `json:"group_mode,omitempty"`
 	Groups    []Group `json:"groups,omitempty"`
+	// Plan 378 「默认打开分组」: index into Groups of the group a first-time
+	// visitor lands on; omitted = 全部 (none set, deleted or empty).
+	GroupDefault *int `json:"group_default,omitempty"`
 }
 
 // Group is a custom group as the page sees it: just its name. Nodes point at
 // it by index (Node.G), never by any internal id.
 type Group struct {
 	Name string `json:"name"`
+	// Plan 378: the admin's machine order of this group as positions in
+	// Snapshot.Nodes (every shown member once); omitted = today's order.
+	O []int `json:"o,omitempty"`
 }
 
 // Group modes (admin default; the visitor may switch on the page).
@@ -71,6 +77,12 @@ type Node struct {
 	// the node has no expiry or the admin switched 显示到期天数 off.
 	Days  *int   `json:"days,omitempty"`
 	Cycle string `json:"cycle,omitempty"`
+	// Plan 378: price in cents and its currency sign (「¥」 / 「$」), both
+	// omitted when no price is set (Cycle then also comes with a price);
+	// Crown only when the admin set 「皇冠」.
+	Price int64  `json:"price,omitempty"`
+	Cur   string `json:"cur,omitempty"`
+	Crown bool   `json:"crown,omitempty"`
 }
 
 // Latency is the newest measured TCP latency from this node to another shown

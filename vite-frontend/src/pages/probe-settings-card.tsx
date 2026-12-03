@@ -25,6 +25,19 @@ import {
   ProbeGroupPicker,
   ProbeGroupsEditor,
 } from "@/pages/probe-groups-editor";
+import { effectiveOrder } from "@/pages/probe-group-order";
+import { centsToPriceText, priceTextToCents } from "@/pages/node/price";
+
+// Plan 378: 救命版 rows edit their price here (FLVX nodes: 节点 dialog).
+const withPriceText = (list: ProbeAdminNode[]) =>
+  list.map((n) =>
+    n.source === "old"
+      ? {
+          ...n,
+          priceText: n.priceCents ? centsToPriceText(n.priceCents) : "",
+        }
+      : n,
+  );
 
 // Plan 187 设置 → 公开探针页: title, optional probe-only domain, latency on/off
 // and per-node 「在探针显示」 + 探针显示名. The on/off switch itself stays in
@@ -49,6 +62,8 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
   const [nodes, setNodes] = useState<ProbeAdminNode[]>([]);
   const [groups, setGroups] = useState<ProbeAdminGroup[]>([]);
   const [groupMode, setGroupMode] = useState<ProbeGroupMode>("region");
+  // Plan 378: 「默认打开分组」 (0 = 全部; may be a new group's temporary id).
+  const [defaultGroup, setDefaultGroup] = useState(0);
   const [oldPanel, setOldPanel] = useState<"" | "ok" | "error">("");
   const [query, setQuery] = useState("");
   const [initial, setInitial] = useState("");
@@ -64,6 +79,7 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
       g: ProbeAdminGroup[],
       m: ProbeGroupMode,
       e: boolean,
+      dg: number,
     ) =>
       JSON.stringify([
         t.trim(),
@@ -74,10 +90,25 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
           x.hidden,
           x.probeName.trim(),
           x.regionOverride ?? "",
+          x.source === "old"
+            ? [
+                x.priceText !== undefined
+                  ? priceTextToCents(x.priceText)
+                  : (x.priceCents ?? 0),
+                x.priceCurrency === "USD" ? "USD" : "CNY",
+                !!x.crown,
+              ]
+            : 0,
         ]),
-        g.map((x) => [x.id, x.name, [...x.nodes].sort((a, b) => a - b)]),
+        g.map((x) => [
+          x.id,
+          x.name,
+          [...x.nodes].sort((a, b) => a - b),
+          effectiveOrder(x.nodes, x.order, n),
+        ]),
         m,
         e,
+        g.some((x) => x.id === dg) ? dg : 0,
       ]),
     [],
   );
@@ -92,9 +123,10 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
       setDomain(d.domain);
       setLatency(d.latency);
       setExpiry(d.expiry ?? true);
-      setNodes(d.nodes);
+      setNodes(withPriceText(d.nodes));
       setGroups(d.groups ?? []);
       setGroupMode(d.groupMode ?? "region");
+      setDefaultGroup(d.defaultGroup ?? 0);
       setOldPanel(d.oldPanel ?? "");
       setInitial(
         snapshot(
@@ -105,6 +137,7 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
           d.groups ?? [],
           d.groupMode ?? "region",
           d.expiry ?? true,
+          d.defaultGroup ?? 0,
         ),
       );
       setLoaded(true);
@@ -113,8 +146,16 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
 
   const dirty =
     loaded &&
-    snapshot(title, domain, latency, nodes, groups, groupMode, expiry) !==
-      initial;
+    snapshot(
+      title,
+      domain,
+      latency,
+      nodes,
+      groups,
+      groupMode,
+      expiry,
+      defaultGroup,
+    ) !== initial;
   const shownCount = useMemo(
     () => nodes.filter((n) => !n.hidden).length,
     [nodes],
@@ -141,6 +182,24 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
       ),
     [],
   );
+  // Plan 378: 「机器排序」 rows (probe display names, default order).
+  const orderNodes = useMemo(
+    () =>
+      nodes.map((n) => ({
+        id: n.id,
+        name: n.probeName.trim() || n.name,
+        region: n.region,
+        hidden: n.hidden,
+      })),
+    [nodes],
+  );
+  const setGroupOrder = useCallback(
+    (groupId: number, order: number[]) =>
+      setGroups((list) =>
+        list.map((g) => (g.id === groupId ? { ...g, order } : g)),
+      ),
+    [],
+  );
   const sameHost =
     domain.trim() !== "" &&
     domain
@@ -150,6 +209,15 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
       .split("/")[0] === window.location.hostname;
 
   const save = async () => {
+    const badPrice = nodes.find(
+      (n) => n.source === "old" && priceTextToCents(n.priceText ?? "") === null,
+    );
+
+    if (badPrice) {
+      toast.error(`「${badPrice.name}」的价格最多两位小数，例如 800 或 39.9`);
+
+      return;
+    }
     setSaving(true);
     try {
       const res = await saveProbeSettings({
@@ -163,6 +231,9 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
                 hidden: n.hidden,
                 probeName: n.probeName.trim(),
                 region: n.regionOverride ?? "",
+                priceCents: priceTextToCents(n.priceText ?? "") ?? 0,
+                priceCurrency: n.priceCurrency === "USD" ? "USD" : "CNY",
+                crown: !!n.crown,
               }
             : { id: n.id, hidden: n.hidden, probeName: n.probeName.trim() },
         ),
@@ -170,9 +241,12 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
           id: g.id > 0 ? g.id : 0,
           name: g.name.trim(),
           nodes: g.nodes,
+          // Plan 378: only sent once the admin sorted this group.
+          ...(g.order?.length ? { order: g.order } : {}),
         })),
         groupMode,
         expiry,
+        defaultGroupName: groups.find((g) => g.id === defaultGroup)?.name ?? "",
       });
 
       if (res.code !== 0) {
@@ -185,9 +259,10 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
 
       if (fresh.code === 0 && fresh.data) {
         setDomain(fresh.data.domain);
-        setNodes(fresh.data.nodes);
+        setNodes(withPriceText(fresh.data.nodes));
         setGroups(fresh.data.groups ?? []);
         setGroupMode(fresh.data.groupMode ?? "region");
+        setDefaultGroup(fresh.data.defaultGroup ?? 0);
         setOldPanel(fresh.data.oldPanel ?? "");
         setInitial(
           snapshot(
@@ -198,6 +273,7 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
             fresh.data.groups ?? [],
             fresh.data.groupMode ?? "region",
             fresh.data.expiry ?? true,
+            fresh.data.defaultGroup ?? 0,
           ),
         );
       }
@@ -291,6 +367,46 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
       ))}
     </select>
   );
+  // Plan 378: 救命版 machines' 价格 / 币种 / 皇冠 (FLVX nodes: 节点 dialog).
+  const priceControls = (n: ProbeAdminNode, h: string) => {
+    const bad = priceTextToCents(n.priceText ?? "") === null;
+
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1">
+        <input
+          aria-label={`${n.name} 的价格`}
+          className={`${h} w-20 rounded-md border bg-transparent px-1.5 outline-none placeholder:text-default-400 focus:border-teal-500 disabled:opacity-50 ${bad ? "border-red-500" : "border-divider"}`}
+          data-old-price={n.name}
+          disabled={n.hidden}
+          inputMode="decimal"
+          placeholder="价格"
+          title="公开探针显示，例如「¥800/年」；留空 = 不显示价格"
+          value={n.priceText ?? ""}
+          onChange={(e) => setNode(n.id, { priceText: e.target.value })}
+        />
+        <select
+          aria-label={`${n.name} 的币种`}
+          className={`${h} rounded-md border border-divider bg-transparent px-1 outline-none focus:border-teal-500 disabled:opacity-50 dark:[color-scheme:dark]`}
+          disabled={n.hidden}
+          value={n.priceCurrency === "USD" ? "USD" : "CNY"}
+          onChange={(e) => setNode(n.id, { priceCurrency: e.target.value })}
+        >
+          <option value="CNY">¥</option>
+          <option value="USD">$</option>
+        </select>
+        <button
+          aria-pressed={!!n.crown}
+          className={`${h} rounded-full px-2 font-semibold disabled:opacity-50 ${n.crown ? "bg-amber-500/20 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300" : "bg-slate-500/10 text-default-500 dark:bg-slate-400/15"}`}
+          disabled={n.hidden}
+          title="公开探针里给这台机器的国旗戴一顶小皇冠"
+          type="button"
+          onClick={() => setNode(n.id, { crown: !n.crown })}
+        >
+          皇冠
+        </button>
+      </span>
+    );
+  };
   // 显示名: right of the name on wide screens, under it on phones (plan 189).
   const nameInput = (n: ProbeAdminNode, cls: string) => (
     <input
@@ -373,8 +489,8 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
               显示到期天数
             </span>
             <span className="text-xs text-gray-400 dark:text-gray-500">
-              在每台服务器上显示「月付 · 剩 12
-              天」这样的小标签（按节点的到期时间和续费周期，和服务器页一样到期后自动顺延到下一期；按台湾时间算天数，只显示天数，不公开具体日期）
+              在每台服务器上显示「147
+              天」这样的剩余天数小标签（按节点的到期时间和续费周期，和服务器页一样到期后自动顺延到下一期；按台湾时间算天数，只显示天数，不公开具体日期）
             </span>
           </div>
           <Switch
@@ -385,11 +501,15 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
           />
         </div>
         <ProbeGroupsEditor
+          defaultGroup={defaultGroup}
           groups={groups}
           mode={groupMode}
+          orderNodes={orderNodes}
           shownIds={shownIds}
+          onDefaultGroup={setDefaultGroup}
           onGroups={setGroups}
           onMode={setGroupMode}
+          onOrder={setGroupOrder}
         />
         <div>
           <div className="mb-2 flex items-center justify-between text-sm">
@@ -485,6 +605,9 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
                       {!narrow &&
                         n.source === "old" &&
                         regionSelect(n, "h-6 w-32 text-xs")}
+                      {!narrow &&
+                        n.source === "old" &&
+                        priceControls(n, "h-6 text-xs")}
                     </div>
                   )}
                   {narrow && (
@@ -492,6 +615,11 @@ export function ProbeSettingsCard({ enabled }: { enabled: boolean }) {
                       {nameInput(n, "min-w-0 flex-1")}
                       {n.source === "old" &&
                         regionSelect(n, "h-8 w-28 shrink-0 text-sm")}
+                    </div>
+                  )}
+                  {narrow && n.source === "old" && (
+                    <div className="mt-1.5 flex">
+                      {priceControls(n, "h-8 text-sm")}
                     </div>
                   )}
                 </div>

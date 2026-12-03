@@ -3,6 +3,8 @@ import type { ProbeAdminGroup, ProbeGroupMode } from "@/api/probe-admin";
 import { type ReactNode, useState } from "react";
 import toast from "react-hot-toast";
 
+import { ProbeGroupOrderList, type OrderNode } from "./probe-group-order";
+
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
@@ -21,6 +23,7 @@ import {
   ModalFooter,
   ModalHeader,
 } from "@/shadcn-bridge/heroui/modal";
+import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
 
 // Plan 189 设置 → 公开探针页 → 探针分组: the group list (add / rename / delete
 // with confirm / move up-down), the 默认分组方式 switch and the per-machine
@@ -28,6 +31,8 @@ import {
 // Plan 324: the 节点 page 「管理分组」 reuses the same editor (same groups) with
 // a locked 利群入口 row (rename / move only), a member editor under each row
 // and no 默认分组方式 switch; the probe card passes none of those props.
+// Plan 378 (probe card only): 「机器排序」 per group (orderNodes + onOrder) and
+// 「默认打开分组」 (defaultGroup + onDefaultGroup); the 节点 page passes neither.
 
 export const PROBE_GROUPS_MAX = 30;
 export const PROBE_GROUP_NAME_MAX = 20;
@@ -93,6 +98,10 @@ export function ProbeGroupsEditor({
   countOf,
   locked,
   renderRowExtra,
+  orderNodes,
+  onOrder,
+  defaultGroup = 0,
+  onDefaultGroup,
 }: {
   groups: ProbeAdminGroup[];
   mode?: ProbeGroupMode;
@@ -107,6 +116,12 @@ export function ProbeGroupsEditor({
   countOf?: (g: ProbeAdminGroup) => number;
   locked?: LockedGroupRow | null;
   renderRowExtra?: (g: ProbeAdminGroup) => ReactNode;
+  /** Plan 378: all probe machines in default order → 「机器排序」 rows. */
+  orderNodes?: OrderNode[];
+  onOrder?: (groupId: number, order: number[]) => void;
+  /** Plan 378: 「默认打开分组」 group id (0 = 全部). */
+  defaultGroup?: number;
+  onDefaultGroup?: (id: number) => void;
 }) {
   // The locked row (利群入口) does not count towards the 30 probe groups.
   const own = locked
@@ -121,6 +136,11 @@ export function ProbeGroupsEditor({
   const [confirmDelete, setConfirmDelete] = useState<ProbeAdminGroup | null>(
     null,
   );
+  // Plan 378: the group whose 「机器排序」 list is open (one at a time).
+  const [sorting, setSorting] = useState<number | null>(null);
+  const openDefault = groups.some((g) => g.id === defaultGroup)
+    ? defaultGroup
+    : 0;
 
   const add = () => {
     if (own >= PROBE_GROUPS_MAX) {
@@ -220,6 +240,14 @@ export function ProbeGroupsEditor({
               <span className="text-xs text-default-500">
                 {count === 0 ? "还没有服务器" : `${count} 台`}
               </span>
+              {onDefaultGroup && openDefault !== 0 && g.id === openDefault && (
+                <span
+                  className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-900 dark:text-teal-300"
+                  data-default-open="true"
+                >
+                  默认打开
+                </span>
+              )}
               <div className="ml-auto flex items-center gap-1.5">
                 {isEditing ? (
                   <>
@@ -258,6 +286,19 @@ export function ProbeGroupsEditor({
                     >
                       ↓
                     </button>
+                    {onOrder && orderNodes && (
+                      <button
+                        aria-expanded={sorting === g.id}
+                        className={`${SMALL} ${sorting === g.id ? "bg-teal-500/20 text-teal-700 hover:bg-teal-500/30 dark:bg-teal-400/20 dark:text-teal-200" : "bg-slate-500/10 text-default-600 hover:bg-slate-500/20 dark:bg-slate-400/15"}`}
+                        data-order-toggle={g.name}
+                        type="button"
+                        onClick={() =>
+                          setSorting(sorting === g.id ? null : g.id)
+                        }
+                      >
+                        {sorting === g.id ? "收起排序" : "机器排序"}
+                      </button>
+                    )}
                     <button
                       className={`${SMALL} bg-blue-500/15 text-blue-700 hover:bg-blue-500/25 dark:bg-blue-400/20 dark:text-blue-300`}
                       type="button"
@@ -298,6 +339,16 @@ export function ProbeGroupsEditor({
                 </p>
               )}
               {renderRowExtra?.(g)}
+              {onOrder && orderNodes && sorting === g.id && (
+                <div className="mt-1 basis-full rounded-xl bg-default-100/60 p-2 dark:bg-default-50/10">
+                  <ProbeGroupOrderList
+                    members={g.nodes}
+                    nodes={orderNodes}
+                    order={g.order}
+                    onOrder={(next) => onOrder(g.id, next)}
+                  />
+                </div>
+              )}
             </div>
           );
         })}
@@ -363,6 +414,36 @@ export function ProbeGroupsEditor({
           </div>
         </div>
       )}
+      {onDefaultGroup && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col">
+            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+              默认打开分组
+            </span>
+            <span className="text-xs text-gray-400 dark:text-gray-500">
+              访客第一次打开探针时选中这个分组；访客自己点过别的会记住他的选择。
+            </span>
+          </div>
+          <Select
+            aria-label="默认打开分组"
+            className="w-44 shrink-0"
+            selectedKeys={[String(openDefault)]}
+            size="sm"
+            variant="bordered"
+            onSelectionChange={(keys) => {
+              const v = Number(Array.from(keys)[0] ?? 0);
+
+              onDefaultGroup(Number.isFinite(v) ? v : 0);
+            }}
+          >
+            {[{ id: 0, name: "全部" }, ...groups].map((g) => (
+              <SelectItem key={String(g.id)} textValue={g.name}>
+                {g.name}
+              </SelectItem>
+            ))}
+          </Select>
+        </div>
+      )}
 
       <Modal
         isOpen={!!confirmDelete}
@@ -388,6 +469,9 @@ export function ProbeGroupsEditor({
               onPress={() => {
                 if (confirmDelete)
                   onGroups(groups.filter((g) => g.id !== confirmDelete.id));
+                if (onDefaultGroup && confirmDelete?.id === openDefault)
+                  onDefaultGroup(0);
+                if (sorting === confirmDelete?.id) setSorting(null);
                 if (editing?.id === confirmDelete?.id) setEditing(null);
                 setConfirmDelete(null);
               }}
