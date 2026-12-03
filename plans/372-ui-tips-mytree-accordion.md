@@ -55,11 +55,27 @@ with group tabs (综合 / probe groups / 利群入口 / 其他); 落地服务器
 
 ## Tasks
 - [x] Base + merge 370 polish (076f19b1)
-- [ ] FlowStrip → HelpTip bubble (all 4 pages), no localStorage
-- [ ] SERVER_OUTLINE none (scoped to inside the thick frame), light + dark
-- [ ] lk-accordion → utils, 利群 imports, opt-in rest + stable show/close
-- [ ] 我的节点 top + mid on useLkAccordion, filler, jumps
-- [ ] Gates: tsc 0, eslint 0 on changed files, npm build
-- [ ] Lab (prod DB copy) + gallery /ui-tips-mytree/ (before fork.198 / after), Δy numbers
-- [ ] Commit + push, CI green
+- [x] FlowStrip → HelpTip bubble (all 4 pages), no localStorage
+- [x] SERVER_OUTLINE none (scoped to inside the thick frame), light + dark
+- [x] lk-accordion → utils, 利群 imports, opt-in rest + stable show/close
+- [x] 我的节点 top + mid on useLkAccordion, filler, jumps
+- [x] Open 地区 / 用户 frame margin −5.5 px (= border 3 + padding 2.5): opening no longer shifts the header by 0.5 px
+- [x] Gates: tsc 0, eslint 0 on changed files, npm build
+- [x] Lab (prod DB copy) + gallery /ui-tips-mytree/ (before fork.198 / after), Δy numbers
+- [x] Commit + push, CI green (47075094995, 47076249945)
 - [ ] Release fork.199 (plan 373)
+
+## Lab result (12-03 TW, prod-DB copy, network-less lab, admin imolr + user wings)
+Gallery http://104.145.236.29:8791/ui-tips-mytree/ — 193/193 automatic checks.
+- 说明条: first visit 138 px (phone 利群汇聚) / 58–118 px → one 「ⓘ 问题」 line ~24 px on every visit; tap / click /
+  hover → bubble (inside a 390 px screen, no page overflow, App WebView too); Esc closes; nothing stored; a reload stays closed.
+- 我的节点 frames: boxes inside the open 地区 / 用户 frame have border 0; outermost boxes (wings' single server,
+  我的外部节点) keep theirs. Node cards (third level, content) keep their card look.
+- Accordion, tapped header Δy (fork.198 → 372): desktop 地区 −346 → 0, −238 → 0; server inside 台湾 −344 → 0;
+  near-bottom close +44 / +36 → 0; no-room (353) −448 → 0; 全部用户 −394 / −204 → 0; phone −520 / −186 / +88 /
+  −646 → 0. Nothing above the tapped header moves in any case. Pending group closes at the scroll stop
+  (167–217 ms after, jump 0). A group below that the opened one pushes entirely off-screen closes silently (365 rule).
+- Focus jump `?focus=forward:624` opens the right 地区 + server and shows the row (desktop + phone).
+- 利群汇聚 regression: 11 measured 365 cases identical to fork.198 (Δy 0; desktop right-column shift 184 px when A is
+  entirely off-screen = same as fork.198, known open point).
+
