@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { ChevronRight, Minus, Plus } from "lucide-react";
 
 import { HelpTip } from "@/components/help-tip";
-import { lkFillerRef, useLkKeep } from "@/pages/leikwan/panel/lk-accordion";
+import { lkFillerRef, useLkKeep } from "@/utils/lk-accordion";
 
 // Plan 270: small layout pieces of the 利群汇聚 page (approved design
 // /leikwan-redesign/): the white card, the H5 tab pills and the H5 ＋/− card

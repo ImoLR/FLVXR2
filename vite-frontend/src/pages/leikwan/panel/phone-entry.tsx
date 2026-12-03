@@ -15,7 +15,7 @@ import toast from "react-hot-toast";
 import { Pill } from "@/pages/landing/pill";
 import { CapPills } from "@/pages/leikwan/panel/entry-state";
 import { LkDot, LkExpandCard } from "@/pages/leikwan/panel/layout-parts";
-import { type LkAccItem } from "@/pages/leikwan/panel/lk-accordion";
+import { type LkAccItem } from "@/utils/lk-accordion";
 import { copyText } from "@/pages/leikwan/panel/rule-actions";
 import { KV, LK } from "@/pages/leikwan/panel/shared";
 import { getLeiKwanPhonePlan } from "@/api/leikwan-line";

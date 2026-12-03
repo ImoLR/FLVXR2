@@ -314,10 +314,13 @@ const lkDomainStateText: Record<LeiKwanEntryDomain["state"], string> = {
 export function EntryDomainLine({
   ed,
   admin,
+  bare,
   className = "",
 }: {
   ed?: LeiKwanEntryDomain | null;
   admin?: boolean;
+  /** the row already says 「域名」 (H5 grant card field) */
+  bare?: boolean;
   className?: string;
 }) {
   if (!ed) return null;
@@ -351,7 +354,7 @@ export function EntryDomainLine({
       data-leikwan-entry-domain={ed.state}
       title={tip}
     >
-      <span className="text-default-500">入口域名</span>
+      {!bare && <span className="text-default-500">入口域名</span>}
       {ed.domain && (
         <span className="break-all font-mono text-xs text-foreground">
           {ed.domain}

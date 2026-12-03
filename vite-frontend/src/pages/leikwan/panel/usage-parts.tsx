@@ -14,7 +14,7 @@ import {
   LkExpandCard,
   LkField,
 } from "@/pages/leikwan/panel/layout-parts";
-import { useLkAccordion } from "@/pages/leikwan/panel/lk-accordion";
+import { useLkAccordion } from "@/utils/lk-accordion";
 import { fmtBytes } from "@/pages/leikwan/panel/shared";
 
 // Plan 273 利群自己的流量: the vendor's billing numbers, read by the panel

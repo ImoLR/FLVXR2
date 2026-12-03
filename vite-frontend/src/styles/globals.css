@@ -3275,9 +3275,12 @@ td.flvx-rule-tree-dim > * {
   --flvx-tree-gap: 12px;
 }
 
-/* Variant B (gallery, `SERVER_OUTLINE = "none"`): no thin outline around the
-   box; fill, green open header / footer and shadow stay. */
-[data-mytree-outline="none"] .flvx-mytree-box.border {
+/* Variant B (`SERVER_OUTLINE = "none"`, shipped plan 372): no thin outline
+   around a box inside an open 地区 / 用户 frame (the thick outer frame is the
+   only box line); fill, green open header / footer and the tree lines stay.
+   A box that is itself the outermost frame (flat 只看我的 list, 我的外部节点,
+   全部用户 「以下服务器没有用户节点」) keeps its outline. */
+[data-mytree-outline="none"] .flvx-mytree-section-open .flvx-mytree-box.border {
   border-width: 0;
 }
 
@@ -3290,6 +3293,10 @@ td.flvx-rule-tree-dim > * {
 [data-mytree-frame="thick"] .flvx-mytree-section-open {
   border-width: 3px;
   padding: 2.5px;
+  /* Plan 372: exactly border + padding, so opening / closing never shifts
+     the header by the old 0.5 px (the lk-accordion keeps it at Δy 0). */
+  margin-inline: -5.5px;
+  margin-top: -5.5px;
 }
 
 /* Plan 339 r3 → r4: the slots on 「＋ 节点」 as a small vertical meter

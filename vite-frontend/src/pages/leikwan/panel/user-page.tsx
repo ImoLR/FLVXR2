@@ -28,10 +28,7 @@ import {
   LkField,
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
-import {
-  trimLkFiller,
-  useLkAccordion,
-} from "@/pages/leikwan/panel/lk-accordion";
+import { trimLkFiller, useLkAccordion } from "@/utils/lk-accordion";
 import {
   BlockedPill,
   BackupFlowPill,

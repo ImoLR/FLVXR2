@@ -11,7 +11,9 @@ import { keepElementAt } from "@/hooks/use-keep-in-place";
 import { findScrollParent } from "@/utils/group-accordion";
 
 /**
- * Plan 353 (利群汇聚 only): one-open lists where the tapped row never moves.
+ * Plan 353 (利群汇聚): one-open lists where the tapped row never moves.
+ * Plan 372: shared — 我的节点 (pages/landing.tsx 地区 / 用户 / 服务器 / 外部节点
+ * groups) uses the same lists (moved here from pages/leikwan/panel/).
  *
  * Plan 351 collapses the open row A above the tapped row B and scrolls back
  * by A's height in the same frame. That fails when A is taller than the
@@ -51,6 +53,11 @@ const BODY = ":scope > [data-expand-body], :scope > [data-group-body]";
 // What a closed row shows instead of its body (desktop 专线: the one-line
 // forward summary), kept invisible while open so its height is known.
 const CLOSED = ":scope > [data-group-closed]";
+// Plan 372 (opt-in, 我的节点 groups): the row's open part runs from its body
+// to the row's own bottom edge — the 「收起」 footer and the frame padding /
+// border below the body exist only while open. Rows without it (利群汇聚)
+// measure the body alone, as before.
+const REST = "data-lk-acc-rest";
 
 /** Where a row's open part is and how much the row shrinks when it closes. */
 function collapseOf(el: HTMLElement | undefined) {
@@ -59,11 +66,14 @@ function collapseOf(el: HTMLElement | undefined) {
   if (!el || !body) return null;
   const r = body.getBoundingClientRect();
   const closed = el.querySelector<HTMLElement>(CLOSED);
+  const rest = el.hasAttribute(REST)
+    ? Math.max(0, el.getBoundingClientRect().bottom - r.bottom)
+    : 0;
 
   return {
     top: r.top,
-    bottom: r.bottom,
-    h: Math.max(0, r.height - (closed ? closed.offsetHeight : 0)),
+    bottom: r.bottom + rest,
+    h: Math.max(0, r.height + rest - (closed ? closed.offsetHeight : 0)),
   };
 }
 
@@ -126,7 +136,7 @@ function scrollByInstant(scroller: HTMLElement | null, dy: number) {
  * header, so the page gets shorter. Near the page bottom the scroll position
  * would then be past the new end: the browser clamps it and the tapped
  * header jumps DOWN (the bottom twin of the 353 top case). A transparent
- * extra bit at the end of the 利群 page (<LkBottomFiller/>, 页面底部补一段
+ * extra bit at the end of the page (利群 <LkBottomFiller/>, 我的节点; 页面底部补一段
  * （同背景）) takes the missing height in the same frame, before paint, so the
  * header stays put and the page background simply continues below the list.
  * It only ever shrinks by its part below the visible
@@ -161,7 +171,7 @@ function setFiller(h: number) {
   }
 }
 
-/** Ref of the filler element (the end of the 利群 page content). */
+/** Ref of the filler element (the end of the 利群 / 我的节点 page content). */
 export function lkFillerRef(el: HTMLElement | null) {
   // Mount: starts at height 0. Unmount (route change): gone, listeners off.
   setFiller(0);
@@ -584,6 +594,12 @@ export function useLkAccordion<K extends string | number>(keys?: readonly K[]) {
   const open = present(state.open) ? state.open : null;
   const isOpen = (key: K) =>
     present(key) && (key === open || state.pending.includes(key));
+  // Plan 372: stable identities (我的节点 jump effects list them as deps).
+  const show = useCallback(
+    (key: K) => setState({ open: key, pending: [] }),
+    [],
+  );
+  const close = useCallback(() => setState({ open: null, pending: [] }), []);
 
   return {
     /** the last tapped row (pending rows are not "the open one") */
@@ -591,8 +607,8 @@ export function useLkAccordion<K extends string | number>(keys?: readonly K[]) {
     isOpen,
     tap,
     /** programmatic open (「去连接」 jumps): only this row, nothing pending */
-    show: (key: K) => setState({ open: key, pending: [] }),
-    close: () => setState({ open: null, pending: [] }),
+    show,
+    close,
     item: (key: K): LkAccItem => ({
       open: isOpen(key),
       onTap: (head?: HTMLElement | null) => tap(key, head),
