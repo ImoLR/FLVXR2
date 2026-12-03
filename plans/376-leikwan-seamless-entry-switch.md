@@ -231,7 +231,9 @@ User feedback on the r3 gallery (12-03 night):
 - [x] Lab (prod-DB copy, isolated) + gallery r4 (r3 vs r4, desktop + 390 px, light + dark; admin grant cards in
       every state, user 转发 / 入口 tabs, 流量 collapsed / open, user switching, 1 allowed entry) — checks: no IP in
       the user HTML, Δy 0, no horizontal scroll at 390 px
-- [ ] Push, CI green; summary runs/leikwan-seamless-switch-376-r4/summary.md; STOP (no tag / deploy / OTA)
+- [x] Push (5360e922 backend, a3caa0a2 frontend, 60fc998d plan), CI 47158946612 green (frontend, agent, backend,
+      PG contract); summary runs/leikwan-seamless-switch-376-r4/summary.md; STOPPED (no tag / deploy / OTA) —
+      release = fork.201 + OTA of the 利群入口 after the user OKs r4
 
 Round 4 results:
 - Backend: grant view `flowResetDay` (the account's reset day, 0 = never; `lkGrantLimitsView`); contract
