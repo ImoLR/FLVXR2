@@ -23,27 +23,30 @@ import {
   refreshLeiKwanNav,
 } from "@/api/leikwan-line";
 import { FlowStrip } from "@/components/flow-strip";
-import { HelpTip, TipLines } from "@/components/help-tip";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Pill } from "@/pages/landing/pill";
-import { LkCard, LkCardTitle } from "@/pages/leikwan/panel/layout-parts";
-import { trimLkFiller, useLkAccordion } from "@/utils/lk-accordion";
-import { useLeiKwanRuleActions } from "@/pages/leikwan/panel/rule-actions";
-import { LK, OnOff, fmtBytes } from "@/pages/leikwan/panel/shared";
+import { AttentionIcon } from "@/pages/landing/admin-attention";
+import { LkCard, LkCardTitle, LkTab } from "@/pages/leikwan/panel/layout-parts";
 import {
-  EntryDomainLine,
-  GraceNotice,
-  GrantLimitPills,
-  MainEntryPill,
-} from "@/pages/leikwan/panel/entry-state";
+  dropLkFiller,
+  trimLkFiller,
+  useLkAccordion,
+} from "@/utils/lk-accordion";
+import { useLeiKwanRuleActions } from "@/pages/leikwan/panel/rule-actions";
+import { GraceNotice } from "@/pages/leikwan/panel/entry-state";
+import {
+  UserEntryCard,
+  UserFlowCard,
+  userEntryAttention,
+} from "@/pages/leikwan/panel/grant-card";
 import { LeiKwanGrantDialog } from "@/pages/leikwan/panel/grant-dialog";
 import { LeiKwanSubDialog } from "@/pages/leikwan/panel/sub-dialog";
 import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
-import { TrafficPill } from "@/pages/leikwan/panel/live-switch";
 import {
   LineGroupBlock,
   PhoneLineBlock,
+  RULE_TREE_CONTAINER,
   type LineGroup,
 } from "@/pages/leikwan/panel/rule-tree";
 import { Button } from "@/shadcn-bridge/heroui/button";
@@ -55,10 +58,13 @@ import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 // 利群转发号, owner, 预热 or the 备线 forward ids.
 // Plan 376 r3 (user 12-03 night): the admin's layout — the same 「专线 ·
 // 转发」 tree (desktop) / 专线 accordion + rule cards (H5) from rule-tree.tsx,
-// minus admin-only parts; the header carries the grant (主入口 + 换入口 when
-// the admin allowed more than one entry, 备线, 入口域名, 「»»» X」, 利群流量,
-// 到期) and never an entry IP; 换入口 = the admin's 换主入口 dialog in its
-// user mode (same grace → open → drain → close).
+// minus admin-only parts; never an entry IP; 换入口 = the admin's 换主入口
+// dialog in its user mode (same grace → open → drain → close).
+// r4 (user, r3 gallery): no chip heap on top — the admin page's structure:
+// a 「流量」 card (closed: 已用 / 总量) and an 「入口」 card with the admin
+// grant card's rows (主入口 + 换入口, 域名, 备线, 旧入口, 流量 »»»); H5 =
+// tabs 转发 / 入口 under the 流量 card, desktop = the admin's grid (专线 ·
+// 转发 left, 流量 + 入口 right). The live banners stay on top.
 
 /** r3: the user's allowed entries as dialog options (names, no address). */
 const allowedNodes = (g?: LeiKwanGrant | null): LeiKwanEntryNode[] =>
@@ -87,6 +93,10 @@ export function LeiKwanUserView() {
   const [switchGrant, setSwitchGrant] = useState<LeiKwanGrant | null>(null);
   // Plan 374: bumped by every read; an older reply is dropped.
   const readSeq = useRef(0);
+  // r4 (user 12-03 night): H5 tabs 转发 / 入口 (like the admin's) and the
+  // 「流量」 card (closed by default, like the admin's 套餐流量 block).
+  const [tab, setTab] = useState<"rules" | "entry">("rules");
+  const [flowOpen, setFlowOpen] = useState(false);
 
   const load = useCallback(async () => {
     const seq = ++readSeq.current;
@@ -140,8 +150,9 @@ export function LeiKwanUserView() {
     },
   );
 
-  // Plan 355: after a re-render (data reload) the bottom filler keeps only
-  // its part on screen.
+  // Plan 355: the bottom filler does not follow a tab switch; after a
+  // re-render (data reload) it keeps only its part on screen.
+  useLayoutEffect(() => dropLkFiller(), [tab]);
   useLayoutEffect(() => trimLkFiller());
 
   const actions = useLeiKwanRuleActions({
@@ -200,79 +211,20 @@ export function LeiKwanUserView() {
       </div>
     );
 
-  const subNote = "推荐用订阅：换入口时刷新订阅即可，不用改地址";
-  // Plan 346: the account note + the 订阅 tip behind one ⓘ after the chips.
-  const chipsTip = (
-    <HelpTip label="利群汇聚">
-      <TipLines
-        lines={[
-          "利群转发数跟账号走；利群流量和到期：账号和利群授权谁先用完 / 先到期按谁。",
-          canSwitch
-            ? "管理员给你开了几个入口：点「换入口」可以自己换主入口，旧入口不会马上断。"
-            : "",
-          subNote,
-        ].filter(Boolean)}
-      />
-    </HelpTip>
-  );
   const openSwitch = () => setSwitchGrant(g || null);
-  const grantChips = g && (
-    <>
-      {canSwitch ? (
-        <button
-          className="inline-flex max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          data-leikwan-entry-chip="self"
-          type="button"
-          onClick={openSwitch}
-        >
-          <MainEntryPill
-            g={g}
-            hint={
-              g.mainEntryOnline === false
-                ? "：你的利群转发现在连不上，点一下换入口"
-                : " · 点一下换入口"
-            }
-          />
-        </button>
-      ) : (
-        <MainEntryPill
-          g={g}
-          hint={
-            g.mainEntryOnline === false
-              ? "：你的利群转发现在连不上，请联系管理员"
-              : ""
-          }
-        />
-      )}
-      {canSwitch && (
-        <Button
-          className="h-6 min-w-0 rounded-full px-2.5 text-xs"
-          color="secondary"
-          data-leikwan-self-switch=""
-          size="sm"
-          variant="flat"
-          onPress={openSwitch}
-        >
-          换入口
-        </Button>
-      )}
-      <OnOff label="备线" on={g.backupLine} />
-      {/* Plan 370: the user's own fixed entry name; r3: + where it points
-          (entry names only, amber while re-pointing). */}
-      <EntryDomainLine ed={g.entryDomain} mainNodeId={g.mainEntryNodeId} />
-      {/* Plan 376 r3 (variant B): one 「»»» X」 chip per entry with traffic. */}
-      <TrafficPill live={g.live} />
-      {/* r3: 利群流量 used / granted, 到期 (跟账号 / 跟授权). */}
-      <GrantLimitPills always g={g} />
-      {(g.backupFlow || 0) > 0 && (
-        <Pill
-          title="你的利群转发走备线用掉的流量，从上次重置算起，也算进总流量（共用的备线只算一次）"
-          tone={LK.count}
-        >
-          备线流量 {fmtBytes(g.backupFlow)}
-        </Pill>
-      )}
-    </>
+  // r4: the admin's 「套餐流量 x / y ＋」 block → the user's 「流量」 card;
+  // his grant → the 入口 card (both: desktop right column, H5 top / tab).
+  const flowCard = (cls = "") =>
+    g && (
+      <UserFlowCard
+        className={cls}
+        g={g}
+        open={flowOpen}
+        onToggle={() => setFlowOpen((o) => !o)}
+      />
+    );
+  const entryCard = g && (
+    <UserEntryCard g={g} onSwitch={canSwitch ? openSwitch : undefined} />
   );
   const dialogs = (
     <>
@@ -315,12 +267,17 @@ export function LeiKwanUserView() {
     </Button>
   );
   const limitLine = ruleLimit && (
-    <p
-      className={`px-1 text-xs ${limitFull ? "text-warning-600 dark:text-warning-400" : "text-default-500"}`}
+    <span
+      className={`shrink-0 text-xs ${limitFull ? "text-warning-600 dark:text-warning-400" : "text-default-500"}`}
       data-leikwan-limit=""
+      title={
+        limitFull
+          ? ruleLimit.error
+          : "利群转发数：只算利群汇聚里的转发，不占总转发数"
+      }
     >
-      {limitFull ? ruleLimit.error : `利群转发${limitText}`}
-    </p>
+      {limitFull ? "已满" : limitText}
+    </span>
   );
   const noLines = (
     <div className="px-4 py-8 text-center text-sm text-default-500">
@@ -332,14 +289,8 @@ export function LeiKwanUserView() {
     return (
       <div className="space-y-3" data-leikwan-user="h5">
         <FlowStrip admin={false} page="leikwan" />
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          data-leikwan-grant-chips=""
-        >
-          {grantChips}
-          {chipsTip}
-        </div>
         <GraceNotice entryLock={!!data.entryLock} grant={data.grant} />
+        {flowCard()}
         <Button
           className="h-10 w-full"
           color="primary"
@@ -348,23 +299,44 @@ export function LeiKwanUserView() {
         >
           生成订阅
         </Button>
-        <div className="space-y-1">
-          {addButton("h-11 w-full", "md")}
-          {limitLine}
+        {/* r4: tabs like the admin's 转发 / 授权 / 入口机. */}
+        <div className="flex min-w-0 gap-2 overflow-x-auto">
+          <LkTab active={tab === "rules"} onPress={() => setTab("rules")}>
+            转发 {rules.length}
+          </LkTab>
+          <LkTab active={tab === "entry"} onPress={() => setTab("entry")}>
+            <span className="inline-flex items-center gap-1">
+              入口
+              {userEntryAttention(g) && <AttentionIcon level="error" />}
+            </span>
+          </LkTab>
         </div>
-        {groups.map((x) => (
-          <PhoneLineBlock
-            key={x.id}
-            actions={actions}
-            admin={false}
-            createDisabled={limitFull}
-            data={null}
-            group={x}
-            item={lineAcc.item(x.id)}
-            ruleItem={ruleAcc.item}
-          />
-        ))}
-        {groups.length === 0 && noLines}
+        {tab === "rules" && (
+          <div className="space-y-3" data-leikwan-user-tab="rules">
+            <div className="flex items-center gap-2">
+              {addButton("h-11 min-w-0 flex-1", "md")}
+              {limitLine}
+            </div>
+            {groups.map((x) => (
+              <PhoneLineBlock
+                key={x.id}
+                actions={actions}
+                admin={false}
+                createDisabled={limitFull}
+                data={null}
+                group={x}
+                item={lineAcc.item(x.id)}
+                ruleItem={ruleAcc.item}
+              />
+            ))}
+            {groups.length === 0 && noLines}
+          </div>
+        )}
+        {tab === "entry" && (
+          <div className="space-y-3" data-leikwan-user-tab="entry">
+            {entryCard}
+          </div>
+        )}
         {dialogs}
       </div>
     );
@@ -372,18 +344,7 @@ export function LeiKwanUserView() {
   return (
     <div className="space-y-5" data-leikwan-user="">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2.5">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-2xl font-bold">利群汇聚</h1>
-          </div>
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            data-leikwan-grant-chips=""
-          >
-            {grantChips}
-            {chipsTip}
-          </div>
-        </div>
+        <h1 className="text-2xl font-bold">利群汇聚</h1>
         <div className="flex gap-2">
           <Button
             color="primary"
@@ -407,46 +368,48 @@ export function LeiKwanUserView() {
       {/* Plan 346: one picture instead of the header line (341's strip). */}
       <FlowStrip admin={false} page="leikwan" />
       <GraceNotice entryLock={!!data.entryLock} grant={data.grant} />
-      <LkCard className="min-w-0 overflow-hidden" data-leikwan-tree="">
-        <div className="border-b border-divider px-4 py-3.5">
-          <LkCardTitle
-            chip={
-              <Pill tone="purple">
-                {groups.length} 条专线 · {rules.length} 条转发
-              </Pill>
-            }
-            right={
-              <div className="flex flex-wrap items-center gap-2">
-                {ruleLimit && (
-                  <span
-                    className={`text-xs ${limitFull ? "text-warning-600 dark:text-warning-400" : "text-default-500"}`}
-                    data-leikwan-limit=""
-                    title="利群转发数：只算利群汇聚里的转发，不占总转发数"
-                  >
-                    {limitFull ? ruleLimit.error : limitText}
-                  </span>
-                )}
-                {addButton("")}
-              </div>
-            }
-            tip="点一条专线看你在上面的转发；入口 = 你的入口域名 : 利群端口，断线时自动走备线，地址不变"
-            title="专线 · 转发"
-          />
+      {/* r4: the admin's grid — left 专线 · 转发, right 流量 + 入口. */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_288px]">
+        <LkCard
+          className={`min-w-0 overflow-hidden ${RULE_TREE_CONTAINER}`}
+          data-leikwan-tree=""
+        >
+          <div className="border-b border-divider px-4 py-3.5">
+            <LkCardTitle
+              chip={
+                <Pill tone="purple">
+                  {groups.length} 条专线 · {rules.length} 条转发
+                </Pill>
+              }
+              right={
+                <div className="flex flex-wrap items-center gap-2">
+                  {limitLine}
+                  {addButton("")}
+                </div>
+              }
+              tip="点一条专线看你在上面的转发；入口 = 你的入口域名 : 利群端口，断线时自动走备线，地址不变"
+              title="专线 · 转发"
+            />
+          </div>
+          {groups.map((x) => (
+            <LineGroupBlock
+              key={x.id}
+              actions={actions}
+              admin={false}
+              createDisabled={limitFull}
+              data={null}
+              group={x}
+              item={lineAcc.item(x.id)}
+              onChanged={() => void load()}
+            />
+          ))}
+          {groups.length === 0 && noLines}
+        </LkCard>
+        <div className="flex min-w-0 flex-col gap-4" data-leikwan-user-side="">
+          {flowCard("rounded-2xl")}
+          {entryCard}
         </div>
-        {groups.map((x) => (
-          <LineGroupBlock
-            key={x.id}
-            actions={actions}
-            admin={false}
-            createDisabled={limitFull}
-            data={null}
-            group={x}
-            item={lineAcc.item(x.id)}
-            onChanged={() => void load()}
-          />
-        ))}
-        {groups.length === 0 && noLines}
-      </LkCard>
+      </div>
       {dialogs}
     </div>
   );

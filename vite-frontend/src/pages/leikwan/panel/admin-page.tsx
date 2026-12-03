@@ -42,11 +42,7 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { AttentionIcon } from "@/pages/landing/admin-attention";
 import { Pill } from "@/pages/landing/pill";
 import {
-  AllowedEntriesPill,
-  EntryDomainLine,
   GraceNotice,
-  GrantLimitPills,
-  MainEntryPill,
   hostOnline,
   hostRunning,
   hostStatusText,
@@ -62,27 +58,22 @@ import {
   hostAttentionLevel,
   hostsAttentionLevel,
 } from "@/pages/leikwan/panel/host-manage";
+import { AdminGrantCard } from "@/pages/leikwan/panel/grant-card";
 import {
   LkCard,
   LkCardTitle,
   LkDot,
   LkExpandCard,
-  LkField,
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
 import {
   LineGroupBlock,
   PhoneLineBlock,
+  RULE_TREE_CONTAINER,
   type LineGroup,
 } from "@/pages/leikwan/panel/rule-tree";
 import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
-import {
-  SwitchPills,
-  TrafficPill,
-  lkClock,
-  openConnsText,
-} from "@/pages/leikwan/panel/live-switch";
 import {
   dropLkFiller,
   trimLkFiller,
@@ -91,7 +82,6 @@ import {
 import {
   PhoneHostRow,
   PhoneHostTile,
-  PhoneMainChip,
   PhoneProvider,
   usePhoneCtx,
   usePhonePlanSync,
@@ -109,7 +99,7 @@ import {
 } from "@/pages/leikwan/panel/rule-actions";
 import { LeiKwanSettingsModal } from "@/pages/leikwan/panel/settings-modal";
 import { LeiKwanSubDialog } from "@/pages/leikwan/panel/sub-dialog";
-import { LK, OnOff, QuotaPill, fmtBytes } from "@/pages/leikwan/panel/shared";
+import { LK, QuotaPill } from "@/pages/leikwan/panel/shared";
 import {
   DevicesCard,
   DevicesPhoneList,
@@ -138,7 +128,7 @@ type Pipe = LeiKwanLineList["pipes"][number];
 const GRANT_TIP = (
   <TipLines
     lines={[
-      "转发数、流量、到期跟用户自己的走；授权只选主入口和备线开关。",
+      "转发数跟用户账号走；授权选主入口、用户可自己换的入口、备线，可另设利群流量和到期（和账号谁先到按谁）。",
       "授权后，用户侧边栏才出现「利群汇聚」。",
     ]}
   />
@@ -178,156 +168,6 @@ function HostTile({
         <HostStatusPill host={host} />
       </span>
     </button>
-  );
-}
-
-const initial = (name?: string) => (name || "?").slice(0, 1);
-
-/** Plan 295: the 主入口 chip — red when offline, click = 换主入口; r3: amber
- *  「主入口 百度云广州 ➜ 阿里广州」 while the entry name is re-pointed. */
-function EntryChip({
-  g,
-  onEntry,
-  prefix = "主入口 ",
-}: {
-  g: LeiKwanGrant;
-  onEntry?: (g: LeiKwanGrant) => void;
-  prefix?: string;
-}) {
-  const pill = (
-    <MainEntryPill
-      g={g}
-      hint={onEntry ? " · 点一下换主入口" : ""}
-      host={g.mainEntryHost}
-      prefix={prefix}
-    />
-  );
-
-  if (!onEntry) return pill;
-
-  return (
-    <button
-      className="inline-flex max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      data-leikwan-entry-chip={g.userName}
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onEntry(g);
-      }}
-    >
-      {pill}
-    </button>
-  );
-}
-
-function GrantChips({
-  g,
-  onEntry,
-  phoneMain = false,
-}: {
-  g: LeiKwanGrant;
-  onEntry?: (g: LeiKwanGrant) => void;
-  /** Plan 297: this phone's entry is 手机本地 (own grant, App) */
-  phoneMain?: boolean;
-}) {
-  return (
-    <>
-      {phoneMain ? (
-        <PhoneMainChip
-          serverName={g.mainEntryName}
-          onPress={onEntry ? () => onEntry(g) : undefined}
-        />
-      ) : (
-        <EntryChip g={g} onEntry={onEntry} />
-      )}
-      <OnOff label="备线" on={g.backupLine} />
-      <Pill tone="purple">转发 {g.ruleCount}</Pill>
-      {g.status !== 1 && <Pill tone="slate">已停用</Pill>}
-      {/* Plan 370: the user's fixed 利群 entry name (376 r2: arrow tag). */}
-      <EntryDomainLine
-        admin
-        ed={g.entryDomain}
-        mainNodeId={g.mainEntryNodeId}
-      />
-      {/* r3: entries the user may switch to himself + the grant's limits. */}
-      <AllowedEntriesPill g={g} />
-      <GrantLimitPills g={g} />
-      {(g.backupFlow || 0) > 0 && (
-        <Pill
-          title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
-          tone={LK.count}
-        >
-          备线流量 {fmtBytes(g.backupFlow)}
-        </Pill>
-      )}
-    </>
-  );
-}
-
-/** 「MM-DD HH:mm」 of a timestamp (ms, or s from older payloads). */
-function shortTime(t: number) {
-  const d = new Date(t < 1e12 ? t * 1000 : t);
-  const p = (n: number) => String(n).padStart(2, "0");
-
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-/** Plan 272: the old 主入口 kept open after a change (grace). */
-function GracePill({ g }: { g: LeiKwanGrant }) {
-  if (!g.grace) return null;
-
-  // Plan 370: held until the entry name answers the new 主入口.
-  if (g.grace.dnsWait)
-    return (
-      <Pill
-        wrap
-        title={
-          g.grace.drainNext
-            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时，到点一定关闭）`
-            : `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟`
-        }
-        tone="amber"
-      >
-        旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
-        等入口域名改指
-      </Pill>
-    );
-  // Plan 376: no fixed end — open while the user's clients still open
-  // connections there, then only the established ones (收尾).
-  if (g.grace.byTraffic)
-    return (
-      <span className="inline-flex min-w-0 max-w-full" data-leikwan-old="open">
-        <Pill
-          wrap
-          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时${g.grace.closeBy ? `，最晚 ${lkClock(g.grace.closeBy)} 一定关闭` : ""}）`}
-          tone="amber"
-        >
-          旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中
-          {openConnsText(g)}
-        </Pill>
-      </span>
-    );
-  if (g.entryDomain?.state === "ready")
-    return (
-      <Pill
-        wrap
-        title={`入口域名已指向新主入口，旧入口「${g.grace.prevEntryName}」到 ${shortTime(g.grace.until)} 停用（刷新订阅不会提前停用）`}
-        tone="amber"
-      >
-        旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
-        到 {shortTime(g.grace.until)}
-      </Pill>
-    );
-
-  return (
-    <Pill
-      wrap
-      title={`换主入口后旧入口「${g.grace.prevEntryName}」暂时保留：这个用户刷新任一订阅后就停用，最晚到 ${shortTime(g.grace.until)}`}
-      tone="amber"
-    >
-      旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
-      最晚 {shortTime(g.grace.until)}
-    </Pill>
   );
 }
 
@@ -759,62 +599,18 @@ export function LeiKwanAdminView() {
     </LkCard>
   );
 
+  // Plan 376 r4 (user 12-03 night): the desktop 授权 card = the phone card
+  // (header + label / value rows), always open.
   const grantRows = grants.map((g) => (
-    <div
+    <AdminGrantCard
       key={g.id}
-      className="space-y-2.5 rounded-xl border border-divider bg-default-50/60 p-3 dark:bg-default-50/30"
-      data-leikwan-grant-row={g.userName}
-    >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-[13px] font-semibold text-blue-700 dark:bg-blue-400/20 dark:text-blue-300">
-          {initial(g.userName)}
-        </span>
-        <span className="min-w-0 break-words font-semibold">{g.userName}</span>
-        {g.userName && g.userName === me && (
-          <Pill tone={LK.person}>管理员</Pill>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-1">
-        <GrantChips
-          g={g}
-          phoneMain={phoneLocal && g.userId === myGrant?.userId}
-          onEntry={openEntryDialog}
-        />
-        <GracePill g={g} />
-        {/* Plan 376: 流量正在走 / 旧入口收尾 / 客户端还在连已停用的入口. */}
-        <SwitchPills g={g} />
-        {/* r3: variant B — one 「»»» X」 chip per entry with traffic. */}
-        <TrafficPill live={g.live} />
-      </div>
-      {/* Plan 350 (user 11-30): 「修改」 is gone — it opened the same
-          dialog as 换主入口 (主入口 + 备线 only). */}
-      <div className="flex flex-wrap gap-1.5" data-leikwan-grant-buttons="">
-        <Button
-          color="secondary"
-          data-leikwan-switch-entry={g.userName}
-          size="sm"
-          variant="flat"
-          onPress={() => openEntryDialog(g)}
-        >
-          换主入口
-        </Button>
-        <Button
-          color="danger"
-          isDisabled={g.ruleCount > 0}
-          size="sm"
-          title={g.ruleCount > 0 ? "先删掉这个用户的利群转发" : undefined}
-          variant="flat"
-          onPress={() => void doRevoke(g)}
-        >
-          {revoke === g.userId ? "确认取消授权" : "取消授权"}
-        </Button>
-      </div>
-      {revoke === g.userId && (
-        <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">
-          取消后这个用户看不到利群汇聚，利群汇聚订阅里的利群节点会消失
-        </p>
-      )}
-    </div>
+      g={g}
+      me={me}
+      phoneMain={phoneLocal && g.userId === myGrant?.userId}
+      revoking={revoke === g.userId}
+      onEntry={openEntryDialog}
+      onRevoke={(x) => void doRevoke(x)}
+    />
   ));
 
   const dialogs = (
@@ -962,7 +758,10 @@ export function LeiKwanAdminView() {
         <FlowStrip admin page="leikwan" />
         {graceNotice}
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_288px]">
-          <LkCard className="min-w-0 overflow-hidden" data-leikwan-tree="">
+          <LkCard
+            className={`min-w-0 overflow-hidden ${RULE_TREE_CONTAINER}`}
+            data-leikwan-tree=""
+          >
             <div className="border-b border-divider px-4 py-3.5">
               <LkCardTitle
                 chip={
@@ -1304,124 +1103,16 @@ function AdminPhone({
             <HelpTip label="授权">{GRANT_TIP}</HelpTip>
           </div>
           {grants.map((g) => (
-            <LkExpandCard
+            <AdminGrantCard
               key={g.id}
-              chip={
-                phoneCtx?.local && g.userId === myGrantId ? (
-                  <PhoneMainChip prefix="" />
-                ) : (
-                  <EntryChip g={g} prefix="" />
-                )
-              }
-              data-leikwan-grant-row={g.userName}
-              leading={
-                <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-[13px] font-semibold text-blue-700 dark:bg-blue-400/20 dark:text-blue-300">
-                  {initial(g.userName)}
-                </span>
-              }
-              name={g.userName}
-              {...grantAcc.item(g.userId)}
-            >
-              <LkField label="主入口">
-                {phoneCtx?.local && g.userId === myGrantId ? (
-                  <PhoneMainChip
-                    prefix=""
-                    serverName={g.mainEntryName}
-                    onPress={() => onEntryGrant(g)}
-                  />
-                ) : (
-                  <>
-                    <EntryChip g={g} prefix="" onEntry={onEntryGrant} />
-                    <span className="font-mono text-xs">{g.mainEntryHost}</span>
-                  </>
-                )}
-                {/* r3: entries the user may switch to himself. */}
-                <AllowedEntriesPill g={g} />
-              </LkField>
-              {/* r3: the grant's own 利群流量 / 到期 (only when set). */}
-              {((g.flowLimitGb || 0) > 0 || (g.expireAt || 0) > 0) && (
-                <LkField label="限额">
-                  <GrantLimitPills g={g} />
-                </LkField>
-              )}
-              {g.entryDomain && g.entryDomain.state !== "none" && (
-                <LkField label="域名">
-                  <EntryDomainLine
-                    admin
-                    bare
-                    ed={g.entryDomain}
-                    mainNodeId={g.mainEntryNodeId}
-                  />
-                </LkField>
-              )}
-              <LkField label="备线">
-                <Pill tone={g.backupLine ? LK.ok : LK.off}>
-                  {g.backupLine ? "开 · 每条转发自动带备线" : "关"}
-                </Pill>
-                {/* Plan 350: the used traffic sits in this row (its own
-                    「备线流量」 label wrapped at 125 %); purple = an amount. */}
-                {(g.backupFlow || 0) > 0 && (
-                  <Pill
-                    title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
-                    tone={LK.count}
-                  >
-                    已用 {fmtBytes(g.backupFlow)}
-                  </Pill>
-                )}
-              </LkField>
-              <LkField label="转发">
-                <Pill tone={LK.count}>{g.ruleCount} 条</Pill>
-                {/* Plan 350: the old grey 「数量 / 到期跟账号」 chip was an
-                    explanation, not data → ⓘ. */}
-                <HelpTip label="转发">
-                  利群转发的数量和到期跟用户账号走：数量在用户编辑里设，用户到期后不能再添加。
-                </HelpTip>
-                {g.userName === me && <Pill tone={LK.person}>管理员</Pill>}
-                {g.status !== 1 && <Pill tone={LK.off}>已停用</Pill>}
-              </LkField>
-              {(g.grace ||
-                !!g.live?.old?.length ||
-                !!g.live?.attempts?.length) && (
-                <LkField label="旧入口">
-                  <GracePill g={g} />
-                  <SwitchPills g={g} />
-                </LkField>
-              )}
-              {/* r3: variant B — one 「»»» X」 chip per entry with traffic. */}
-              {g.live?.known && (
-                <LkField label="流量">
-                  <TrafficPill live={g.live} />
-                </LkField>
-              )}
-              {/* Plan 350: 「修改」 is gone (same dialog as 换主入口). */}
-              <div className="flex gap-2 pt-1" data-leikwan-grant-buttons="">
-                <Button
-                  className="min-w-0 flex-1"
-                  color="secondary"
-                  data-leikwan-switch-entry={g.userName}
-                  size="sm"
-                  variant="flat"
-                  onPress={() => onEntryGrant(g)}
-                >
-                  换主入口
-                </Button>
-                <Button
-                  className="min-w-0 flex-1"
-                  color="danger"
-                  isDisabled={g.ruleCount > 0}
-                  size="sm"
-                  variant="flat"
-                  onPress={() => onRevoke(g)}
-                >
-                  {revoke === g.userId ? "确认取消" : "取消授权"}
-                </Button>
-              </div>
-              {revoke === g.userId && (
-                <p className="text-xs text-amber-700 dark:text-amber-300">
-                  取消后利群汇聚订阅里的利群节点会消失
-                </p>
-              )}
-            </LkExpandCard>
+              g={g}
+              item={grantAcc.item(g.userId)}
+              me={me}
+              phoneMain={!!phoneCtx?.local && g.userId === myGrantId}
+              revoking={revoke === g.userId}
+              onEntry={onEntryGrant}
+              onRevoke={onRevoke}
+            />
           ))}
           {grants.length === 0 && (
             <p className="rounded-xl border border-dashed border-divider px-3 py-4 text-center text-sm text-default-500">

@@ -164,7 +164,7 @@ export function VendorFlowPill({ rule }: { rule: LeiKwanRule }) {
 const barTone = (p: number) =>
   p >= 90 ? "bg-red-500" : p >= 70 ? "bg-amber-500" : "bg-cyan-500";
 
-function UsageBar({ percent }: { percent: number }) {
+export function UsageBar({ percent }: { percent: number }) {
   const w = Math.max(0, Math.min(100, percent));
 
   return (

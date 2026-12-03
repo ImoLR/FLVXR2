@@ -276,6 +276,9 @@ export interface LeiKwanGrant {
   expireAt?: number;
   flowUsed?: number;
   expiry?: { at: number; by: "account" | "grant" | ""; expired?: boolean };
+  // r4: the account's traffic reset day (1–31, 0 = never) — 利群流量 resets
+  // with it (the 「周期」 line of the user's 流量 card).
+  flowResetDay?: number;
 }
 
 /** Plan 376 r3: one entry a user may pick as his own 主入口 (no address). */

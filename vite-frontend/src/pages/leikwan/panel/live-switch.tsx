@@ -149,14 +149,20 @@ export function TrafficPill({ live }: { live?: LeiKwanGrantLive | null }) {
 
 /** Admin chips: old entries winding down + the red ⚠ (compact).
  *  withOpen: also the old entry still open (the grant dialog; the cards
- *  show it as the grace chip). */
+ *  show it as the grace chip). r4: `bare` = inside the card's 「旧入口」 row
+ *  (no 「旧入口」 prefix); `self` = the user's own card (「你的」). */
 export function SwitchPills({
   g,
   withOpen = false,
+  bare = false,
+  self = false,
 }: {
   g: LeiKwanGrant;
   withOpen?: boolean;
+  bare?: boolean;
+  self?: boolean;
 }) {
+  const pre = bare ? "" : "旧入口 ";
   const live = g.live;
   const open = withOpen
     ? (live?.old || []).filter((o) => o.phase === "open")
@@ -179,7 +185,8 @@ export function SwitchPills({
             title={`旧入口「${o.name}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : ""}`}
             tone="amber"
           >
-            旧入口 {o.name} 保留中{o.connsKnown ? ` · ${o.conns} 个连接` : ""}
+            {pre}
+            {o.name} 保留中{o.connsKnown ? ` · ${o.conns} 个连接` : ""}
             {closeByText(o.closeBy)}
           </Pill>
         </span>
@@ -195,7 +202,8 @@ export function SwitchPills({
             title={`旧入口「${o.name}」不再接新连接，已有连接用完自动关闭${o.closeBy ? `，最晚 ${lkClock(o.closeBy)} 一定关闭` : "（最长 2 小时）"}`}
             tone="amber"
           >
-            旧入口 {o.name} 收尾中{o.connsKnown ? ` · ${conns(o)}` : ""}
+            {pre}
+            {o.name} 收尾中{o.connsKnown ? ` · ${conns(o)}` : ""}
             {closeByText(o.closeBy, true)}
           </Pill>
         </span>
@@ -209,7 +217,7 @@ export function SwitchPills({
           <Pill
             wrap
             icon={<AlertTriangle size={12} />}
-            title={`10 分钟内 ${a.count} 次：这个用户的客户端还在连已停用的入口「${a.name}」。请他在客户端断开重连；节点地址是 IP 的要重新选利群汇聚订阅里的节点。`}
+            title={`10 分钟内 ${a.count} 次：${self ? "你" : "这个用户"}的客户端还在连已停用的入口「${a.name}」。${self ? "请" : "请他"}在客户端断开重连；节点地址是 IP 的要重新选利群汇聚订阅里的节点。`}
             tone="red"
           >
             客户端还在连已停用的 {a.name}

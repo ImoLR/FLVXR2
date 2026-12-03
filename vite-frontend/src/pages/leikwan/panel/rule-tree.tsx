@@ -272,11 +272,18 @@ function EntryCopyButton({
 // r3: up to 216 px for an entry name (xxxxxxx.imgamer.top:port, 25 chars).
 // Users: a wider action column (plan 272: 复制链接 · 诊断 · 换落地 · 删除 in
 // one row).
+// r4: the tree card is a size container (the right column takes 288 px from
+// xl on, so at 1280–1430 px windows the tree is ~610–760 px): narrower than
+// 760 px, the buttons leave the row for their own line under it (right
+// aligned) instead of crushing the name and 落地 columns.
 export const RULE_GRID =
-  "grid grid-cols-[minmax(0,1.2fr)_minmax(184px,216px)_minmax(0,1fr)_184px] gap-2.5";
+  "grid grid-cols-[minmax(0,1.2fr)_minmax(184px,216px)_minmax(0,1fr)] @min-[760px]:grid-cols-[minmax(0,1.2fr)_minmax(184px,216px)_minmax(0,1fr)_184px] gap-2.5";
 const USER_RULE_GRID =
-  "grid grid-cols-[minmax(0,1.2fr)_minmax(184px,216px)_minmax(0,1fr)_236px] gap-2.5";
+  "grid grid-cols-[minmax(0,1.2fr)_minmax(184px,216px)_minmax(0,1fr)] @min-[760px]:grid-cols-[minmax(0,1.2fr)_minmax(184px,216px)_minmax(0,1fr)_236px] gap-2.5";
 const ruleGrid = (admin: boolean) => (admin ? RULE_GRID : USER_RULE_GRID);
+
+/** The tree card class that makes RULE_GRID follow its width. */
+export const RULE_TREE_CONTAINER = "@container";
 
 /** Desktop rule row (admin and the user's own rows). */
 export function RuleRow({
@@ -359,7 +366,10 @@ export function RuleRow({
         )}
       </div>
       <LandingCell actions={actions} rule={r} />
-      <div className="flex flex-wrap justify-end gap-1.5">
+      <div
+        className="col-span-3 flex flex-wrap justify-end gap-1.5 @min-[760px]:col-span-1"
+        data-leikwan-rule-buttons=""
+      >
         <RuleButtons compact actions={actions} admin={admin} rule={r} />
       </div>
     </div>
@@ -433,9 +443,12 @@ export function LineGroupBlock({
               {routeShort(g.route)}
             </Pill>
             {transport && <Pill tone="pink">{transport}</Pill>}
-            <Pill tone="purple">
-              {admin ? `${g.rules.length} 条` : `我的 ${g.rules.length} 条`}
-            </Pill>
+            {/* r4 (user 12-03 night): a bare count like the H5 header. */}
+            <span data-leikwan-line-count={g.rules.length}>
+              <Pill title={`${g.rules.length} 条转发`} tone="purple">
+                {g.rules.length}
+              </Pill>
+            </span>
             {line && line.status !== 1 && <Pill tone="slate">已停用</Pill>}
             {attention && (
               <AlertTriangle
@@ -470,17 +483,16 @@ export function LineGroupBlock({
       {/* Plan 353: while open, the closed summary stays as an invisible,
           out-of-flow twin (no layout / clicks) so the list knows exactly how
           much this 专线 shrinks when it closes. */}
-      <div
-        aria-hidden={open || undefined}
-        className={`px-4 pb-3 pl-10 text-xs leading-5 text-default-500 ${open ? "pointer-events-none invisible absolute inset-x-0 top-0" : ""}`}
-        data-group-closed={open ? "" : undefined}
-      >
-        {g.rules.length
-          ? g.rules.map((r) => r.name).join(" · ")
-          : admin
-            ? "还没有转发"
-            : "还没有你的转发"}
-      </div>
+      {/* r4: an empty 专线 has no summary line (its 「0」 says it). */}
+      {g.rules.length > 0 && (
+        <div
+          aria-hidden={open || undefined}
+          className={`px-4 pb-3 pl-10 text-xs leading-5 text-default-500 ${open ? "pointer-events-none invisible absolute inset-x-0 top-0" : ""}`}
+          data-group-closed={open ? "" : undefined}
+        >
+          {g.rules.map((r) => r.name).join(" · ")}
+        </div>
+      )}
       {open && (
         <div className="space-y-2 pb-3 pl-8 pr-3 pt-1" data-group-body="">
           {/* Plan 315 r4 (user 11-26): 「端内」 left the header — the opened
@@ -503,7 +515,7 @@ export function LineGroupBlock({
               <span>转发</span>
               <span>入口地址</span>
               <span>落地</span>
-              <span className="text-right">操作</span>
+              <span className="hidden text-right @min-[760px]:block">操作</span>
             </div>
           )}
           {g.rules.map((r) => (
@@ -514,7 +526,7 @@ export function LineGroupBlock({
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-divider px-4 py-3 text-sm text-default-500"
               data-leikwan-empty-line={g.id}
             >
-              {admin ? "这条专线还没有转发" : "这条专线上还没有你的转发"}
+              还没有转发
               <Button
                 color="success"
                 isDisabled={createDisabled}
@@ -523,7 +535,7 @@ export function LineGroupBlock({
                 variant="flat"
                 onPress={() => actions.openCreate(g.id)}
               >
-                在这条专线添加转发
+                添加转发
               </Button>
             </div>
           )}
@@ -766,7 +778,7 @@ export function PhoneLineBlock({
               className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-divider px-3 py-2.5 text-sm text-default-500"
               data-leikwan-empty-line={g.id}
             >
-              {admin ? "还没有转发" : "还没有你的转发"}
+              还没有转发
               <Button
                 color="success"
                 isDisabled={createDisabled}

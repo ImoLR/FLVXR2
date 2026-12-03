@@ -138,7 +138,9 @@ export function LkToggle({
   );
 }
 
-/** H5 card row: dot + name (wraps) + chip + ＋/−; details below. */
+/** H5 card row: dot + name (wraps) + chip + ＋/−; details below.
+ *  Plan 376 r4: `fixed` = the same card always open, no ＋/− (desktop 授权
+ *  cards mirror the phone's). */
 export function LkExpandCard({
   name,
   dot,
@@ -147,6 +149,7 @@ export function LkExpandCard({
   open,
   onToggle,
   onTap,
+  fixed = false,
   children,
   className = "",
   ...rest
@@ -156,6 +159,8 @@ export function LkExpandCard({
   chip?: ReactNode;
   leading?: ReactNode;
   open: boolean;
+  /** r4: always open, header not a toggle (desktop) */
+  fixed?: boolean;
   /** a single row (not in a one-open list): plain toggle, kept in place */
   onToggle?: () => void;
   /** Plan 353: the row of a useLkAccordion list (`{...acc.item(key)}`) —
@@ -178,6 +183,33 @@ export function LkExpandCard({
     keep(rowRef.current, open);
     onToggle?.();
   };
+
+  if (fixed)
+    return (
+      <div
+        className={`rounded-xl border border-divider bg-content1 ${className}`}
+        data-expand-fixed=""
+        {...rest}
+      >
+        {/* A narrow column (desktop 授权, 288 px): a long chip (「A ➜ B」
+            while switching) drops under the name instead of squeezing it. */}
+        <div className="flex min-h-[48px] flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pl-3 pr-3">
+          {leading}
+          {dot}
+          <span className="min-w-0 break-words text-sm font-semibold leading-5">
+            {name}
+          </span>
+          {chip && (
+            <span className="ml-auto inline-flex min-w-0 max-w-full">
+              {chip}
+            </span>
+          )}
+        </div>
+        <div className="mx-2.5 space-y-2 border-t border-dashed border-divider px-1 pb-3 pt-2.5">
+          {children}
+        </div>
+      </div>
+    );
 
   return (
     <div
@@ -225,7 +257,9 @@ export function LkField({
   return (
     <div className="flex gap-3 text-[13px] leading-6">
       <span className="w-12 shrink-0 text-default-500">{label}</span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 break-all">
+      {/* r4: break-words (not break-all) — a time or number moves to the
+          next line whole (「最晚 20:56」), a long address still breaks. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 break-words">
         {children}
       </div>
     </div>

@@ -578,23 +578,17 @@ export function AllowedEntriesPill({ g }: { g: LeiKwanGrant }) {
 
 /**
  * r3 (user 12-03 night): 利群流量 used / granted and 到期 (the earlier of the
- * account's and the grant's — 「先碰到哪个用哪个」, labelled 跟账号 / 跟授权).
- * `always` (the user's header): also 「不限」; the admin card shows them only
- * when the grant sets its own limit.
+ * account's and the grant's — 「先碰到哪个用哪个」, labelled 跟账号 / 跟授权) —
+ * the admin card's 限额 row, only what the grant sets itself. r4: users get
+ * the 「流量」 card instead (grant-card.tsx UserFlowCard).
  */
-export function GrantLimitPills({
-  g,
-  always = false,
-}: {
-  g: LeiKwanGrant;
-  always?: boolean;
-}) {
+export function GrantLimitPills({ g }: { g: LeiKwanGrant }) {
   const limit = g.flowLimitGb || 0;
   const used = g.flowUsed || 0;
   const ratio = limit > 0 ? used / (limit * 1024 ** 3) : 0;
   const ex = g.expiry;
-  const showFlow = limit > 0 || (always && g.flowUsed !== undefined);
-  const showExp = !!ex && (always || (g.expireAt || 0) > 0);
+  const showFlow = limit > 0;
+  const showExp = !!ex && (g.expireAt || 0) > 0;
   const by =
     ex?.by === "grant" ? "跟授权" : ex?.by === "account" ? "跟账号" : "";
 
@@ -603,6 +597,7 @@ export function GrantLimitPills({
       {showFlow && (
         <span className="inline-flex max-w-full" data-leikwan-lk-flow="">
           <Pill
+            wrap
             title={
               limit > 0
                 ? `利群流量：已用 ${fmtBytes(used)}，授权 ${limit} GB（从上次重置算起；用完后利群转发暂停）`
@@ -610,7 +605,8 @@ export function GrantLimitPills({
             }
             tone={ratio >= 1 ? LK.bad : ratio >= 0.8 ? LK.wait : LK.count}
           >
-            利群流量 {fmtBytes(used)}
+            {/* r4: the 限额 row says 利群 already — short label. */}
+            流量 {fmtBytes(used)}
             {limit > 0 ? ` / ${limit} GB` : " · 不限"}
           </Pill>
         </span>
@@ -621,6 +617,7 @@ export function GrantLimitPills({
           data-leikwan-expiry={ex.by || "none"}
         >
           <Pill
+            wrap
             title={
               ex.at
                 ? `利群汇聚到期：账号和利群授权先到期的那个算（现在是${ex.by === "grant" ? "利群授权" : "账号"}）${g.expireAt ? `；利群授权到 ${lkDay(g.expireAt)}` : ""}`
