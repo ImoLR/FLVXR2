@@ -7,10 +7,16 @@ import type {
   LeiKwanHostList,
 } from "@/api/leikwan-line";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 
 import { Pill } from "@/pages/landing/pill";
-import { LK } from "@/pages/leikwan/panel/shared";
+import { LK, fmtBytes } from "@/pages/leikwan/panel/shared";
+import {
+  SwitchNotices,
+  SwitchTip,
+  lkClock,
+  lkSwitchingFrom,
+} from "@/pages/leikwan/panel/live-switch";
 
 // Plan 295: one place for a 利群入口's state. Offline (node.online false)
 // wins over the last-known LeiKwan client snapshot: red dot + red 「离线」
@@ -238,6 +244,8 @@ function fmtGraceUntil(ms: number) {
 /**
  * Plan 276 (F04): amber notice while the old 主入口 is still open after a
  * 换主入口. Plan 366: also on the admin page for the admin's own grant.
+ * Plan 376: no fixed end when the old entry winds down by traffic; the old
+ * entries draining and the red ⚠ (client dialing a closed entry) follow it.
  */
 export function GraceNotice({
   grant: g,
@@ -246,16 +254,39 @@ export function GraceNotice({
   grant?: LeiKwanGrant | null;
   entryLock: boolean;
 }) {
+  return (
+    <>
+      <GraceOpenNotice entryLock={entryLock} grant={g} />
+      <SwitchNotices entryLock={entryLock} grant={g} />
+    </>
+  );
+}
+
+function GraceOpenNotice({
+  grant: g,
+  entryLock,
+}: {
+  grant?: LeiKwanGrant | null;
+  entryLock: boolean;
+}) {
   const gr = g?.grace;
 
-  if (!g || !gr || !entryLock || (!gr.dnsWait && gr.until <= Date.now()))
+  if (
+    !g ||
+    !gr ||
+    !entryLock ||
+    (!gr.dnsWait && !gr.byTraffic && gr.until <= Date.now())
+  )
     return null;
   const from = gr.prevEntryName || "原入口";
   const to = g.mainEntryName || "新入口";
   // Plan 370: the user's clients dial the fixed entry name — nothing to do
-  // on the client; the old entry closes 3 min after the name points at the
-  // new one.
+  // on the client.
   const named = g.entryDomain?.state === "ready";
+  const old = g.live?.old?.find((o) => o.phase === "open");
+  const conns = old?.connsKnown ? `（还有 ${old.conns} 个连接）` : "";
+  // r2 (user 12-03): the old entry always closes in the end.
+  const closeBy = old?.closeBy || gr.closeBy;
 
   if (named)
     return (
@@ -268,7 +299,24 @@ export function GraceNotice({
         <span className="min-w-0 break-words">
           主入口已从 <b>{from}</b> 换到 <b>{to}</b>；
           {gr.dnsWait ? (
-            "入口域名正在改指到新入口（约 1 分钟），改好后旧入口再保留 3 分钟。"
+            gr.drainNext ? (
+              "入口域名正在改指到新入口（约 1 分钟），改好后旧入口继续保留，用完自动关闭（保留、收尾最长各 2 小时，到点一定关闭）。"
+            ) : (
+              "入口域名正在改指到新入口（约 1 分钟），改好后旧入口再保留 3 分钟。"
+            )
+          ) : gr.byTraffic ? (
+            <>
+              入口域名已指向新入口。旧入口还在用{conns}，没有新连接 5
+              分钟后不再接新连接，已有连接用完自动关闭
+              {closeBy ? (
+                <>
+                  （最晚 <b>{lkClock(closeBy)}</b> 一定关闭）
+                </>
+              ) : (
+                ""
+              )}
+              ，正在用的不会断。
+            </>
           ) : (
             <>
               入口域名已指向新入口，旧入口最晚 <b>{fmtGraceUntil(gr.until)}</b>{" "}
@@ -276,6 +324,9 @@ export function GraceNotice({
             </>
           )}
           客户端不用改。
+          {(gr.byTraffic || gr.drainNext) && (
+            <SwitchTip className="-my-1 ml-0.5" />
+          )}
         </span>
       </div>
     );
@@ -290,7 +341,8 @@ export function GraceNotice({
       <span className="min-w-0 break-words">
         主入口已从 <b>{from}</b> 换到 <b>{to}</b>；旧地址最晚{" "}
         <b>{fmtGraceUntil(gr.until)}</b>{" "}
-        停用。用订阅的刷新一次即可，用节点链接的请重新复制
+        {gr.drainNext ? "不再接新连接（已有连接用完再关）" : "停用"}
+        。用订阅的刷新一次即可，用节点链接的请重新复制
       </span>
     </div>
   );
@@ -306,22 +358,137 @@ const lkDomainStateText: Record<LeiKwanEntryDomain["state"], string> = {
 };
 
 /**
- * Plan 370: 「入口域名 xxx.imgamer.top」 + its state. Admin: 「→ 当前指向
- * 百度云广州」 and a red ⚠ when the admin has to act (cap full / creating or
- * re-pointing keeps failing). Users: their name and state only; nothing
- * while it cannot be handed out (they keep the IP).
+ * Plan 376 r2 (user 12-03): 「当前指向 X」 reads as a pointer — an arrow tag
+ * right after the name: 「gxccuh7.imgamer.top [➜ 阿里广州]」. Teal = the
+ * 主入口; amber = the name still answers another entry (re-pointing).
+ * r3: variant B (no flow mark on it); users see it too (entry names only,
+ * the record target stays admin-only).
+ */
+function PointerPill({
+  ed,
+  mainNodeId,
+  admin,
+}: {
+  ed: LeiKwanEntryDomain;
+  mainNodeId?: number;
+  admin?: boolean;
+}) {
+  const isMain = !mainNodeId || ed.pointsToNodeId === mainNodeId;
+  const where =
+    admin && ed.target ? `（${ed.recordType || ""} → ${ed.target}）` : "";
+
+  return (
+    <span
+      className="inline-flex max-w-full"
+      data-leikwan-pointer={isMain ? "main" : "other"}
+    >
+      <Pill
+        icon={
+          <ArrowRight
+            aria-hidden
+            className="h-3 w-3 shrink-0"
+            strokeWidth={2.75}
+          />
+        }
+        title={`入口域名现在指向 ${ed.pointsTo}${where}${isMain ? "" : "，正在改指到新主入口"}`}
+        tone={isMain ? LK.place : LK.wait}
+      >
+        <span className="sr-only">当前指向 </span>
+        {ed.pointsTo}
+      </Pill>
+    </span>
+  );
+}
+
+/**
+ * r3 (user 12-03 night): the 主入口 chip (admin grant card, user header). Right
+ * after 换主入口 it is amber with an arrow 「主入口 百度云广州 ➜ 阿里广州」 until
+ * the entry name answers the new entry, then the normal 「主入口 阿里广州」.
+ * Red while the 主入口 is offline. `host` (admin) goes into the hover text —
+ * users never get an address here.
+ */
+export function MainEntryPill({
+  g,
+  prefix = "主入口 ",
+  host,
+  hint = "",
+}: {
+  g: LeiKwanGrant;
+  prefix?: string;
+  /** admin: the entry address for the hover text */
+  host?: string;
+  /** appended to the hover text (「 · 点一下换主入口」) */
+  hint?: string;
+}) {
+  const off = g.mainEntryOnline === false;
+  const from = off ? "" : lkSwitchingFrom(g);
+  const to = g.mainEntryName || "—";
+
+  if (from)
+    return (
+      <span
+        className="inline-flex min-w-0 max-w-full"
+        data-leikwan-main="switching"
+      >
+        <Pill
+          wrap
+          title={`正在换主入口：${from} → ${to}。入口域名改指到 ${to}（约 1 分钟）后变回正常${host ? ` · ${host}` : ""}${hint}`}
+          tone={LK.wait}
+        >
+          <span className="inline-flex flex-wrap items-center gap-x-1">
+            {prefix}
+            {from}
+            <ArrowRight
+              aria-label="换到"
+              className="h-3 w-3 shrink-0"
+              strokeWidth={2.75}
+            />
+            {to}
+          </span>
+        </Pill>
+      </span>
+    );
+
+  return (
+    <span
+      className="inline-flex min-w-0 max-w-full"
+      data-leikwan-main={off ? "offline" : "ok"}
+    >
+      {/* r5: the name leads the hover text — a long name is cut with 「…」
+          in the narrow 主入口 row (the IP never is). */}
+      <Pill
+        title={`${[to, host, off ? offlineText(g.mainEntryOfflineSince) : ""].filter(Boolean).join(" · ")}${hint}`}
+        tone={off ? LK.bad : g.mainEntryOutsideGroup ? LK.wait : LK.place}
+      >
+        {prefix}
+        {to}
+        {g.mainEntryOutsideGroup ? " · 不在入口组" : ""}
+        {off ? " · 离线" : ""}
+      </Pill>
+    </span>
+  );
+}
+
+/**
+ * Plan 370: 「入口域名 xxx.imgamer.top」 + its state. Admin: the arrow tag
+ * (where the name points, plan 376 r2) and a red ⚠ when the admin has to act
+ * (cap full / creating or re-pointing keeps failing). Users: their name and
+ * state only; nothing while it cannot be handed out (they keep the IP).
  */
 export function EntryDomainLine({
   ed,
   admin,
   bare,
   className = "",
+  mainNodeId,
 }: {
   ed?: LeiKwanEntryDomain | null;
   admin?: boolean;
   /** the row already says 「域名」 (H5 grant card field) */
   bare?: boolean;
   className?: string;
+  /** Plan 376 r2: the grant's 主入口 (arrow tag teal vs amber) */
+  mainNodeId?: number;
 }) {
   if (!ed) return null;
   if (!admin && !["pending", "ready", "paused"].includes(ed.state)) return null;
@@ -360,22 +527,15 @@ export function EntryDomainLine({
           {ed.domain}
         </span>
       )}
+      {ed.pointsTo && (
+        <PointerPill admin={admin} ed={ed} mainNodeId={mainNodeId} />
+      )}
       <Pill tone={tone}>
         {bad && admin && (
           <AlertTriangle className="-mt-px mr-0.5 inline" size={12} />
         )}
         {stateText}
       </Pill>
-      {admin && ed.pointsTo && (
-        <Pill
-          title={
-            ed.target ? `${ed.recordType || ""} → ${ed.target}` : undefined
-          }
-          tone={LK.place}
-        >
-          当前指向 {ed.pointsTo}
-        </Pill>
-      )}
       {admin && ed.attention && ed.state === "ready" && (
         <Pill title={ed.error || ""} tone={LK.bad}>
           <AlertTriangle className="-mt-px mr-0.5 inline" size={12} />
@@ -383,5 +543,96 @@ export function EntryDomainLine({
         </Pill>
       )}
     </span>
+  );
+}
+
+/** r3: 「MM-DD」 this year, else 「YYYY-MM-DD」 (the viewer's clock). */
+export function lkDay(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const md = `${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+
+  return d.getFullYear() === new Date().getFullYear()
+    ? md
+    : `${d.getFullYear()}-${md}`;
+}
+
+/**
+ * r3 (user 12-03 night): the entries the user may pick his own 主入口 from
+ * (admin card; only when there is more than the 主入口).
+ */
+export function AllowedEntriesPill({ g }: { g: LeiKwanGrant }) {
+  const list = g.allowedEntries || [];
+
+  if (list.length <= 1) return null;
+
+  return (
+    <span className="inline-flex max-w-full" data-leikwan-allowed={list.length}>
+      <Pill
+        title={`用户可以自己在这些入口里换主入口：${list.map((e) => e.name).join("、")}`}
+        tone={LK.place}
+      >
+        可自己换 {list.length} 个入口
+      </Pill>
+    </span>
+  );
+}
+
+/**
+ * r3 (user 12-03 night): 利群流量 used / granted and 到期 (the earlier of the
+ * account's and the grant's — 「先碰到哪个用哪个」, labelled 跟账号 / 跟授权) —
+ * the admin card's 限额 row, only what the grant sets itself. r4: users get
+ * the 「流量」 card instead (grant-card.tsx UserFlowCard).
+ */
+export function GrantLimitPills({ g }: { g: LeiKwanGrant }) {
+  const limit = g.flowLimitGb || 0;
+  const used = g.flowUsed || 0;
+  const ratio = limit > 0 ? used / (limit * 1024 ** 3) : 0;
+  const ex = g.expiry;
+  const showFlow = limit > 0;
+  const showExp = !!ex && (g.expireAt || 0) > 0;
+  const by =
+    ex?.by === "grant" ? "跟授权" : ex?.by === "account" ? "跟账号" : "";
+
+  return (
+    <>
+      {showFlow && (
+        <span className="inline-flex max-w-full" data-leikwan-lk-flow="">
+          <Pill
+            wrap
+            title={
+              limit > 0
+                ? `利群流量：已用 ${fmtBytes(used)}，授权 ${limit} GB（从上次重置算起；用完后利群转发暂停）`
+                : `利群流量：已用 ${fmtBytes(used)}，授权不限（总流量照常算）`
+            }
+            tone={ratio >= 1 ? LK.bad : ratio >= 0.8 ? LK.wait : LK.count}
+          >
+            {/* r4: the 限额 row says 利群 already — short label. */}
+            流量 {fmtBytes(used)}
+            {limit > 0 ? ` / ${limit} GB` : " · 不限"}
+          </Pill>
+        </span>
+      )}
+      {showExp && ex && (
+        <span
+          className="inline-flex max-w-full"
+          data-leikwan-expiry={ex.by || "none"}
+        >
+          <Pill
+            wrap
+            title={
+              ex.at
+                ? `利群汇聚到期：账号和利群授权先到期的那个算（现在是${ex.by === "grant" ? "利群授权" : "账号"}）${g.expireAt ? `；利群授权到 ${lkDay(g.expireAt)}` : ""}`
+                : "账号和利群授权都没有到期时间"
+            }
+            tone={ex.expired ? LK.bad : LK.count}
+          >
+            {ex.at
+              ? `${ex.expired ? "已到期" : "到期"} ${lkDay(ex.at)}${by ? ` · ${by}` : ""}`
+              : "到期 不限"}
+          </Pill>
+        </span>
+      )}
+    </>
   );
 }

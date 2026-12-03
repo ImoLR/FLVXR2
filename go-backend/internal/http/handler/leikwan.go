@@ -55,7 +55,14 @@ func (h *Handler) registerLeiKwan(mux *http.ServeMux) {
 			fn(w, r)
 		})
 	}
+	if leiKwanLabRoutes != nil { // plan 376: build tag leikwanlab only
+		leiKwanLabRoutes(h, mux)
+	}
 }
+
+// leiKwanLabRoutes is set only by the leikwanlab build tag (nil in release).
+var leiKwanLabRoutes func(h *Handler, mux *http.ServeMux)
+
 func leiKwanDecode(r *http.Request, v interface{}) error {
 	d := json.NewDecoder(io.LimitReader(r.Body, 16<<10))
 	d.DisallowUnknownFields()

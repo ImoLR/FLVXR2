@@ -175,7 +175,14 @@ type LKHostState struct {
 	// Plan 310: lkHostRttVersion when the forwards carry the client rtt
 	// (0 = older agent: no tag; 1 = rtt only, no 入口段 → no 端内).
 	Rtt int `json:"rtt,omitempty"`
+	// Plan 376: lkHostDrainVersion when the agent understands the sync's
+	// drain / watch lists (0 = older agent: the panel blocks instead).
+	Drain int `json:"drain,omitempty"`
 }
+
+// lkHostDrainVersion (LKHostState.Drain, plan 376): 1 = drain / watch ports,
+// new-connection counters (LKTraffic.New) and live connection counts.
+const lkHostDrainVersion = 1
 
 // LKManageStatus: what the agent did with the panel's wanted content.
 type LKManageStatus struct {
@@ -197,6 +204,16 @@ type LKTraffic struct {
 	Blocked []int               `json:"blocked,omitempty"`
 	Pending bool                `json:"pending,omitempty"` // table change waits for the window
 	Error   string              `json:"error,omitempty"`
+	// Plan 376: packets in conntrack state NEW per port (cumulative in this
+	// epoch), counted before any block / drain drop — on an open port these
+	// are new connections, on a closed one refused attempts.
+	New map[string]int64 `json:"new,omitempty"`
+	// Drained: ports that drop new connections only (established ones flow).
+	Drained []int `json:"drained,omitempty"`
+	// Live: established connections per drain / watch port (conntrack,
+	// remote sources only); LiveErr when the table could not be read.
+	Live    map[string]int `json:"live,omitempty"`
+	LiveErr string         `json:"liveErr,omitempty"`
 }
 
 // LeiKwanHostReport goes to the panel inside the system info, only when
@@ -255,6 +272,12 @@ type LeiKwanHostSync struct {
 	// NightOnly: restarts (logswitch), phone nft and counter-table changes
 	// only 02:00–06:00 TW (not 03:45–04:20); false = whenever needed.
 	NightOnly bool `json:"nightOnly,omitempty"`
+	// Plan 376 (agents with LKHostState.Drain ≥ 1): Drain = ports that refuse
+	// new connections but keep the established ones (an old 主入口 winding
+	// down); Watch = ports whose new / live connections the panel follows
+	// (an old 主入口 still open). Both apply at once, like Block.
+	Drain []int `json:"drain,omitempty"`
+	Watch []int `json:"watch,omitempty"`
 }
 
 // ------------------------------------------------------------ normalization

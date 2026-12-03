@@ -67,6 +67,8 @@ export interface LeiKwanEntryNode {
   offlineSince?: number;
   /** Plan 321: 电信 / 联通 / IPv6 of the entry's address (absent = none). */
   entryLabel?: { carrier?: string; ipv6?: boolean };
+  /** Plan 376: its agent winds an old 主入口 down by traffic (grant list). */
+  drain?: boolean;
 }
 
 /** Plan 295: what one 利群入口 can run (its learned profile files). */
@@ -259,17 +261,96 @@ export interface LeiKwanGrant {
   grace?: LeiKwanGrantGrace | null;
   // Plan 370: the user's fixed 利群 entry name (subs / links carry it).
   entryDomain?: LeiKwanEntryDomain | null;
+  // Plan 376: 「流量正在走」, old entries winding down, clients still dialing
+  // a closed entry (absent from older panels).
+  live?: LeiKwanGrantLive | null;
+  // Plan 376 r3: the entries the user may switch to himself (admin: ids;
+  // the user's own view: names, never an address) + canSwitch (> 1 entry).
+  allowedEntryNodeIds?: number[];
+  allowedEntries?: LeiKwanAllowedEntry[];
+  canSwitch?: boolean;
+  // Plan 376 r3: the grant's own 利群流量 cap (GB, 0 = 不限) and 到期 (ms,
+  // 0 = 跟账号); flowUsed = the user's 利群 bytes since his reset; expiry =
+  // the earlier of the account's and the grant's.
+  flowLimitGb?: number;
+  expireAt?: number;
+  flowUsed?: number;
+  expiry?: { at: number; by: "account" | "grant" | ""; expired?: boolean };
+  // r4: the account's traffic reset day (1–31, 0 = never) — 利群流量 resets
+  // with it (the 「周期」 line of the user's 流量 card).
+  flowResetDay?: number;
+}
+
+/** Plan 376 r3: one entry a user may pick as his own 主入口 (no address). */
+export interface LeiKwanAllowedEntry {
+  id: number;
+  name: string;
+  online: boolean;
+  main: boolean;
+  offlineSince?: number;
+  entryLabel?: { carrier?: string; ipv6?: boolean };
+  /** its agent winds an old 主入口 down by traffic */
+  drain?: boolean;
 }
 
 export interface LeiKwanGrantGrace {
   prevEntryNodeId: number;
   prevEntryName: string;
   changedAt: number;
-  /** 0 while dnsWait (the 3 min start once the name answers the new entry) */
+  /** 0 while dnsWait (the 3 min start once the name answers the new entry);
+   *  plan 376: 0 when it ends by traffic (byTraffic) */
   until: number;
   waitingSub: boolean;
   /** Plan 370: the entry name is being re-pointed to the new 主入口 */
   dnsWait?: boolean;
+  /** Plan 376: open until no new connection for 5 min (≥ 3 min, ≤ capAt) */
+  byTraffic?: boolean;
+  capAt?: number;
+  /** Plan 376 r2: the latest close of the old entry (open cap + drain cap) */
+  closeBy?: number;
+  /** Plan 376: afterwards the old entry keeps its established connections
+   *  until they end (false = older agent: closed outright) */
+  drainNext?: boolean;
+}
+
+/** Plan 376: one entry the grant's traffic flows through (last 5 min). */
+export interface LeiKwanLiveHost {
+  nodeId: number;
+  name: string;
+  bytes: number;
+  main: boolean;
+}
+
+/** Plan 376: an old 主入口 still open (grace) or winding down. */
+export interface LeiKwanLiveOld {
+  nodeId: number;
+  name: string;
+  /** open = new + established connections; draining = established only */
+  phase: "open" | "draining";
+  conns: number;
+  connsKnown: boolean;
+  since: number;
+  lastNew?: number;
+  byTraffic?: boolean;
+  /** Plan 376 r2: the latest moment it closes for this user (ms) */
+  closeBy?: number;
+}
+
+/** Plan 376: a client still dialing an entry closed for this user. */
+export interface LeiKwanLiveAttempt {
+  nodeId: number;
+  name: string;
+  /** refused attempts in the last 10 min */
+  count: number;
+  at: number;
+}
+
+export interface LeiKwanGrantLive {
+  /** the 主入口's counters are read (else no 「流量正在走」 tag) */
+  known: boolean;
+  traffic: LeiKwanLiveHost[];
+  old?: LeiKwanLiveOld[];
+  attempts?: LeiKwanLiveAttempt[];
 }
 
 /** Plan 370: 「入口域名」 of a grant (admin fields only on the admin views). */
@@ -280,9 +361,10 @@ export interface LeiKwanEntryDomain {
   reason?: string;
   /** ready, but the DNS still answers the previous 主入口 */
   repointing?: boolean;
-  // admin only
+  /** the entry the name answers now (r3: users too, by name) */
   pointsTo?: string;
   pointsToNodeId?: number;
+  // admin only
   recordType?: string;
   target?: string;
   error?: string;
@@ -1055,6 +1137,11 @@ export const saveLeiKwanGrant = (body: {
   mainEntryNodeId: number;
   backupLine: boolean;
   status?: number;
+  /** Plan 376 r3: entries the user may switch to himself (主入口 in it) */
+  allowedEntryNodeIds?: number[];
+  /** Plan 376 r3: 利群流量 GB (0 = 不限) / 到期 ms (0 = 跟账号) */
+  flowLimitGb?: number;
+  expireAt?: number;
 }) =>
   lk<{ grant: LeiKwanGrant; movedRules: number; warnings: string[] }>(
     "grant/save",
@@ -1116,6 +1203,11 @@ export const getLeiKwanPhonePlan = () => lk<PhonePlan>("phone/plan", {});
 // Plan 297: `phone` (im.gamer App only) also asks for phoneLimits.
 export const getLeiKwanRules = (userId = 0, phone?: LeiKwanPhoneReq) =>
   lkr<LeiKwanRuleList>("list", phone ? { userId, phone } : { userId });
+/** Plan 376 r3: the caller switches his own 主入口 (allowed entries only). */
+export const switchLeiKwanEntry = (mainEntryNodeId: number) =>
+  lkr<{ grant: LeiKwanGrant; movedRules: number }>("entry-switch", {
+    mainEntryNodeId,
+  });
 export const getLeiKwanRuleOptions = (userId = 0) =>
   lkr<LeiKwanRuleOptions>("options", { userId });
 export const createLeiKwanRule = (body: {

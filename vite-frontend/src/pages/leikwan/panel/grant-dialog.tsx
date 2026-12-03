@@ -9,7 +9,11 @@ import type {
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
-import { previewLeiKwanGrant, saveLeiKwanGrant } from "@/api/leikwan-line";
+import {
+  previewLeiKwanGrant,
+  saveLeiKwanGrant,
+  switchLeiKwanEntry,
+} from "@/api/leikwan-line";
 import { HelpTip, TipLabel, TipLines } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
@@ -20,6 +24,11 @@ import {
   ModalHeader,
 } from "@/shadcn-bridge/heroui/modal";
 import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
+import { Checkbox } from "@/shadcn-bridge/heroui/checkbox";
+import { DatePicker } from "@/shadcn-bridge/heroui/date-picker";
+import { DatePresets } from "@/shadcn-bridge/heroui/date-presets";
+import { Input } from "@/shadcn-bridge/heroui/input";
+import { calendarDateToTimestamp, timestampToCalendarDate } from "@/utils/date";
 import { EntryLabelPills } from "@/components/entry-label";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import { Pill } from "@/pages/landing/pill";
@@ -40,6 +49,7 @@ import {
   usePhoneCtx,
 } from "@/pages/leikwan/panel/phone-entry";
 import { LabeledSwitch, LK, QuotaPill } from "@/pages/leikwan/panel/shared";
+import { SwitchPills, TrafficPill } from "@/pages/leikwan/panel/live-switch";
 import { setPhoneEntry } from "@/utils/app-bridge";
 
 // Plan 266: grant the tunnel group 「利群汇聚」 to one user. The 主入口 is picked
@@ -71,6 +81,12 @@ import { setPhoneEntry } from "@/utils/app-bridge";
 // list opens inside the dialog (taller) and a bottom fade says how many
 // entries are still below. 「修改」 is gone: this
 // dialog (换主入口) is the only way to change a grant (主入口 + 备线).
+
+// Plan 376 r3 (user 12-03 night): the admin picks the entries the user may
+// switch to himself (multi-select, the 主入口 always in it) and the grant's
+// own 利群流量 / 到期; `self` = the same dialog on the user's page — his
+// allowed entries by name (never an address), no 备线 / preview / host
+// details, saved through the user's own entry-switch.
 
 export type LeiKwanGrantDialogMode = "grant" | "entry";
 
@@ -224,6 +240,7 @@ export function LeiKwanGrantDialog({
   presetPhone = false,
   onGoConnect,
   liveGrants,
+  self = false,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -253,10 +270,17 @@ export function LeiKwanGrantDialog({
   liveGrants?: LeiKwanGrant[];
   /** Plan 344: 「去连接」 → 入口机 → 手机本地 (App) */
   onGoConnect?: () => void;
+  /** r3: the user switches his own 主入口 (entries = his allowed ones) */
+  self?: boolean;
 }) {
   const [userId, setUserId] = useState("");
   const [entry, setEntry] = useState("");
   const [backupLine, setBackupLine] = useState(true);
+  // r3: entries the user may switch to himself besides the picked 主入口
+  // (when the stored set is more than the 主入口 it keeps the old one too).
+  const [extras, setExtras] = useState<number[]>([]);
+  const [flowGb, setFlowGb] = useState("0");
+  const [expireAt, setExpireAt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<LeiKwanGrantPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -293,11 +317,21 @@ export function LeiKwanGrantDialog({
               : "",
     );
     setBackupLine(grant ? grant.backupLine : true);
+    const limitsOf = (x?: LeiKwanGrant | null) => {
+      const ids = x?.allowedEntryNodeIds || [];
+
+      setExtras(ids.length > 1 ? ids : []);
+      setFlowGb(String(x?.flowLimitGb || 0));
+      setExpireAt(x?.expireAt || 0);
+    };
+
+    limitsOf(grant);
     // Plan 295: 「设为主入口…」 with one granted user picks that user.
     if (!grant && presetEntry !== undefined && grants?.length === 1) {
       setPicked(grants[0]);
       setUserId(String(grants[0].userId));
       setBackupLine(grants[0].backupLine);
+      limitsOf(grants[0]);
     }
   }, [
     isOpen,
@@ -311,6 +345,8 @@ export function LeiKwanGrantDialog({
   ]);
 
   const entryNode = entries.find((e) => String(e.id) === entry);
+  // Plan 376: the current 主入口's agent winds it down by traffic.
+  const oldDrains = !!entries.find((e) => e.id === g?.mainEntryNodeId)?.drain;
   const pickedPhone = phoneOn && entry === PHONE_KEY;
   const changedEntry =
     !!g && entry !== "" && String(g.mainEntryNodeId) !== entry && !pickedPhone;
@@ -334,7 +370,7 @@ export function LeiKwanGrantDialog({
   const previewPhone = pickedPhone && !phoneLocal;
 
   useEffect(() => {
-    if (!isOpen || !(changedEntry || previewPhone) || !g) {
+    if (self || !isOpen || !(changedEntry || previewPhone) || !g) {
       setPreview(null);
 
       return;
@@ -359,14 +395,21 @@ export function LeiKwanGrantDialog({
     return () => {
       live = false;
     };
-  }, [isOpen, changedEntry, entry, g, previewPhone, phoneReq?.warm]);
+  }, [isOpen, changedEntry, entry, g, previewPhone, phoneReq?.warm, self]);
 
   const pickUser = (id: string) => {
     const next = (grants || []).find((x) => String(x.userId) === id) || null;
 
     setPicked(next);
     setUserId(id);
-    if (next) setBackupLine(next.backupLine);
+    if (next) {
+      setBackupLine(next.backupLine);
+      const ids = next.allowedEntryNodeIds || [];
+
+      setExtras(ids.length > 1 ? ids : []);
+      setFlowGb(String(next.flowLimitGb || 0));
+      setExpireAt(next.expireAt || 0);
+    }
   };
 
   // Plan 297: 手机本地 picked, or back from it to the server 主入口 — the
@@ -410,7 +453,43 @@ export function LeiKwanGrantDialog({
     if (go) onGoConnect?.();
   };
 
+  // r3: the set sent with the grant — the picked 主入口 always in it; an
+  // entry that left the 利群入口 group (not listed, cannot be unticked) drops.
+  const allowedIds = Array.from(
+    new Set(
+      [
+        parseInt(entry, 10),
+        ...extras.filter((x) => entries.some((e) => e.id === x)),
+      ].filter((x) => x > 0),
+    ),
+  ).sort((a, b) => a - b);
+  const flowNum = Math.max(0, Math.floor(Number(flowGb) || 0));
+
+  // r3: the user's own switch (allowed entries only; same flow as the admin's).
+  const saveSelf = async () => {
+    const eid = parseInt(entry, 10);
+
+    if (!eid || !changedEntry) return;
+    setSaving(true);
+    const res = await switchLeiKwanEntry(eid);
+
+    setSaving(false);
+    if (res.code !== 0) {
+      toast.error(res.msg || "换主入口失败");
+
+      return;
+    }
+    toast.success(`主入口换到 ${entryNode?.name || ""}`);
+    onSaved();
+    onClose();
+  };
+
   const save = async () => {
+    if (self) {
+      await saveSelf();
+
+      return;
+    }
     if (phoneOn && (pickedPhone || (phoneLocal && !changedEntry))) {
       await savePhone();
 
@@ -429,6 +508,9 @@ export function LeiKwanGrantDialog({
       userId: uid,
       mainEntryNodeId: eid,
       backupLine,
+      allowedEntryNodeIds: allowedIds,
+      flowLimitGb: flowNum,
+      expireAt,
     });
 
     setSaving(false);
@@ -549,7 +631,11 @@ export function LeiKwanGrantDialog({
             label={
               <TipLabel
                 text="主入口"
-                tip="从节点分组「利群入口」里选；离线的入口不能选"
+                tip={
+                  self
+                    ? "管理员给你开了这几个入口，可以自己换；离线的入口不能选"
+                    : "从节点分组「利群入口」里选；离线的入口不能选"
+                }
               />
             }
             listboxVariant="grouped"
@@ -574,11 +660,12 @@ export function LeiKwanGrantDialog({
                       entry={e}
                     />
                   }
-                  textValue={`${e.name} · ${e.host}`}
+                  textValue={self ? e.name : `${e.name} · ${e.host}`}
                 >
                   {/* The list shows textValue; 客户端未检测到 is on line 2 and
-                      电信 / 联通 / IPv6 under the select (plan 350). */}
-                  {`${e.name} · ${e.host}`}
+                      电信 / 联通 / IPv6 under the select (plan 350). r3: the
+                      user's own dialog shows names only (no address). */}
+                  {self ? e.name : `${e.name} · ${e.host}`}
                 </SelectItem>
               )),
             ]}
@@ -600,8 +687,29 @@ export function LeiKwanGrantDialog({
           )}
           {/* Plan 370: the user's fixed 利群 entry name (admin view). */}
           {liveG?.entryDomain && !pickedPhone && (
-            <EntryDomainLine admin className="-mt-1" ed={liveG.entryDomain} />
+            <EntryDomainLine
+              admin={!self}
+              className="-mt-1"
+              ed={liveG.entryDomain}
+              mainNodeId={liveG.mainEntryNodeId}
+            />
           )}
+          {/* Plan 376: where the user's traffic goes now, old entries
+              winding down, a client dialing a closed entry. */}
+          {liveG &&
+            !pickedPhone &&
+            (!!liveG.live?.known ||
+              !!liveG.live?.old?.length ||
+              !!liveG.live?.attempts?.length) && (
+              <div
+                className="-mt-1 flex flex-wrap items-center gap-1"
+                data-leikwan-dialog-live=""
+              >
+                {/* r3: variant B — one 「»»» X」 chip per entry with traffic. */}
+                <TrafficPill live={liveG.live} />
+                <SwitchPills withOpen g={liveG} />
+              </div>
+            )}
           {pickedPhone && (
             <div
               className="-mt-2 flex flex-wrap items-center gap-1"
@@ -674,7 +782,9 @@ export function LeiKwanGrantDialog({
           {entryOffline && !changedEntry && (
             <p className="-mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:bg-red-400/15 dark:text-red-300">
               现在的主入口 {entryNode?.name}{" "}
-              离线：这个用户的利群转发连不上，换到一台在线的入口即可。
+              {self
+                ? "离线：你的利群转发连不上，换到一台在线的入口即可。"
+                : "离线：这个用户的利群转发连不上，换到一台在线的入口即可。"}
             </p>
           )}
           {changedEntry && named && (
@@ -683,33 +793,53 @@ export function LeiKwanGrantDialog({
               data-leikwan-entry-change="named"
             >
               入口域名会自动改指到新入口，客户端不用改；
-              {entryLock
-                ? "旧入口 3 分钟后停用。"
-                : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
+              {!entryLock
+                ? "旧入口暂时不会停用（设置里「只开主入口」没开）。"
+                : oldDrains
+                  ? "旧入口用完再关：5 分钟没有新连接后不再接新连接，已有连接用完就关（最长各 2 小时，到点一定关闭），正在用的不会断。"
+                  : "旧入口 3 分钟后停用。"}
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
                   lines={[
-                    `这个用户的订阅和链接里，利群入口都是 ${liveG?.entryDomain?.domain || "入口域名"}。换主入口只把它改指到 ${entryNode?.name || "新入口"}（约 1 分钟生效），客户端和分流都不用动，也不用刷新订阅。`,
+                    `${self ? "你" : "这个用户"}的订阅和链接里，利群入口都是 ${liveG?.entryDomain?.domain || "入口域名"}。换主入口只把它改指到 ${entryNode?.name || "新入口"}（约 1 分钟生效），客户端和分流都不用动，也不用刷新订阅。`,
                     entryLock &&
-                      `域名改好后，旧入口 ${g?.mainEntryName || ""} 再保留 3 分钟，然后停用。`,
+                      (oldDrains
+                        ? `域名改好后，旧入口 ${g?.mainEntryName || ""} 至少保留 3 分钟；5 分钟没有新连接后不再接新连接，已有连接都结束后停用（最长各 2 小时）。`
+                        : `域名改好后，旧入口 ${g?.mainEntryName || ""} 再保留 3 分钟，然后停用。`),
+                    entryLock &&
+                      oldDrains &&
+                      "运营商 DNS 和客户端会缓存旧地址，一般几分钟，有的客户端要断开重连才换。",
                   ]}
                 />
               </HelpTip>
             </p>
           )}
-          {changedEntry && !named && (
+          {changedEntry && !named && self && (
+            <p
+              className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
+              data-leikwan-entry-change="ip-self"
+            >
+              你的 {g?.ruleCount || 0} 条利群转发会改走 {entryNode?.name}
+              ，刷新订阅或重新复制链接即可。
+              {!entryLock
+                ? "旧入口暂时不会停用。"
+                : `旧入口 ${g?.mainEntryName || ""} 保留到你刷新任一订阅（最多 3 分钟），然后停用。`}
+            </p>
+          )}
+          {changedEntry && !named && !self && (
             <p className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
               {g?.ruleCount || 0} 条利群转发的地址改成 {entryNode?.host}
               :端口，用户刷新订阅或重新复制链接即可。
-              {entryLock
-                ? `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），然后停用。`
-                : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
+              {!entryLock
+                ? "旧入口暂时不会停用（设置里「只开主入口」没开）。"
+                : // r2 (user 12-03): IP-sub users never drain — cut as before.
+                  `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），然后停用。`}
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
                   lines={[
                     `换主入口后，这个用户所有利群转发的地址都改成 ${entryNode?.host || ""}:端口 （共 ${g?.ruleCount || 0} 条）。利群那边不用改；用户刷新订阅或重新复制链接即可。`,
                     entryLock &&
-                      `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟），然后停用。`,
+                      `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟），然后停用（订阅里是 IP 的用户不按流量收尾）。`,
                   ]}
                 />
               </HelpTip>
@@ -722,30 +852,117 @@ export function LeiKwanGrantDialog({
               ruleCount={g?.ruleCount || 0}
             />
           )}
-          <div className="rounded-xl border border-divider p-3">
-            <div className="flex items-center gap-1">
-              <LabeledSwitch
-                isSelected={backupLine}
-                onValueChange={setBackupLine}
-              >
-                备线 {backupLine ? "开" : "关"}
-              </LabeledSwitch>
-              <HelpTip label="备线">
-                <TipLines
-                  lines={[
-                    "开：这个用户的每条利群转发都自动带一条备线（每条专线自己设的备线隧道，到同一落地）；日志快切时走它，经主入口转发，用户地址不变。",
-                    "关：自动备线删掉（导入时链接的现有备线不动）。",
-                  ]}
-                />
-              </HelpTip>
+          {!self && (
+            <div className="rounded-xl border border-divider p-3">
+              <div className="flex items-center gap-1">
+                <LabeledSwitch
+                  isSelected={backupLine}
+                  onValueChange={setBackupLine}
+                >
+                  备线 {backupLine ? "开" : "关"}
+                </LabeledSwitch>
+                <HelpTip label="备线">
+                  <TipLines
+                    lines={[
+                      "开：这个用户的每条利群转发都自动带一条备线（每条专线自己设的备线隧道，到同一落地）；日志快切时走它，经主入口转发，用户地址不变。",
+                      "关：自动备线删掉（导入时链接的现有备线不动）。",
+                    ]}
+                  />
+                </HelpTip>
+              </div>
+              {/* Plan 346: the consequence stays visible when it applies. */}
+              {!!g?.backupLine && !backupLine && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                  关掉后保存会删掉自动备线
+                </p>
+              )}
             </div>
-            {/* Plan 346: the consequence stays visible when it applies. */}
-            {!!g?.backupLine && !backupLine && (
-              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-                关掉后保存会删掉自动备线
-              </p>
-            )}
-          </div>
+          )}
+          {/* r3 (user 12-03 night): the entries the user may switch to
+              himself — the 主入口 is always one of them. */}
+          {!self && !pickedPhone && entries.length > 1 && (
+            <div
+              className="space-y-2 rounded-xl border border-divider p-3"
+              data-leikwan-allowed-pick=""
+            >
+              <div className="flex items-center gap-1 text-sm font-medium">
+                用户可以自己换的入口
+                <HelpTip label="可用入口">
+                  <TipLines
+                    lines={[
+                      "勾上的入口，用户可以在自己的利群汇聚页里换主入口（同样的保留 → 收尾 → 关闭流程，用户看不到 IP）。",
+                      "主入口一定在里面；只勾主入口 = 用户不能自己换。",
+                    ]}
+                  />
+                </HelpTip>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {entries.map((e) => {
+                  const isMain = String(e.id) === entry;
+
+                  return (
+                    <Checkbox
+                      key={e.id}
+                      data-leikwan-allowed-entry={e.id}
+                      isDisabled={isMain}
+                      isSelected={isMain || extras.includes(e.id)}
+                      onValueChange={(on) =>
+                        setExtras((cur) =>
+                          on
+                            ? Array.from(new Set([...cur, e.id]))
+                            : cur.filter((x) => x !== e.id),
+                        )
+                      }
+                    >
+                      {e.name}
+                      {isMain ? "（主入口）" : ""}
+                      {!e.online ? " · 离线" : ""}
+                    </Checkbox>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {/* r3: the grant's own 利群流量 / 到期 (whichever limit comes first). */}
+          {!self && !pickedPhone && (
+            <div
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+              data-leikwan-grant-limits=""
+            >
+              <Input
+                description="0 = 不限；用完后利群转发暂停，随用户流量重置"
+                label="利群流量 (GB)"
+                min="0"
+                type="number"
+                value={flowGb}
+                variant="bordered"
+                onChange={(e) =>
+                  setFlowGb(e.target.value.replace(/[^0-9]/g, ""))
+                }
+              />
+              <DatePicker
+                showMonthAndYearPickers
+                description="不填 = 跟账号；账号和授权谁先到期按谁"
+                label="利群授权到期"
+                permanentLabel="跟账号到期"
+                value={timestampToCalendarDate(expireAt > 0 ? expireAt : null)}
+                onChange={(d) =>
+                  setExpireAt(calendarDateToTimestamp(d, true) || 0)
+                }
+              >
+                <DatePresets
+                  presets={[
+                    { label: "1 月后", offsetDays: 30 },
+                    { label: "3 月后", offsetDays: 90 },
+                    { label: "6 月后", offsetDays: 180 },
+                    { label: "1 年后", offsetDays: 365 },
+                    { label: "跟账号", value: 0 },
+                  ]}
+                  onChange={(ts) => setExpireAt(ts)}
+                />
+              </DatePicker>
+            </div>
+          )}
           {!entryTitle && (
             <div className="flex flex-wrap items-center gap-1.5">
               <QuotaPill quota={quota} />
@@ -766,18 +983,24 @@ export function LeiKwanGrantDialog({
           </Button>
           <Button
             color="success"
-            isDisabled={entryOffline && changedEntry}
+            isDisabled={
+              (entryOffline && changedEntry) || (self && !changedEntry)
+            }
             isLoading={saving}
             variant="flat"
             onPress={() => void save()}
           >
-            {changedEntry
-              ? "保存，换主入口"
-              : phoneSwitch
-                ? pickedPhone
-                  ? "保存，换到手机本地"
-                  : `保存，换回 ${g?.mainEntryName || "主入口"}`
-                : "保存授权"}
+            {self
+              ? changedEntry
+                ? `换到 ${entryNode?.name || ""}`
+                : "选一个入口"
+              : changedEntry
+                ? "保存，换主入口"
+                : phoneSwitch
+                  ? pickedPhone
+                    ? "保存，换到手机本地"
+                    : `保存，换回 ${g?.mainEntryName || "主入口"}`
+                  : "保存授权"}
           </Button>
         </ModalFooter>
       </ModalContent>

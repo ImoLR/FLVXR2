@@ -130,10 +130,11 @@ func TestLeiKwanGraceLightPass(t *testing.T) {
 		t.Fatalf("pass inside the grace: pushes %d prev %d", pushes, lkGracePrev(t, r))
 	}
 
-	// 3 min + 1 s after the change: the next light pass ends it and pushes.
+	// 3 min + 1 s after the change: the next light pass ends it and pushes
+	// (plan 376: the pass decides — until it runs the old entry stays open).
 	lkGraceSet(t, r, time.Now().Add(-lkEntryGrace-time.Second).UnixMilli())
-	if b := lkGraceBlocks(t, h, 58); !b[20001] {
-		t.Fatalf("58 after 3 min (gen view): %v", b)
+	if b := lkGraceBlocks(t, h, 58); b[20001] {
+		t.Fatalf("58 after 3 min before the pass (gen view): %v", b)
 	}
 	if !h.leiKwanLightPass(time.Now()) || pushes != 1 || lkGracePrev(t, r) != 0 {
 		t.Fatalf("pass after 3 min: pushes %d prev %d", pushes, lkGracePrev(t, r))

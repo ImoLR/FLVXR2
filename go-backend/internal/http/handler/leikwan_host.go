@@ -151,6 +151,8 @@ type lkStateView struct {
 	Forwards      []lkForwardView `json:"forwards"`
 	// Plan 310: 1 = the forwards carry rttTcp / rttUdp (0 = older agent).
 	Rtt int `json:"rtt,omitempty"`
+	// Plan 376: 1 = the agent drains (sync drain / watch, new / live counts).
+	Drain int `json:"drain,omitempty"`
 }
 type lkManageView struct {
 	Manage  bool              `json:"manage"`
@@ -169,6 +171,12 @@ type lkTrafficView struct {
 	Blocked []int               `json:"blocked,omitempty"`
 	Pending bool                `json:"pending,omitempty"`
 	Error   string              `json:"error,omitempty"`
+	// Plan 376: new-state packets per port (before any drop), drained ports,
+	// established connections on drain / watch ports.
+	New     map[string]int64 `json:"new,omitempty"`
+	Drained []int            `json:"drained,omitempty"`
+	Live    map[string]int   `json:"live,omitempty"`
+	LiveErr string           `json:"liveErr,omitempty"`
 }
 type lkHostReport struct {
 	V       int            `json:"v"`
@@ -224,6 +232,11 @@ type lkSync struct {
 	// entry hosts only 02:00–06:00 TW. Off by default (user 11-17: the 利群入口
 	// machines carry no business yet).
 	NightOnly bool `json:"nightOnly,omitempty"`
+	// Plan 376 (only to agents with state.drain ≥ 1): Drain = ports that
+	// refuse new connections but keep the established ones (an old 主入口
+	// winding down); Watch = an old 主入口 still open (new / live counts).
+	Drain []int `json:"drain,omitempty"`
+	Watch []int `json:"watch,omitempty"`
 }
 
 // ---- normalization (identical to the agent) ----
@@ -398,16 +411,25 @@ type lkGen struct {
 	mainEntry map[int64]int64
 	// Plan 272 「只开主入口」: user → the old 主入口 still open in its grace.
 	graceEntry map[int64]int64
+	// Plan 376: user → earlier 主入口 winding down (new connections refused).
+	drainEntry map[int64]map[int64]bool
 }
 
 func (h *Handler) newLKGen() (*lkGen, error) {
-	g := &lkGen{lines: map[int64]model.LeiKwanLine{}, backups: map[int64]string{}, byAddr: map[string]int64{}, keys: map[int64]*lkKeyEntry{}, protoOK: map[int64]bool{}, blocked: map[int64]bool{}, mainEntry: map[int64]int64{}, graceEntry: map[int64]int64{}}
+	g := &lkGen{lines: map[int64]model.LeiKwanLine{}, backups: map[int64]string{}, byAddr: map[string]int64{}, keys: map[int64]*lkKeyEntry{}, protoOK: map[int64]bool{}, blocked: map[int64]bool{}, mainEntry: map[int64]int64{}, graceEntry: map[int64]int64{}, drainEntry: map[int64]map[int64]bool{}}
 	if grants, err := h.repo.ListLeiKwanGrants(); err == nil {
-		now := time.Now()
 		for _, gr := range grants {
 			g.mainEntry[gr.UserID] = gr.MainEntryNodeID
-			if lkGraceOpen(gr, now) { // plan 370: held while the entry name re-points
+			if lkGraceOpen(gr) { // plan 370: held while the entry name re-points
 				g.graceEntry[gr.UserID] = gr.PrevEntryNodeID
+			}
+			for _, it := range lkParseDrains(gr.EntryDrains) {
+				if it.Node != gr.MainEntryNodeID && it.Node != gr.PrevEntryNodeID {
+					if g.drainEntry[gr.UserID] == nil {
+						g.drainEntry[gr.UserID] = map[int64]bool{}
+					}
+					g.drainEntry[gr.UserID][it.Node] = true
+				}
 			}
 		}
 	}
@@ -1085,31 +1107,69 @@ func (h *Handler) leiKwanHostSyncPayload(host *model.LeiKwanHost, g *lkGen) (lkS
 	if s.Manage {
 		s.Desired = d
 	}
-	s.Block = g.blockFor(host.NodeID)
+	// Plan 376: drain / watch only to an agent that understands them (an
+	// older one gets the old entry blocked, as before).
+	s.Block, s.Drain, s.Watch = g.portsFor(host.NodeID, lkReportDrain(host.Report) >= 1)
 	return s, d, nil
 }
 
-// blockFor: the 利群 ports this entry host drops (quota / expiry blocks on
-// every host; plan 272 「只开主入口」 per host).
-func (g *lkGen) blockFor(nodeID int64) []int {
-	out := []int{}
+// portsFor: the 利群 ports this entry host drops (block: quota / expiry on
+// every host; plan 272 「只开主入口」 per host), drains (plan 376: an earlier
+// 主入口 winding down; blocked instead when the agent cannot drain) and
+// watches (the old 主入口 still open in its grace).
+func (g *lkGen) portsFor(nodeID int64, drainOK bool) (block, drain, watch []int) {
+	block = []int{}
 	for _, x := range g.rules {
-		if (g.blocked[x.ID] || g.entryLocked(x, nodeID)) && x.ListenPort > 0 {
-			out = append(out, x.ListenPort)
+		if x.ListenPort <= 0 {
+			continue
+		}
+		st := lkPortOpen
+		if !g.blocked[x.ID] {
+			st = g.entryState(x, nodeID)
+		}
+		switch {
+		case g.blocked[x.ID] || st == lkPortBlock:
+			block = append(block, x.ListenPort)
+		case st == lkPortDrain && drainOK:
+			drain = append(drain, x.ListenPort)
+		case st == lkPortDrain:
+			block = append(block, x.ListenPort)
+		case st == lkPortWatch && drainOK:
+			watch = append(watch, x.ListenPort)
 		}
 	}
-	sort.Ints(out)
-	return out
+	sort.Ints(block)
+	sort.Ints(drain)
+	sort.Ints(watch)
+	return block, drain, watch
+}
+
+// blockFor: the ports blocked on this host for an agent without drain.
+func (g *lkGen) blockFor(nodeID int64) []int {
+	b, _, _ := g.portsFor(nodeID, false)
+	return b
 }
 
 // LeiKwanHostBlockPorts: what LeiKwanHostSync would block on this host now
 // (tests, diagnostics; no push, no rev change).
 func (h *Handler) LeiKwanHostBlockPorts(nodeID int64) ([]int, error) {
+	b, _, _, err := h.LeiKwanHostSyncPorts(nodeID)
+	return b, err
+}
+
+// LeiKwanHostSyncPorts (plan 376): block / drain / watch of this host now,
+// by its agent's stored report (tests, diagnostics).
+func (h *Handler) LeiKwanHostSyncPorts(nodeID int64) (block, drain, watch []int, err error) {
 	g, err := h.newLKGen()
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	return g.blockFor(nodeID), nil
+	drainOK := false
+	if host, err := h.repo.GetLeiKwanHost(nodeID); err == nil && host != nil {
+		drainOK = lkReportDrain(host.Report) >= 1
+	}
+	block, drain, watch = g.portsFor(nodeID, drainOK)
+	return block, drain, watch, nil
 }
 
 // lkEntryGrace: how long the old 主入口 stays open after a change when the
@@ -1123,14 +1183,33 @@ const lkEntryGrace = 3 * time.Minute
 // or the previous 主入口 during its grace. Plan 366: admins are held like
 // every user (plan 297's admin exemption is gone).
 func (g *lkGen) entryLocked(x model.LeiKwanRule, nodeID int64) bool {
+	st := g.entryState(x, nodeID)
+	return st == lkPortBlock || st == lkPortDrain
+}
+
+// Port states on one 利群入口 host (plan 376).
+const (
+	lkPortOpen  = iota // the 主入口, lock off, 「所有利群入口都可用」…
+	lkPortWatch        // the old 主入口 in its grace: open, counted
+	lkPortDrain        // an earlier 主入口 winding down: new connections refused
+	lkPortBlock        // closed both ways
+)
+
+func (g *lkGen) entryState(x model.LeiKwanRule, nodeID int64) int {
 	if !g.global.EntryLock || x.AllEntries == 1 {
-		return false
+		return lkPortOpen
 	}
 	main := g.mainEntry[x.UserID]
 	if main <= 0 || main == nodeID {
-		return false
+		return lkPortOpen
 	}
-	return g.graceEntry[x.UserID] != nodeID
+	if g.graceEntry[x.UserID] == nodeID {
+		return lkPortWatch
+	}
+	if g.drainEntry[x.UserID][nodeID] {
+		return lkPortDrain
+	}
+	return lkPortBlock
 }
 
 // leiKwanHostPush sends one host its LeiKwanHostSync and ingests the answer.
@@ -1195,6 +1274,12 @@ func (h *Handler) ReconcileLeiKwanBlocks() { h.leiKwanReconcileBlocks() }
 // leiKwanHostIngest stores an agent report (system info or sync answer),
 // refreshes the step-1 host status and bills the traffic counters.
 func (h *Handler) leiKwanHostIngest(nodeID int64, raw json.RawMessage) {
+	h.leiKwanHostIngestAt(nodeID, raw, time.Now())
+}
+
+// leiKwanHostIngestAt: leiKwanHostIngest with the panel clock given (plan
+// 376: the counter observation is timed by it; tests set it).
+func (h *Handler) leiKwanHostIngestAt(nodeID int64, raw json.RawMessage, at time.Time) {
 	if h == nil || h.repo == nil || len(raw) == 0 {
 		return
 	}
@@ -1218,8 +1303,11 @@ func (h *Handler) leiKwanHostIngest(nodeID int64, raw json.RawMessage) {
 	now := time.Now().UnixMilli()
 	trimmed := rep
 	if rep.Traffic != nil {
-		// Keep the table state for the UI; the counters live in counters/epoch.
-		trimmed.Traffic = &lkTrafficView{Epoch: rep.Traffic.Epoch, Blocked: rep.Traffic.Blocked, Pending: rep.Traffic.Pending, Error: rep.Traffic.Error, Ports: map[string][2]int64{}}
+		// Keep the table state for the UI; the counters live in counters/epoch
+		// (plan 376: new / live counts in memory, lkObs).
+		trimmed.Traffic = &lkTrafficView{Epoch: rep.Traffic.Epoch, Blocked: rep.Traffic.Blocked, Pending: rep.Traffic.Pending, Error: rep.Traffic.Error, Ports: map[string][2]int64{},
+			Drained: rep.Traffic.Drained, LiveErr: rep.Traffic.LiveErr}
+		h.leiKwanObsIngest(nodeID, &rep, at)
 	}
 	stored, _ := json.Marshal(trimmed)
 	_ = h.repo.SaveLeiKwanHostReport(nodeID, string(stored), now)
@@ -1354,18 +1442,18 @@ func (h *Handler) runLeiKwanHostLoop(ctx context.Context) {
 			time.Sleep(2 * time.Second) // let a burst of edits settle
 		}
 		h.leiKwanReconcileBlocks()
-		h.leiKwanExpireGrace(time.Now())
+		h.leiKwanEntryPhasePass(time.Now())
 		h.leiKwanPushEntryHosts()
 	}
 }
 
-// leiKwanLightPass is the 1-min pass: block states (plan 276) and, plan 364,
-// a 换主入口 grace (3 min) that ran out closes the old 主入口 within a minute
-// (the hosts get their sync now, not at the next 5-min full pass). True when
-// the hosts were pushed.
+// leiKwanLightPass is the 1-min pass: block states (plan 276) and the old
+// 主入口 phases (plan 364 → 376: open → draining → closed, by traffic or the
+// clock) — a step pushes the hosts now, not at the next 5-min full pass.
+// True when the hosts were pushed.
 func (h *Handler) leiKwanLightPass(now time.Time) bool {
 	h.leiKwanReconcileBlocks()
-	if h.leiKwanExpireGrace(now) == 0 {
+	if h.leiKwanEntryPhasePass(now) == 0 {
 		return false
 	}
 	lkPushEntryHosts(h)
@@ -1374,27 +1462,6 @@ func (h *Handler) leiKwanLightPass(now time.Time) bool {
 
 // lkPushEntryHosts: test hook (the push needs live agents).
 var lkPushEntryHosts = (*Handler).leiKwanPushEntryHosts
-
-// leiKwanExpireGrace (plan 272, 364) ends the 换主入口 graces older than
-// lkEntryGrace (a sub pull ends them sooner). Idle cost: one LIMIT 1 read; the
-// UPDATE only runs when a grace ran out. Returns how many ended.
-func (h *Handler) leiKwanExpireGrace(now time.Time) int64 {
-	if h == nil || h.repo == nil {
-		return 0
-	}
-	cutoff := now.Add(-lkEntryGrace).UnixMilli()
-	if due, err := h.repo.HasExpiredLeiKwanGrantGrace(cutoff); err != nil || !due {
-		return 0
-	}
-	n, err := h.repo.ExpireLeiKwanGrantGrace(cutoff)
-	if err != nil {
-		return 0
-	}
-	if n > 0 {
-		log.Printf("利群：%d 个用户的旧主入口宽限已满 %d 分钟，旧入口停用", n, int(lkEntryGrace/time.Minute))
-	}
-	return n
-}
 
 // leiKwanPushEntryHosts sends every online 利群入口 host its sync now.
 func (h *Handler) leiKwanPushEntryHosts() {

@@ -193,18 +193,33 @@ func (h *Handler) leiKwanEntryUses(ids map[int64]bool) (map[int64][]string, map[
 		}
 		return "（专线 " + strings.Join(names, "、") + "）"
 	}
-	graceFrom := time.Now().Add(-lkEntryGrace).UnixMilli()
+	caps := h.leiKwanDrainCaps() // plan 376
 	for _, g := range grants {
 		if ids[g.MainEntryNodeID] {
 			uses[g.MainEntryNodeID] = append(uses[g.MainEntryNodeID], userLabel(g.UserID)+linesOf(g.UserID)+"的主入口")
 		}
-		if g.PrevEntryNodeID > 0 && g.PrevEntryNodeID != g.MainEntryNodeID && ids[g.PrevEntryNodeID] && (g.EntryChangedAt >= graceFrom || g.EntryDNSWait == 1) {
+		if lkGraceOpen(g) && ids[g.PrevEntryNodeID] {
 			// Plan 364: the grace is 3 min — the clock time alone reads better.
-			until := "宽限到 " + time.UnixMilli(g.EntryChangedAt+lkEntryGrace.Milliseconds()).In(time.FixedZone("UTC+8", 8*3600)).Format("15:04")
-			if g.EntryDNSWait == 1 {
-				until = "入口域名改指后再保留 3 分钟" // plan 370
+			until := "宽限到 " + lkTW(g.EntryChangedAt+lkEntryGrace.Milliseconds())
+			switch {
+			case g.EntryDNSWait == 1:
+				until = "入口域名改指后再按流量收尾" // plan 370
+				if !caps[g.PrevEntryNodeID] {
+					until = "入口域名改指后再保留 3 分钟"
+				}
+			case h.lkGraceByTraffic(g, caps):
+				// Plan 376: no fixed end — open until no new connection for 5 min;
+				// r2: it always closes in the end (open cap + drain cap).
+				until = "保留中，5 分钟没有新连接后只保留已有连接，最晚 " + lkTW(g.EntryChangedAt+(lkOpenCap+lkDrainCap).Milliseconds()) + " 关闭"
 			}
+			// r2 (user 12-03): an IP-sub grant's old entry is cut at the end of
+			// its grace (no 「之后只保留已有连接」).
 			uses[g.PrevEntryNodeID] = append(uses[g.PrevEntryNodeID], userLabel(g.UserID)+"换主入口后的旧入口（"+until+"）")
+		}
+		for _, it := range lkParseDrains(g.EntryDrains) {
+			if it.Node != g.MainEntryNodeID && it.Node != g.PrevEntryNodeID && ids[it.Node] {
+				uses[it.Node] = append(uses[it.Node], userLabel(g.UserID)+"换主入口后的旧入口（只保留已有连接，用完或最晚 "+lkTW(it.Since+lkDrainCap.Milliseconds())+" 停用）")
+			}
 		}
 		if g.BackupEntryNodeID > 0 && ids[g.BackupEntryNodeID] {
 			uses[g.BackupEntryNodeID] = append(uses[g.BackupEntryNodeID], userLabel(g.UserID)+"的备用入口")
@@ -450,4 +465,9 @@ func (h *Handler) nodePageGroupsSave(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) registerNodePageGroups(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/node/groups", h.nodePageGroupsGet)
 	mux.HandleFunc("/api/v1/node/groups/save", h.nodePageGroupsSave)
+}
+
+// lkTW: 「15:04」 in 台湾 time (UTC+8) for the node-group 利群 notes.
+func lkTW(ms int64) string {
+	return time.UnixMilli(ms).In(time.FixedZone("UTC+8", 8*3600)).Format("15:04")
 }

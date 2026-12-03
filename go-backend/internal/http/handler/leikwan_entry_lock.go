@@ -8,6 +8,7 @@ package handler
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"sync"
@@ -76,9 +77,26 @@ func (h *Handler) leiKwanSubPulled(userID int64, now time.Time) {
 	if !h.lkThrottle.allow("pull:"+strconv.FormatInt(userID, 10), now, time.Minute) {
 		return
 	}
-	if ended, err := h.repo.EndLeiKwanGrantGrace(userID, now.UnixMilli()); err == nil && ended {
+	if h.leiKwanEndGraceOnPull(userID, now) {
 		h.leiKwanHostKick()
 	}
+}
+
+// leiKwanEndGraceOnPull (plans 272 / 376 r2): an IP-sub owner pulled the
+// new address — the old entry is closed outright (user 12-03: IP-sub grants
+// never drain; only named grants wind an old entry down by traffic). Any
+// draining entries of the grant stay as they are.
+func (h *Handler) leiKwanEndGraceOnPull(userID int64, now time.Time) bool {
+	g, err := h.repo.GetLeiKwanGrant(userID)
+	if err != nil || g == nil || g.PrevEntryNodeID <= 0 || g.EntryDNSWait == 1 || g.EntryChangedAt >= now.UnixMilli() {
+		return false
+	}
+	ok, err := h.repo.SetLeiKwanGrantEntryPhase(g.ID, g.MainEntryNodeID, g.PrevEntryNodeID, g.EntryDrains, 0, g.EntryDrains)
+	if err != nil || !ok {
+		return false
+	}
+	log.Printf("利群：用户 %d 刷新了订阅，旧主入口 #%d 停用", userID, g.PrevEntryNodeID)
+	return true
 }
 
 // leiKwanSubsChanged: the user's 利群 links changed (主入口, rules, landing):

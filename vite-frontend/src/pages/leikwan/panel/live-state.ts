@@ -24,10 +24,12 @@ const LK_LIVE_END_SLACK_MS = 1_500;
 
 type Grants = readonly (LeiKwanGrant | null | undefined)[];
 
-/** A grant whose hints change by themselves (grace / pending / re-pointing). */
+/** A grant whose hints change by themselves (grace / pending / re-pointing;
+ *  plan 376: an old entry winding down, a client dialing a closed entry). */
 export function lkGrantTransitional(g?: LeiKwanGrant | null): boolean {
   if (!g) return false;
   if (g.grace) return true;
+  if (g.live?.old?.length || g.live?.attempts?.length) return true;
   const ed = g.entryDomain;
 
   return (
@@ -60,7 +62,7 @@ function lkLiveState(gs: Grants, prev?: LiveState): LiveState {
     .filter(lkGrantTransitional)
     .map(
       (g) =>
-        `${g!.id}:${g!.grace ? `${g!.grace.dnsWait ? 1 : 0}${g!.grace.until}` : "-"}:${g!.entryDomain?.state || ""}${g!.entryDomain?.repointing ? "r" : ""}`,
+        `${g!.id}:${g!.grace ? `${g!.grace.dnsWait ? 1 : 0}${g!.grace.until}` : "-"}:${g!.entryDomain?.state || ""}${g!.entryDomain?.repointing ? "r" : ""}:${(g!.live?.old || []).map((o) => `${o.nodeId}${o.phase}`).join("")}:${(g!.live?.attempts || []).map((a) => a.nodeId).join("")}`,
     )
     .join(",");
 

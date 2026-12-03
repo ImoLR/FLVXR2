@@ -53,6 +53,7 @@ func lkFixture(t *testing.T, host string) *lkHostManager {
 		return nil, os.ErrNotExist
 	}
 	m.segDump = func([]int) ([]lkSegSock, error) { return nil, nil } // plan 310 r3: no real connection table
+	m.ctLive = func([]int) (map[int]int, error) { return nil, nil }   // plan 376: no real conntrack table
 	return m
 }
 
@@ -391,8 +392,12 @@ func TestLeiKwanTrafficTable(t *testing.T) {
 			t.Errorf("script lacks %q:\n%s", s, script)
 		}
 	}
-	if strings.Index(script, "drop") > strings.Index(script, "counter name") {
-		t.Errorf("block must come before counting")
+	if strings.Index(script, "drop") > strings.Index(script, "counter name \"u") {
+		t.Errorf("block must come before the byte counters")
+	}
+	// Plan 376: the new-connection counters come before the block.
+	if i := strings.Index(script, "counter name \"n10022\""); i < 0 || i > strings.Index(script, "drop") {
+		t.Errorf("new-connection counter of a blocked port must come before the drop:\n%s", script)
 	}
 	listing := `{"nftables": [{"metainfo": {}}, {"table": {"family": "inet", "name": "flvx_leikwan"}},
 	 {"counter": {"family": "inet", "name": "u10018", "table": "flvx_leikwan", "packets": 3, "bytes": 1200}},

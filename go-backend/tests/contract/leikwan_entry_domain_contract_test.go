@@ -201,7 +201,8 @@ func leiKwanEntryDomainFlow(t *testing.T, dialect string) {
 	}
 	ug := list["grant"].(map[string]interface{})
 	ued := ug["entryDomain"].(map[string]interface{})
-	if ued["domain"] != na.Domain || ued["state"] != "ready" || ued["target"] != nil || ued["pointsTo"] != nil || ug["mainEntryHost"] != na.Domain {
+	// Plan 376 r3: users see where their name points — by entry name only.
+	if ued["domain"] != na.Domain || ued["state"] != "ready" || ued["target"] != nil || ued["recordType"] != nil || ued["pointsTo"] != "百度云广州" || ug["mainEntryHost"] != na.Domain {
 		t.Fatalf("user grant view: %+v", ug)
 	}
 	lout, _ := e.call("/api/v1/landing/node/links", e.user, map[string]interface{}{"id": 501})

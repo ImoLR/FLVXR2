@@ -831,7 +831,7 @@ func (h *Handler) lkDomainReleaseGraces(now time.Time) []int64 {
 			continue
 		}
 		if done, err := h.repo.ReleaseLeiKwanEntryDNSWait(g.UserID, main, at); err == nil && done {
-			log.Printf("利群：用户 %d 的入口域名已指向新主入口，旧入口 %d 分钟后停用", g.UserID, int(lkEntryGrace/time.Minute))
+			log.Printf("利群：用户 %d 的入口域名已指向新主入口，旧入口至少再保留 %d 分钟，没有新连接 %d 分钟后只保留已有连接", g.UserID, int(lkOpenMin/time.Minute), int(lkQuietFor/time.Minute))
 			out = append(out, g.UserID)
 		}
 	}
@@ -869,11 +869,10 @@ func lkNameSafe(n sublink.Node) bool { return sublink.EntryNameSafe(n) }
 // lkGraceOpen (plans 272 / 364 / 370): the previous 主入口 is still open — a
 // re-point of the owner's name is pending, or the 3 min since the change (or
 // since the name answered the new entry) have not run out.
-func lkGraceOpen(g model.LeiKwanGrant, now time.Time) bool {
-	if g.PrevEntryNodeID <= 0 {
-		return false
-	}
-	return g.EntryDNSWait == 1 || g.EntryChangedAt >= now.Add(-lkEntryGrace).UnixMilli()
+// Plan 376: the phase pass (1 min) ends it — by the clock (IP subs, old
+// agents: 3 min as before) or by traffic — so open = an old entry is set.
+func lkGraceOpen(g model.LeiKwanGrant) bool {
+	return g.PrevEntryNodeID > 0 && g.PrevEntryNodeID != g.MainEntryNodeID
 }
 
 // lkEntryDomainView: the 「入口域名」 line of a grant (admin: + target, error,
@@ -910,9 +909,6 @@ func (h *Handler) lkEntryDomainView(g model.LeiKwanGrant, d *model.LeiKwanEntryD
 	}
 	repointing := state == "ready" && (g.EntryDNSWait == 1 || d.DNSNodeID != g.MainEntryNodeID || !strings.EqualFold(d.DNSTarget, d.Target))
 	v["repointing"] = repointing
-	if !admin {
-		return v
-	}
 	nodeName := func(id int64) string {
 		if e := leiKwanEntryByID(entries, id); e != nil {
 			return e.Name
@@ -922,8 +918,13 @@ func (h *Handler) lkEntryDomainView(g model.LeiKwanGrant, d *model.LeiKwanEntryD
 		}
 		return ""
 	}
-	if d.DNSNodeID > 0 {
+	// r3: users see where their name points too — by entry name only (no
+	// record target / IP, no error).
+	if d.DNSNodeID > 0 && (admin || state == "ready") {
 		v["pointsTo"], v["pointsToNodeId"] = nodeName(d.DNSNodeID), d.DNSNodeID
+	}
+	if !admin {
+		return v
 	}
 	if d.Target != "" {
 		v["recordType"], v["target"] = d.RecordType, d.Target
@@ -979,15 +980,32 @@ func lkHostPort(host string, port int) string {
 // lkGrantViewForUser (plan 370): a user's own grant shows his fixed name and
 // its state only (no target host, no Cloudflare error); his 主入口 address is
 // the name once handed out.
-func (h *Handler) lkGrantViewForUser(gv map[string]interface{}, g model.LeiKwanGrant, entries []leiKwanEntryNode) {
+// r3 (user 12-03): no entry IP for ordinary users — 主入口 host = the name
+// or nothing; the entries he may switch to himself, by name.
+// caps = the drain-capable agents (nil = read them).
+func (h *Handler) lkGrantViewForUser(gv map[string]interface{}, g model.LeiKwanGrant, entries []leiKwanEntryNode, caps map[int64]bool) {
 	d := h.lkEntryDomainOf(g.UserID)
 	delete(gv, "entryDomain")
 	if ed := h.lkEntryDomainView(g, d, entries, false); ed != nil {
 		gv["entryDomain"] = ed
 	}
+	delete(gv, "mainEntryHost")
 	if d != nil && d.HandedOut() {
 		gv["mainEntryHost"] = d.Domain
 	}
+	delete(gv, "allowedEntryNodeIds")
+	delete(gv, "mainEntryOutsideGroup")
+	allowed := lkAllowedView(g, entries)
+	if caps == nil && len(allowed) > 1 {
+		caps = h.leiKwanDrainCaps() // the 换主入口 dialog's wording (plan 376)
+	}
+	for _, a := range allowed {
+		if caps[a["id"].(int64)] {
+			a["drain"] = true
+		}
+	}
+	gv["allowedEntries"] = allowed
+	gv["canSwitch"] = len(allowed) > 1 && g.Status == 1
 }
 
 // LeiKwanLightPassNow runs the 1-min 利群 light pass once (tests).

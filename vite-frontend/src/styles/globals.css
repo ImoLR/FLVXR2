@@ -3112,6 +3112,39 @@ td.flvx-rule-tree-dim > * {
   }
 }
 
+/* Plan 376 r2: 利群 「流量正在走」 mark »»» — the three chevrons light up
+   left to right (opacity only, no layout); still with reduced motion. */
+.lk-flow path {
+  animation: lk-flow 1.5s ease-in-out infinite;
+  opacity: 0.4;
+}
+
+.lk-flow path:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.lk-flow path:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+@keyframes lk-flow {
+  0%,
+  60%,
+  100% {
+    opacity: 0.4;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-flow path {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 /* 我的外部节点: indigo instead of teal (accent, sticky header, line, footer). */
 .flvx-mytree-ext {
   --flvx-tree-line: rgba(79, 70, 229, 0.4);

@@ -6,6 +6,15 @@ import { ChevronRight, Minus, Plus } from "lucide-react";
 import { HelpTip } from "@/components/help-tip";
 import { lkFillerRef, useLkKeep } from "@/utils/lk-accordion";
 
+/**
+ * Plan 376 r5: the desktop page grid of 利群汇聚 (admin and user alike) —
+ * left 专线 · 转发, right the side column (套餐流量 + 授权 / 流量 + 入口).
+ * The side column fits 「[百度云广州] 101.96.213.164」 on one line in a 授权
+ * card (13 px IP); the tree keeps its 760-px rule (rule-tree.tsx).
+ */
+export const LK_SIDE_GRID =
+  "grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]";
+
 // Plan 270: small layout pieces of the 利群汇聚 page (approved design
 // /leikwan-redesign/): the white card, the H5 tab pills and the H5 ＋/− card
 // row (blue ＋ closed, red − open, details under a dashed line; one open per
@@ -138,7 +147,9 @@ export function LkToggle({
   );
 }
 
-/** H5 card row: dot + name (wraps) + chip + ＋/−; details below. */
+/** H5 card row: dot + name (wraps) + chip + ＋/−; details below.
+ *  Plan 376 r4: `fixed` = the same card always open, no ＋/− (desktop 授权
+ *  cards mirror the phone's). */
 export function LkExpandCard({
   name,
   dot,
@@ -147,6 +158,7 @@ export function LkExpandCard({
   open,
   onToggle,
   onTap,
+  fixed = false,
   children,
   className = "",
   ...rest
@@ -156,6 +168,8 @@ export function LkExpandCard({
   chip?: ReactNode;
   leading?: ReactNode;
   open: boolean;
+  /** r4: always open, header not a toggle (desktop) */
+  fixed?: boolean;
   /** a single row (not in a one-open list): plain toggle, kept in place */
   onToggle?: () => void;
   /** Plan 353: the row of a useLkAccordion list (`{...acc.item(key)}`) —
@@ -178,6 +192,33 @@ export function LkExpandCard({
     keep(rowRef.current, open);
     onToggle?.();
   };
+
+  if (fixed)
+    return (
+      <div
+        className={`rounded-xl border border-divider bg-content1 ${className}`}
+        data-expand-fixed=""
+        {...rest}
+      >
+        {/* A narrow column (desktop 授权, LK_SIDE_GRID): a long chip drops
+            under the name instead of squeezing it. */}
+        <div className="flex min-h-[48px] flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pl-3 pr-3">
+          {leading}
+          {dot}
+          <span className="min-w-0 break-words text-sm font-semibold leading-5">
+            {name}
+          </span>
+          {chip && (
+            <span className="ml-auto inline-flex min-w-0 max-w-full">
+              {chip}
+            </span>
+          )}
+        </div>
+        <div className="mx-2.5 space-y-2 border-t border-dashed border-divider px-1 pb-3 pt-2.5">
+          {children}
+        </div>
+      </div>
+    );
 
   return (
     <div
@@ -218,14 +259,28 @@ export function LkExpandCard({
 export function LkField({
   label,
   children,
+  compact = false,
 }: {
   label: string;
   children: ReactNode;
+  /** Plan 376 r5: the 授权 / 入口 / 流量 cards — a narrower label column
+   *  (3 characters) so 「[百度云广州] 101.96.213.164」 fits one line in the
+   *  desktop side column */
+  compact?: boolean;
 }) {
   return (
-    <div className="flex gap-3 text-[13px] leading-6">
-      <span className="w-12 shrink-0 text-default-500">{label}</span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 break-all">
+    <div
+      className={`flex text-[13px] leading-6 ${compact ? "gap-2" : "gap-3"}`}
+    >
+      <span
+        className={`shrink-0 text-default-500 ${compact ? "w-10" : "w-12"}`}
+        data-lk-label=""
+      >
+        {label}
+      </span>
+      {/* r4: break-words (not break-all) — a time or number moves to the
+          next line whole (「最晚 20:56」), a long address still breaks. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 break-words">
         {children}
       </div>
     </div>

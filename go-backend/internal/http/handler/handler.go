@@ -123,6 +123,8 @@ type Handler struct {
 	userSub *userSubManager // 用户专属域名 reconcile (plan 303), created on first use
 	// lkDomain: 利群固定入口域名 pass (plan 370), created on first use.
 	lkDomain *lkEntryDomainManager
+	// lkObs: 利群入口 counters per host / port (plan 376, memory only).
+	lkObs *lkObsStore
 
 	nftablesDomainMu    sync.Mutex
 	nftablesDomainCache map[int64]string
