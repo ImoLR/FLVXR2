@@ -27,7 +27,12 @@ import { useH5Mode } from "@/hooks/useH5Mode";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Pill } from "@/pages/landing/pill";
 import { AttentionIcon } from "@/pages/landing/admin-attention";
-import { LkCard, LkCardTitle, LkTab } from "@/pages/leikwan/panel/layout-parts";
+import {
+  LK_SIDE_GRID,
+  LkCard,
+  LkCardTitle,
+  LkTab,
+} from "@/pages/leikwan/panel/layout-parts";
 import {
   dropLkFiller,
   trimLkFiller,
@@ -369,7 +374,7 @@ export function LeiKwanUserView() {
       <FlowStrip admin={false} page="leikwan" />
       <GraceNotice entryLock={!!data.entryLock} grant={data.grant} />
       {/* r4: the admin's grid — left 专线 · 转发, right 流量 + 入口. */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_288px]">
+      <div className={LK_SIDE_GRID}>
         <LkCard
           className={`min-w-0 overflow-hidden ${RULE_TREE_CONTAINER}`}
           data-leikwan-tree=""

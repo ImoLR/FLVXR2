@@ -20,6 +20,7 @@ import {
   SwitchPills,
   TrafficPill,
   lkClock,
+  lkSwitchingFrom,
   openConnsText,
 } from "@/pages/leikwan/panel/live-switch";
 import { PhoneMainChip } from "@/pages/leikwan/panel/phone-entry";
@@ -34,6 +35,9 @@ import { Button } from "@/shadcn-bridge/heroui/button";
 // user's own 入口 card (his 利群汇聚 page) uses the same rows, names only —
 // never an entry address. The user's 「流量」 card follows the admin's
 // 「套餐流量 x / y ＋」 block.
+// r5 (user 12-04, r4 gallery): the header is avatar + name (+ the orange
+// 「管理员」 badge on the admin's own grant) — no 主入口 chip there, the 主入口
+// row has it; that row keeps 「[百度云广州] 106.13.17.23」 on one line.
 
 const initial = (name?: string) => (name || "?").slice(0, 1);
 
@@ -69,7 +73,7 @@ export function EntryChip({
 
   return (
     <button
-      className="inline-flex max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="inline-flex min-w-0 max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       data-leikwan-entry-chip={g.userName}
       type="button"
       onClick={(e) => {
@@ -163,7 +167,7 @@ export function GracePill({
 /** The 备线 row: 开 / 关 (+ the 备线流量 used, purple = an amount). */
 function BackupRow({ g, self }: { g: LeiKwanGrant; self: boolean }) {
   return (
-    <LkField label="备线">
+    <LkField compact label="备线">
       <Pill
         title={
           g.backupLine
@@ -192,7 +196,7 @@ function OldRow({ g, self }: { g: LeiKwanGrant; self: boolean }) {
     return null;
 
   return (
-    <LkField label="旧入口">
+    <LkField compact label="旧入口">
       <GracePill g={g} self={self} />
       <SwitchPills bare g={g} self={self} />
     </LkField>
@@ -204,9 +208,68 @@ function FlowRow({ g }: { g: LeiKwanGrant }) {
   if (!g.live?.known) return null;
 
   return (
-    <LkField label="流量">
+    <LkField compact label="流量">
       <TrafficPill live={g.live} />
     </LkField>
+  );
+}
+
+/**
+ * r5: the admin's 主入口 row — 「[百度云广州] 106.13.17.23」 on ONE line (the
+ * IP 13 px, never wrapped or cut; a long entry name is cut with 「…」, the
+ * full name in the hover text). Only while the name is re-pointed (the long
+ * amber 「A ➜ B」 chip) may the IP drop under the chip.
+ */
+function MainEntryLine({
+  g,
+  onEntry,
+}: {
+  g: LeiKwanGrant;
+  onEntry: (g: LeiKwanGrant) => void;
+}) {
+  const switching = g.mainEntryOnline !== false && !!lkSwitchingFrom(g);
+
+  return (
+    <span
+      className={`flex min-w-0 max-w-full items-center gap-x-1.5 gap-y-0.5 ${switching ? "flex-wrap" : ""}`}
+      data-leikwan-main-line={switching ? "wrap" : "one"}
+    >
+      <EntryChip g={g} prefix="" onEntry={onEntry} />
+      {!!g.mainEntryHost && (
+        <span
+          className="shrink-0 whitespace-nowrap font-mono text-[13px] leading-5"
+          data-leikwan-main-ip=""
+        >
+          {g.mainEntryHost}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** r5: why a grant's header carries the red ⚠ (the admin has to act). The
+ *  collapsed H5 row lost its red 「主入口 离线」 chip, so the header says it. */
+function grantAttention(g: LeiKwanGrant): string[] {
+  const why: string[] = [];
+
+  if (g.mainEntryOnline === false) why.push("主入口离线");
+  if (g.entryDomain?.attention) why.push("入口域名要处理");
+  if (g.live?.attempts?.length) why.push("客户端还在连已停用的旧入口");
+
+  return why;
+}
+
+/** r5: the header's right side — the orange 「管理员」 badge (the signed-in
+ *  admin's own grant). Other grants: nothing (avatar + name only). */
+function GrantHeadBadge({ show }: { show: boolean }) {
+  if (!show) return null;
+
+  return (
+    <span className="inline-flex shrink-0" data-leikwan-admin-badge="">
+      <Pill title="这是你自己（管理员）的授权" tone={LK.admin}>
+        管理员
+      </Pill>
+    </span>
   );
 }
 
@@ -236,19 +299,34 @@ export function AdminGrantCard({
 }) {
   const showLimits = (g.flowLimitGb || 0) > 0 || (g.expireAt || 0) > 0;
   const showDomain = !!g.entryDomain && g.entryDomain.state !== "none";
+  const isMe = !!me && g.userName === me;
+  const attention = grantAttention(g);
 
   return (
     <LkExpandCard
-      chip={
-        phoneMain ? <PhoneMainChip prefix="" /> : <EntryChip g={g} prefix="" />
-      }
+      chip={isMe ? <GrantHeadBadge show /> : undefined}
       data-leikwan-grant-row={g.userName}
       fixed={!item}
       leading={<GrantAvatar name={g.userName} />}
-      name={g.userName}
+      name={
+        attention.length ? (
+          <span className="inline-flex items-center gap-1">
+            {g.userName}
+            <span
+              className="inline-flex"
+              data-leikwan-grant-attention=""
+              title={attention.join("；")}
+            >
+              <AttentionIcon level="error" />
+            </span>
+          </span>
+        ) : (
+          g.userName
+        )
+      }
       {...(item || { open: true })}
     >
-      <LkField label="主入口">
+      <LkField compact label="主入口">
         {phoneMain ? (
           <PhoneMainChip
             prefix=""
@@ -256,22 +334,19 @@ export function AdminGrantCard({
             onPress={() => onEntry(g)}
           />
         ) : (
-          <>
-            <EntryChip g={g} prefix="" onEntry={onEntry} />
-            <span className="font-mono text-xs">{g.mainEntryHost}</span>
-          </>
+          <MainEntryLine g={g} onEntry={onEntry} />
         )}
         {/* r3: entries the user may switch to himself. */}
         <AllowedEntriesPill g={g} />
       </LkField>
       {/* r3: the grant's own 利群流量 / 到期 (only when set). */}
       {showLimits && (
-        <LkField label="限额">
+        <LkField compact label="限额">
           <GrantLimitPills g={g} />
         </LkField>
       )}
       {showDomain && (
-        <LkField label="域名">
+        <LkField compact label="域名">
           <EntryDomainLine
             admin
             bare
@@ -281,14 +356,13 @@ export function AdminGrantCard({
         </LkField>
       )}
       <BackupRow g={g} self={false} />
-      <LkField label="转发">
+      <LkField compact label="转发">
         <Pill tone={LK.count}>{g.ruleCount} 条</Pill>
         {/* Plan 350: the old grey 「数量 / 到期跟账号」 chip was an
             explanation, not data → ⓘ. */}
         <HelpTip label="转发">
           利群转发的数量跟用户账号走（在用户编辑里设）；账号或利群授权到期后不能再添加。
         </HelpTip>
-        {!!me && g.userName === me && <Pill tone={LK.person}>管理员</Pill>}
         {g.status !== 1 && <Pill tone={LK.off}>已停用</Pill>}
       </LkField>
       <OldRow g={g} self={false} />
@@ -380,10 +454,10 @@ export function UserEntryCard({
         title="入口"
       />
       <div className="space-y-2">
-        <LkField label="主入口">
+        <LkField compact label="主入口">
           {canSwitch ? (
             <button
-              className="inline-flex max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex min-w-0 max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               data-leikwan-entry-chip="self"
               type="button"
               onClick={onSwitch}
@@ -409,7 +483,7 @@ export function UserEntryCard({
         {/* Plan 370: the user's own fixed entry name; r3: + where it points
             (entry names only, amber while re-pointing). */}
         {showDomain && (
-          <LkField label="域名">
+          <LkField compact label="域名">
             <EntryDomainLine bare ed={ed} mainNodeId={g.mainEntryNodeId} />
           </LkField>
         )}
@@ -485,12 +559,12 @@ export function UserFlowCard({
           </span>
         </div>
       )}
-      <LkField label="已用">
+      <LkField compact label="已用">
         <span title="你的利群转发用掉的流量，从上次重置算起（也算进账号的总流量）">
           {fmtBytes(used)}
         </span>
       </LkField>
-      <LkField label="总量">
+      <LkField compact label="总量">
         <span
           title={
             limit > 0
@@ -501,7 +575,7 @@ export function UserFlowCard({
           {total}
         </span>
       </LkField>
-      <LkField label="到期">
+      <LkField compact label="到期">
         {ex?.at ? (
           <span
             title={`账号和利群授权先到期的那个算（现在是${ex.by === "grant" ? "利群授权" : "账号"}）`}
@@ -528,7 +602,7 @@ export function UserFlowCard({
         )}
       </LkField>
       {reset > 0 && (
-        <LkField label="周期">
+        <LkField compact label="周期">
           <span title="利群流量跟账号的流量一起重置">每月 {reset} 号重置</span>
         </LkField>
       )}

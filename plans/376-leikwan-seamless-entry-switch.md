@@ -252,6 +252,30 @@ Round 4 results:
   none cut off / user name on one line (admin desktop + H5 cards, user cards, all states), user switch through the
   real API. Gallery 83 PNGs http://104.145.236.29:8791/leikwan-seamless-switch/r4/
 
+## Round 5 — two admin-card fixes, then release fork.201 (task `leikwan-seamless-switch-376-r5`)
+User feedback on the r4 gallery (12-04 ~04:45 TW):
+1. Card header: drop the 主入口 pill right of the user name (the 主入口 row shows it); the 「管理员」 badge goes
+   there instead (out of the 转发 row), not blue — orange tint (rules-page palette; teal = entries, purple =
+   counts, amber = in progress). Non-admin grants: avatar + name only. Same header on the phone card (keeps −).
+2. 主入口 row (desktop): the IP on the same line as the entry pill, slightly larger (13 px like the row text),
+   never wrapped; a long entry name is cut with an ellipsis (title = full name), never the IP. While switching
+   (「A ➜ B」) the IP may drop below — only in that transitional state.
+Everything else from r4 stays; r4 open choices keep their defaults. Release = plan 380 (fork.201 = fork.200 +
+376 r1–r5 + 378).
+
+### Round 5 checklist
+- [x] Header: 「管理员」 badge (orange) in the header, no entry pill (desktop + H5); 转发 row without the badge
+      (+ red ⚠ after the name when the admin must act — the collapsed H5 row lost its red 「离线」 chip)
+- [x] 主入口 row: entry pill + IP on one line (nowrap, IP 13 px mono, name truncates); switching may wrap
+- [x] Right column / label width so an IPv4 + a 5-char name fit at 1280 / 1440 / 1920; 760-px tree rule holds
+      (side column 288 → 320 px admin + user, `LK_SIDE_GRID`; compact label column 40 px; worst IPv4 15 chars +
+      5-char name = one line, 9 px spare; tree 578 / 738 / 1218 px → buttons stacked at 1280 and now 1440)
+- [x] Gates: tsc 0, eslint 0 on changed files, npm build ok
+- [x] Lab + gallery r5 (r4 vs r5, admin desktop + phone grant cards, every state, light + dark, 1280 / 1440);
+      checks: IP on one line with the pill, no IP in user HTML, no horizontal scroll at 390 px, Δy 0 — 599/599,
+      112 PNGs http://104.145.236.29:8791/leikwan-seamless-switch/r5/
+- [ ] Push, CI green; release fork.201 (plan 380)
+
 ## Release notes for fork.201 (next round)
 - r3: AutoMigrate adds `leikwan_grant.allowed_entries` (text, default ''); fork.200 ignores it. The grant's
   `flow_gb` / `exp_time` are enforced again (block reasons) — prod's only grant has 0 / 0, so nothing changes; a

@@ -64,6 +64,7 @@ import {
   LkCardTitle,
   LkDot,
   LkExpandCard,
+  LK_SIDE_GRID,
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
@@ -757,7 +758,7 @@ export function LeiKwanAdminView() {
         {/* Plan 346: one picture instead of the header line (341's strip). */}
         <FlowStrip admin page="leikwan" />
         {graceNotice}
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_288px]">
+        <div className={LK_SIDE_GRID}>
           <LkCard
             className={`min-w-0 overflow-hidden ${RULE_TREE_CONTAINER}`}
             data-leikwan-tree=""

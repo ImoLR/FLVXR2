@@ -32,6 +32,8 @@ const dotClass: Record<LandingTone, string> = {
   violet: "bg-violet-600 text-white dark:bg-violet-400 dark:text-violet-950",
   // Plan 350: 利群汇聚 人和账号 (never used by the 落地 layers)
   blue: "bg-blue-600 text-white dark:bg-blue-400 dark:text-blue-950",
+  // Plan 376 r5: 利群 「管理员」 badge (never used by the 落地 layers)
+  orange: "bg-orange-600 text-white dark:bg-orange-400 dark:text-orange-950",
 };
 
 /** Layer tones of the waterfall (plan-149 palette, no amber / red). */

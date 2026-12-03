@@ -36,8 +36,10 @@ export const LK = {
   phone: "violet",
   /** 利群客户端和版本：稳定版 测试版 手机 App App 1.0.11 核心 … Android */
   client: "cyan",
-  /** 人和账号：imolr 管理员 账号 服务 39 */
+  /** 人和账号：imolr 账号 服务 39 */
   person: "blue",
+  /** r5: 「管理员」 badge in the 授权 card header (not blue: user 12-04) */
+  admin: "orange",
   /** 协议 / 落地类型：tcp+udp SS2022 手动 */
   proto: "pink",
 } as const satisfies Record<string, LandingTone>;

@@ -454,8 +454,10 @@ export function MainEntryPill({
       className="inline-flex min-w-0 max-w-full"
       data-leikwan-main={off ? "offline" : "ok"}
     >
+      {/* r5: the name leads the hover text — a long name is cut with 「…」
+          in the narrow 主入口 row (the IP never is). */}
       <Pill
-        title={`${host || ""}${off ? `${host ? " · " : ""}${offlineText(g.mainEntryOfflineSince)}` : ""}${hint}`}
+        title={`${[to, host, off ? offlineText(g.mainEntryOfflineSince) : ""].filter(Boolean).join(" · ")}${hint}`}
         tone={off ? LK.bad : g.mainEntryOutsideGroup ? LK.wait : LK.place}
       >
         {prefix}
