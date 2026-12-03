@@ -40,6 +40,7 @@ import {
   usePhoneCtx,
 } from "@/pages/leikwan/panel/phone-entry";
 import { LabeledSwitch, LK, QuotaPill } from "@/pages/leikwan/panel/shared";
+import { SwitchPills, TrafficPill } from "@/pages/leikwan/panel/live-switch";
 import { setPhoneEntry } from "@/utils/app-bridge";
 
 // Plan 266: grant the tunnel group 「利群汇聚」 to one user. The 主入口 is picked
@@ -311,6 +312,8 @@ export function LeiKwanGrantDialog({
   ]);
 
   const entryNode = entries.find((e) => String(e.id) === entry);
+  // Plan 376: the current 主入口's agent winds it down by traffic.
+  const oldDrains = !!entries.find((e) => e.id === g?.mainEntryNodeId)?.drain;
   const pickedPhone = phoneOn && entry === PHONE_KEY;
   const changedEntry =
     !!g && entry !== "" && String(g.mainEntryNodeId) !== entry && !pickedPhone;
@@ -602,6 +605,21 @@ export function LeiKwanGrantDialog({
           {liveG?.entryDomain && !pickedPhone && (
             <EntryDomainLine admin className="-mt-1" ed={liveG.entryDomain} />
           )}
+          {/* Plan 376: where the user's traffic goes now, old entries
+              winding down, a client dialing a closed entry. */}
+          {liveG &&
+            !pickedPhone &&
+            (liveG.live?.known ||
+              !!liveG.live?.old?.length ||
+              !!liveG.live?.attempts?.length) && (
+              <div
+                className="-mt-1 flex flex-wrap items-center gap-1"
+                data-leikwan-dialog-live=""
+              >
+                <TrafficPill live={liveG.live} />
+                <SwitchPills withOpen g={liveG} />
+              </div>
+            )}
           {pickedPhone && (
             <div
               className="-mt-2 flex flex-wrap items-center gap-1"
@@ -683,15 +701,22 @@ export function LeiKwanGrantDialog({
               data-leikwan-entry-change="named"
             >
               入口域名会自动改指到新入口，客户端不用改；
-              {entryLock
-                ? "旧入口 3 分钟后停用。"
-                : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
+              {!entryLock
+                ? "旧入口暂时不会停用（设置里「只开主入口」没开）。"
+                : oldDrains
+                  ? "旧入口用完再关：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭，正在用的不会断。"
+                  : "旧入口 3 分钟后停用。"}
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
                   lines={[
                     `这个用户的订阅和链接里，利群入口都是 ${liveG?.entryDomain?.domain || "入口域名"}。换主入口只把它改指到 ${entryNode?.name || "新入口"}（约 1 分钟生效），客户端和分流都不用动，也不用刷新订阅。`,
                     entryLock &&
-                      `域名改好后，旧入口 ${g?.mainEntryName || ""} 再保留 3 分钟，然后停用。`,
+                      (oldDrains
+                        ? `域名改好后，旧入口 ${g?.mainEntryName || ""} 至少保留 3 分钟；5 分钟没有新连接后不再接新连接，已有连接都结束后停用（最长各 2 小时）。`
+                        : `域名改好后，旧入口 ${g?.mainEntryName || ""} 再保留 3 分钟，然后停用。`),
+                    entryLock &&
+                      oldDrains &&
+                      "运营商 DNS 和客户端会缓存旧地址，一般几分钟，有的客户端要断开重连才换。",
                   ]}
                 />
               </HelpTip>
@@ -701,15 +726,19 @@ export function LeiKwanGrantDialog({
             <p className="-mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
               {g?.ruleCount || 0} 条利群转发的地址改成 {entryNode?.host}
               :端口，用户刷新订阅或重新复制链接即可。
-              {entryLock
-                ? `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），然后停用。`
-                : "旧入口暂时不会停用（设置里「只开主入口」没开）。"}
+              {!entryLock
+                ? "旧入口暂时不会停用（设置里「只开主入口」没开）。"
+                : oldDrains
+                  ? `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），之后不再接新连接，已有连接用完再关。`
+                  : `旧入口 ${g?.mainEntryName || ""} 保留到用户刷新任一订阅（最多 3 分钟），然后停用。`}
               <HelpTip className="-my-1 ml-0.5" label="换主入口">
                 <TipLines
                   lines={[
                     `换主入口后，这个用户所有利群转发的地址都改成 ${entryNode?.host || ""}:端口 （共 ${g?.ruleCount || 0} 条）。利群那边不用改；用户刷新订阅或重新复制链接即可。`,
                     entryLock &&
-                      `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟），然后停用。`,
+                      (oldDrains
+                        ? `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟）；之后不再接新连接，已有连接用完再关（最长 2 小时）。`
+                        : `旧入口 ${g?.mainEntryName || ""} 会保留到这个用户刷新任一订阅（最多 3 分钟），然后停用。`),
                   ]}
                 />
               </HelpTip>

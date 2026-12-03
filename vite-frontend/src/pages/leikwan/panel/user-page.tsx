@@ -57,6 +57,7 @@ import {
 import { VendorFlowPill } from "@/pages/leikwan/panel/usage-parts";
 import { LeiKwanSubDialog } from "@/pages/leikwan/panel/sub-dialog";
 import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
+import { TrafficPill } from "@/pages/leikwan/panel/live-switch";
 import {
   RuleLatencyField,
   RuleLatencyTag,
@@ -255,6 +256,8 @@ export function LeiKwanUserView() {
       )}
       {/* Plan 370: the user's own fixed entry name (no target host). */}
       {g && <EntryDomainLine ed={g.entryDomain} />}
+      {/* Plan 376: which entry the user's traffic is on now. */}
+      {g && <TrafficPill live={g.live} />}
       <Pill tone="purple">
         {h5 ? `转发 ${rules.length}` : `利群转发 ${rules.length} 条`}
       </Pill>

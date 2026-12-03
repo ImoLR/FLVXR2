@@ -84,6 +84,11 @@ import {
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
 import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
 import {
+  SwitchPills,
+  TrafficPill,
+  openConnsText,
+} from "@/pages/leikwan/panel/live-switch";
+import {
   dropLkFiller,
   type LkAccItem,
   trimLkFiller,
@@ -753,12 +758,31 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
     return (
       <Pill
         wrap
-        title={`入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟`}
+        title={
+          g.grace.drainNext
+            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭`
+            : `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟`
+        }
         tone="amber"
       >
         旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
         等入口域名改指
       </Pill>
+    );
+  // Plan 376: no fixed end — open while the user's clients still open
+  // connections there, then only the established ones (收尾).
+  if (g.grace.byTraffic)
+    return (
+      <span data-leikwan-old="open">
+        <Pill
+          wrap
+          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时）`}
+          tone="amber"
+        >
+          旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中
+          {openConnsText(g)}
+        </Pill>
+      </span>
     );
   if (g.entryDomain?.state === "ready")
     return (
@@ -1141,7 +1165,9 @@ export function LeiKwanAdminView() {
       {!h5 && (
         <Pill
           icon={
-            grants.some((g) => g.entryDomain?.attention) ? (
+            grants.some(
+              (g) => g.entryDomain?.attention || !!g.live?.attempts?.length,
+            ) ? (
               <AttentionIcon level="error" />
             ) : undefined
           }
@@ -1232,6 +1258,9 @@ export function LeiKwanAdminView() {
           onEntry={openEntryDialog}
         />
         <GracePill g={g} />
+        {/* Plan 376: 流量正在走 / 旧入口收尾 / 客户端还在连已停用的入口 */}
+        <SwitchPills g={g} />
+        <TrafficPill live={g.live} />
       </div>
       {/* Plan 350 (user 11-30): 「修改」 is gone — it opened the same
           dialog as 换主入口 (主入口 + 备线 only). */}
@@ -1787,10 +1816,11 @@ function AdminPhone({
           <LkTab active={tab === "grants"} onPress={() => setTab("grants")}>
             <span className="inline-flex items-center gap-1">
               授权 {grants.length}
-              {/* Plan 370: an entry name needs the admin (cap / failing). */}
-              {grants.some((g) => g.entryDomain?.attention) && (
-                <AttentionIcon level="error" />
-              )}
+              {/* Plan 370: an entry name needs the admin (cap / failing);
+                  plan 376: a client still dials a closed entry. */}
+              {grants.some(
+                (g) => g.entryDomain?.attention || !!g.live?.attempts?.length,
+              ) && <AttentionIcon level="error" />}
             </span>
           </LkTab>
           <LkTab active={tab === "hosts"} onPress={() => setTab("hosts")}>
@@ -2001,9 +2031,17 @@ function AdminPhone({
                 {g.userName === me && <Pill tone={LK.person}>管理员</Pill>}
                 {g.status !== 1 && <Pill tone={LK.off}>已停用</Pill>}
               </LkField>
-              {g.grace && (
+              {(g.grace ||
+                !!g.live?.old?.length ||
+                !!g.live?.attempts?.length) && (
                 <LkField label="旧入口">
                   <GracePill g={g} />
+                  <SwitchPills g={g} />
+                </LkField>
+              )}
+              {g.live?.known && (
+                <LkField label="流量">
+                  <TrafficPill live={g.live} />
                 </LkField>
               )}
               {/* Plan 350: 「修改」 is gone (same dialog as 换主入口). */}

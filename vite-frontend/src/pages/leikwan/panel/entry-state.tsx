@@ -11,6 +11,7 @@ import { AlertTriangle } from "lucide-react";
 
 import { Pill } from "@/pages/landing/pill";
 import { LK } from "@/pages/leikwan/panel/shared";
+import { SwitchNotices, SwitchTip } from "@/pages/leikwan/panel/live-switch";
 
 // Plan 295: one place for a 利群入口's state. Offline (node.online false)
 // wins over the last-known LeiKwan client snapshot: red dot + red 「离线」
@@ -238,6 +239,8 @@ function fmtGraceUntil(ms: number) {
 /**
  * Plan 276 (F04): amber notice while the old 主入口 is still open after a
  * 换主入口. Plan 366: also on the admin page for the admin's own grant.
+ * Plan 376: no fixed end when the old entry winds down by traffic; the old
+ * entries draining and the red ⚠ (client dialing a closed entry) follow it.
  */
 export function GraceNotice({
   grant: g,
@@ -246,16 +249,37 @@ export function GraceNotice({
   grant?: LeiKwanGrant | null;
   entryLock: boolean;
 }) {
+  return (
+    <>
+      <GraceOpenNotice entryLock={entryLock} grant={g} />
+      <SwitchNotices entryLock={entryLock} grant={g} />
+    </>
+  );
+}
+
+function GraceOpenNotice({
+  grant: g,
+  entryLock,
+}: {
+  grant?: LeiKwanGrant | null;
+  entryLock: boolean;
+}) {
   const gr = g?.grace;
 
-  if (!g || !gr || !entryLock || (!gr.dnsWait && gr.until <= Date.now()))
+  if (
+    !g ||
+    !gr ||
+    !entryLock ||
+    (!gr.dnsWait && !gr.byTraffic && gr.until <= Date.now())
+  )
     return null;
   const from = gr.prevEntryName || "原入口";
   const to = g.mainEntryName || "新入口";
   // Plan 370: the user's clients dial the fixed entry name — nothing to do
-  // on the client; the old entry closes 3 min after the name points at the
-  // new one.
+  // on the client.
   const named = g.entryDomain?.state === "ready";
+  const old = g.live?.old?.find((o) => o.phase === "open");
+  const conns = old?.connsKnown ? `（还有 ${old.conns} 个连接）` : "";
 
   if (named)
     return (
@@ -268,7 +292,16 @@ export function GraceNotice({
         <span className="min-w-0 break-words">
           主入口已从 <b>{from}</b> 换到 <b>{to}</b>；
           {gr.dnsWait ? (
-            "入口域名正在改指到新入口（约 1 分钟），改好后旧入口再保留 3 分钟。"
+            gr.drainNext ? (
+              "入口域名正在改指到新入口（约 1 分钟），改好后旧入口继续保留，用完自动关闭。"
+            ) : (
+              "入口域名正在改指到新入口（约 1 分钟），改好后旧入口再保留 3 分钟。"
+            )
+          ) : gr.byTraffic ? (
+            <>
+              入口域名已指向新入口。旧入口还在用{conns}，没有新连接 5
+              分钟后不再接新连接，已有连接用完自动关闭，正在用的不会断。
+            </>
           ) : (
             <>
               入口域名已指向新入口，旧入口最晚 <b>{fmtGraceUntil(gr.until)}</b>{" "}
@@ -276,6 +309,9 @@ export function GraceNotice({
             </>
           )}
           客户端不用改。
+          {(gr.byTraffic || gr.drainNext) && (
+            <SwitchTip className="-my-1 ml-0.5" />
+          )}
         </span>
       </div>
     );
@@ -290,7 +326,8 @@ export function GraceNotice({
       <span className="min-w-0 break-words">
         主入口已从 <b>{from}</b> 换到 <b>{to}</b>；旧地址最晚{" "}
         <b>{fmtGraceUntil(gr.until)}</b>{" "}
-        停用。用订阅的刷新一次即可，用节点链接的请重新复制
+        {gr.drainNext ? "不再接新连接（已有连接用完再关）" : "停用"}
+        。用订阅的刷新一次即可，用节点链接的请重新复制
       </span>
     </div>
   );

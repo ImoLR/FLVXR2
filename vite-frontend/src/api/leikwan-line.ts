@@ -67,6 +67,8 @@ export interface LeiKwanEntryNode {
   offlineSince?: number;
   /** Plan 321: 电信 / 联通 / IPv6 of the entry's address (absent = none). */
   entryLabel?: { carrier?: string; ipv6?: boolean };
+  /** Plan 376: its agent winds an old 主入口 down by traffic (grant list). */
+  drain?: boolean;
 }
 
 /** Plan 295: what one 利群入口 can run (its learned profile files). */
@@ -259,17 +261,65 @@ export interface LeiKwanGrant {
   grace?: LeiKwanGrantGrace | null;
   // Plan 370: the user's fixed 利群 entry name (subs / links carry it).
   entryDomain?: LeiKwanEntryDomain | null;
+  // Plan 376: 「流量正在走」, old entries winding down, clients still dialing
+  // a closed entry (absent from older panels).
+  live?: LeiKwanGrantLive | null;
 }
 
 export interface LeiKwanGrantGrace {
   prevEntryNodeId: number;
   prevEntryName: string;
   changedAt: number;
-  /** 0 while dnsWait (the 3 min start once the name answers the new entry) */
+  /** 0 while dnsWait (the 3 min start once the name answers the new entry);
+   *  plan 376: 0 when it ends by traffic (byTraffic) */
   until: number;
   waitingSub: boolean;
   /** Plan 370: the entry name is being re-pointed to the new 主入口 */
   dnsWait?: boolean;
+  /** Plan 376: open until no new connection for 5 min (≥ 3 min, ≤ capAt) */
+  byTraffic?: boolean;
+  capAt?: number;
+  /** Plan 376: afterwards the old entry keeps its established connections
+   *  until they end (false = older agent: closed outright) */
+  drainNext?: boolean;
+}
+
+/** Plan 376: one entry the grant's traffic flows through (last 5 min). */
+export interface LeiKwanLiveHost {
+  nodeId: number;
+  name: string;
+  bytes: number;
+  main: boolean;
+}
+
+/** Plan 376: an old 主入口 still open (grace) or winding down. */
+export interface LeiKwanLiveOld {
+  nodeId: number;
+  name: string;
+  /** open = new + established connections; draining = established only */
+  phase: "open" | "draining";
+  conns: number;
+  connsKnown: boolean;
+  since: number;
+  lastNew?: number;
+  byTraffic?: boolean;
+}
+
+/** Plan 376: a client still dialing an entry closed for this user. */
+export interface LeiKwanLiveAttempt {
+  nodeId: number;
+  name: string;
+  /** refused attempts in the last 10 min */
+  count: number;
+  at: number;
+}
+
+export interface LeiKwanGrantLive {
+  /** the 主入口's counters are read (else no 「流量正在走」 tag) */
+  known: boolean;
+  traffic: LeiKwanLiveHost[];
+  old?: LeiKwanLiveOld[];
+  attempts?: LeiKwanLiveAttempt[];
 }
 
 /** Plan 370: 「入口域名」 of a grant (admin fields only on the admin views). */

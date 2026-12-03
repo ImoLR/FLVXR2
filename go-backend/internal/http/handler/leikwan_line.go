@@ -328,6 +328,9 @@ type leiKwanEntryNode struct {
 	OfflineSince int64 `json:"offlineSince,omitempty"`
 	// EntryLabel (plan 321): 电信 / 联通 / IPv6 of the entry's address.
 	EntryLabel *repo.EntryLabel `json:"entryLabel,omitempty"`
+	// Drain (plan 376, grant list): its agent winds an old 主入口 down by
+	// traffic (false = older agent: closed 3 min after the change).
+	Drain bool `json:"drain,omitempty"`
 }
 
 func (h *Handler) leiKwanEntryNodes(groupID int64) []leiKwanEntryNode {
@@ -839,6 +842,9 @@ func (h *Handler) leikwanGrantList(w http.ResponseWriter, r *http.Request) {
 	refs, _ := h.repo.ListLeiKwanBackupRefs()
 	out := make([]map[string]interface{}, 0, len(grants))
 	vc := h.lkGrantViewLoad(nil) // plan 376: one load for every grant
+	for i := range entries {
+		entries[i].Drain = vc.caps[entries[i].ID]
+	}
 	for _, g := range grants {
 		n, _ := h.repo.CountLeiKwanRules(g.UserID)
 		gv := h.leiKwanGrantViewCtx(g, entries, n, names[g.UserID], vc)
