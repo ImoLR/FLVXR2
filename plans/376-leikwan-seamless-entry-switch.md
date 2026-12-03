@@ -274,7 +274,20 @@ Everything else from r4 stays; r4 open choices keep their defaults. Release = pl
 - [x] Lab + gallery r5 (r4 vs r5, admin desktop + phone grant cards, every state, light + dark, 1280 / 1440);
       checks: IP on one line with the pill, no IP in user HTML, no horizontal scroll at 390 px, Δy 0 — 599/599,
       112 PNGs http://104.145.236.29:8791/leikwan-seamless-switch/r5/
-- [ ] Push, CI green; release fork.201 (plan 380)
+- [x] Push (603d913f), CI 47203418843 green; released in fork.201 (plan 380, tag → fc5fcdda, prod 12-04 05:44 TW)
+
+Round 5 results:
+- `grant-card.tsx`: header = avatar + name (+ red ⚠ when the admin must act: 主入口 offline / entry name needs the
+  admin / clients dialing a closed entry; hover = the reason) + orange 「管理员」 (`LK.admin`, new `orange` tone) on the
+  signed-in admin's own grant; no 主入口 chip in the header (desktop + H5, H5 keeps −); 转发 row without the badge.
+  `MainEntryLine`: 「[entry] IP」 nowrap, IP 13 px mono, the chip shrinks with 「…」 (hover = full name + IP); while
+  switching (「A ➜ B」) the line may wrap. `MainEntryPill` hover text leads with the entry name.
+- `layout-parts.tsx`: `LkField compact` (40-px label column, gap 8) for the 授权 / 入口 / 流量 cards; `LK_SIDE_GRID`
+  (side column 288 → 320 px) for the admin and the user page. Worst case (15-char IPv4 + 5-char name) fits with 9 px
+  spare at 1280 / 1440 / 1920. Side effect: at 1440 the tree is 738 px (< 760) → each rule's buttons on their own line
+  (r4: only at 1280); 1920 unchanged.
+- Lab (prod-DB copy, isolated; r4 :19393 vs r5 :19392): 599/599 on the feature and on the merged fork.201 build;
+  112 PNGs + prod section http://104.145.236.29:8791/leikwan-seamless-switch/r5/
 
 ## Release notes for fork.201 (next round)
 - r3: AutoMigrate adds `leikwan_grant.allowed_entries` (text, default ''); fork.200 ignores it. The grant's
