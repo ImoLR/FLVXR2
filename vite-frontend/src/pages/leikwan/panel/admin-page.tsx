@@ -82,11 +82,18 @@ import {
   LkTab,
 } from "@/pages/leikwan/panel/layout-parts";
 import { LeiKwanLineDialog } from "@/pages/leikwan/panel/line-dialog";
+import { LineChips } from "@/pages/leikwan/panel/line-pills";
 import { useLkLiveRefresh } from "@/pages/leikwan/panel/live-state";
 import {
+  FlowOnChip,
   SwitchPills,
   TrafficPill,
+  flowAttachedIds,
+  flowHost,
+  flowLine,
+  oldFlowNode,
   openConnsText,
+  trafficAllAttached,
 } from "@/pages/leikwan/panel/live-switch";
 import {
   dropLkFiller,
@@ -228,82 +235,6 @@ const limitsNote = (r: LeiKwanRule) => {
 
   return `主入口 ${r.entry?.nodeName || ""} 不支持 ${list.map((l) => l.label).join("、")}${stable ? "（利群客户端是稳定版）" : ""}`;
 };
-
-/** The 利群加速 chips of a 专线 (group header line 2). */
-function LineChips({
-  line,
-  compact = false,
-}: {
-  line: LeiKwanLine;
-  compact?: boolean;
-}) {
-  const a = line.accel;
-  const backup = line.backupTunnelName;
-
-  if (compact)
-    return (
-      <>
-        {backup ? (
-          <Pill title={`备线隧道 · ${backup}`} tone="green">
-            备线 {shortTunnel(backup)}
-          </Pill>
-        ) : (
-          <Pill tone="slate">备线 不建</Pill>
-        )}
-        {a.warm.main > 0 ? (
-          <Pill tone={LK.ok}>
-            预热 {a.warm.main}/{a.warm.backup}/{a.warm.standby}
-          </Pill>
-        ) : (
-          <Pill tone="slate">不预热</Pill>
-        )}
-        <Pill tone={a.logswitch ? "green" : "slate"}>
-          快切 {a.logswitch ? "开" : "关"}
-        </Pill>
-      </>
-    );
-
-  return (
-    <>
-      <Pill
-        wrap
-        title={backup || "这条专线不建备线"}
-        tone={backup ? "green" : "slate"}
-      >
-        备线隧道 · {backup || "不建"}
-      </Pill>
-      {a.warm.main > 0 ? (
-        <Pill tone={LK.ok}>
-          预热 主{a.warm.main} · 备{a.warm.backup} · 待{a.warm.standby}
-        </Pill>
-      ) : (
-        <Pill tone="slate">不预热</Pill>
-      )}
-      {/* Plan 301: no 「N 台入口不支持预热」 here — the rows show the chosen entry only. */}
-      <Pill tone={a.logswitch ? "green" : "slate"}>
-        日志快切 {a.logswitch ? "开" : "关"}
-      </Pill>
-      <Pill tone={a.logswitch && a.returnCheck ? "green" : "slate"}>
-        切回复查 {a.logswitch && a.returnCheck ? "开" : "关"}
-      </Pill>
-      {(line.flowMode !== undefined || line.trafficRatio !== undefined) && (
-        <Pill
-          title="利群流量计费：单向 (上传+下载)×倍率；双向 再 ×2"
-          tone="purple"
-        >
-          {line.flowMode === 2 ? "双向" : "单向"} ×{line.trafficRatio || 1}
-        </Pill>
-      )}
-    </>
-  );
-}
-
-/** 「mk深港ixp1 -> HK(端口转发…)」 → 「mk深港ixp1 -> HK」 for the H5 chip. */
-const shortTunnel = (name: string) =>
-  name
-    .replace(/[（(].*$/, "")
-    .replace(/\s*->\s*/g, "→")
-    .trim() || name;
 
 function LandingCell({
   rule,
@@ -507,8 +438,11 @@ function LineGroupBlock({
   item,
   onChanged,
   actions,
+  data,
 }: {
   group: LineGroup;
+  /** Plan 376 r2: the 备线隧道 list (path + latency in the 备线 panel) */
+  data: LeiKwanLineList | null;
   /** Plan 353: this 专线's row of the list accordion (useLkAccordion) */
   item: LkAccItem;
   onChanged: () => void;
@@ -573,8 +507,12 @@ function LineGroupBlock({
           )}
         </div>
         {line && (
-          <div className="flex flex-wrap gap-1.5 pl-6">
-            <LineChips line={line} />
+          <div
+            className="flex flex-wrap gap-1.5 pl-6"
+            data-leikwan-line-chips=""
+          >
+            {/* Plan 376 r2: states outside, details behind a tap. */}
+            <LineChips data={data} line={line} rules={g.rules} />
           </div>
         )}
       </div>
@@ -728,8 +666,13 @@ function GrantChips({
       <OnOff label="备线" on={g.backupLine} />
       <Pill tone="purple">转发 {g.ruleCount}</Pill>
       {g.status !== 1 && <Pill tone="slate">已停用</Pill>}
-      {/* Plan 370: the user's fixed 利群 entry name. */}
-      <EntryDomainLine admin ed={g.entryDomain} />
+      {/* Plan 370: the user's fixed 利群 entry name (376 r2: arrow tag). */}
+      <EntryDomainLine
+        admin
+        ed={g.entryDomain}
+        live={g.live}
+        mainNodeId={g.mainEntryNodeId}
+      />
       {(g.backupFlow || 0) > 0 && (
         <Pill
           title="这个用户的利群转发走备线用掉的流量，从上次重置算起（共用的备线只算一次）"
@@ -753,15 +696,21 @@ function shortTime(t: number) {
 /** Plan 272: the old 主入口 kept open after a change (grace). */
 function GracePill({ g }: { g: LeiKwanGrant }) {
   if (!g.grace) return null;
+  // Plan 376 r2 (variant A): the »»» mark of the old entry rides here.
+  const prev = oldFlowNode(g, g.grace.prevEntryNodeId);
+  const mark = <FlowOnChip host={flowHost(g.live, prev)} />;
+  const flow = flowLine(g.live, prev);
+
   // Plan 370: held until the entry name answers the new 主入口.
   if (g.grace.dnsWait)
     return (
       <Pill
         wrap
+        icon={mark}
         title={
           g.grace.drainNext
-            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭`
-            : `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟`
+            ? `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」继续保留，5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${flow}`
+            : `入口域名正在改指到新主入口；改好后旧入口「${g.grace.prevEntryName}」再保留 3 分钟${flow}`
         }
         tone="amber"
       >
@@ -773,10 +722,11 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
   // connections there, then only the established ones (收尾).
   if (g.grace.byTraffic)
     return (
-      <span data-leikwan-old="open">
+      <span className="inline-flex min-w-0 max-w-full" data-leikwan-old="open">
         <Pill
           wrap
-          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时）`}
+          icon={mark}
+          title={`入口域名已指向新主入口。旧入口「${g.grace.prevEntryName}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭（最长各 2 小时）${flow}`}
           tone="amber"
         >
           旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中
@@ -788,7 +738,8 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
     return (
       <Pill
         wrap
-        title={`入口域名已指向新主入口，旧入口「${g.grace.prevEntryName}」到 ${shortTime(g.grace.until)} 停用（刷新订阅不会提前停用）`}
+        icon={mark}
+        title={`入口域名已指向新主入口，旧入口「${g.grace.prevEntryName}」到 ${shortTime(g.grace.until)} 停用（刷新订阅不会提前停用）${flow}`}
         tone="amber"
       >
         旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
@@ -799,7 +750,8 @@ function GracePill({ g }: { g: LeiKwanGrant }) {
   return (
     <Pill
       wrap
-      title={`换主入口后旧入口「${g.grace.prevEntryName}」暂时保留：这个用户刷新任一订阅后就停用，最晚到 ${shortTime(g.grace.until)}`}
+      icon={mark}
+      title={`换主入口后旧入口「${g.grace.prevEntryName}」暂时保留：这个用户刷新任一订阅后就停用，最晚到 ${shortTime(g.grace.until)}${flow}`}
       tone="amber"
     >
       旧入口 {g.grace.prevEntryName || `#${g.grace.prevEntryNodeId}`} 保留中 ·
@@ -1258,9 +1210,13 @@ export function LeiKwanAdminView() {
           onEntry={openEntryDialog}
         />
         <GracePill g={g} />
-        {/* Plan 376: 流量正在走 / 旧入口收尾 / 客户端还在连已停用的入口 */}
+        {/* Plan 376: 流量正在走 / 旧入口收尾 / 客户端还在连已停用的入口;
+            r2: the »»» mark rides on the arrow tag / old-entry chips. */}
         <SwitchPills g={g} />
-        <TrafficPill live={g.live} />
+        <TrafficPill
+          attached={flowAttachedIds(g, { pointer: true })}
+          live={g.live}
+        />
       </div>
       {/* Plan 350 (user 11-30): 「修改」 is gone — it opened the same
           dialog as 换主入口 (主入口 + 备线 only). */}
@@ -1370,6 +1326,7 @@ export function LeiKwanAdminView() {
           headerChips={headerChips}
           hostList={hostList}
           hosts={hosts}
+          lineData={data}
           me={me}
           myGrantId={myGrant?.userId}
           nightOnly={nightOnly}
@@ -1477,6 +1434,7 @@ export function LeiKwanAdminView() {
               <LineGroupBlock
                 key={g.id}
                 actions={actions}
+                data={data}
                 group={g}
                 item={lineAcc.item(g.id)}
                 onChanged={() => void load()}
@@ -1698,6 +1656,7 @@ function AdminRuleCard({
 /** H5 (screens 03–05): chips, tabs 规则 / 授权 / 入口机 + 设置. */
 function AdminPhone({
   headerChips,
+  lineData,
   tab,
   setTab,
   groups,
@@ -1729,6 +1688,8 @@ function AdminPhone({
   /** Plan 344: bumped by 「去连接」 → 入口机 tab, 手机本地 row open */
   phoneOpenSeq?: number;
   headerChips: ReactNode;
+  /** Plan 376 r2: the 备线隧道 list for the 专线 备线 panel */
+  lineData: LeiKwanLineList | null;
   tab: "rules" | "grants" | "hosts";
   setTab: (t: "rules" | "grants" | "hosts") => void;
   groups: LineGroup[];
@@ -1916,7 +1877,11 @@ function AdminPhone({
                         className="flex flex-wrap items-center gap-1 px-0.5"
                         data-leikwan-line-inner=""
                       >
-                        <LineChips compact line={g.line} />
+                        <LineChips
+                          data={lineData}
+                          line={g.line}
+                          rules={g.rules}
+                        />
                         {g.line.endIn && (
                           <span className="ml-auto mr-[47px] flex items-center gap-2">
                             <LineEndInTag endIn={g.line.endIn} />
@@ -2003,7 +1968,13 @@ function AdminPhone({
               </LkField>
               {g.entryDomain && g.entryDomain.state !== "none" && (
                 <LkField label="域名">
-                  <EntryDomainLine admin bare ed={g.entryDomain} />
+                  <EntryDomainLine
+                    admin
+                    bare
+                    ed={g.entryDomain}
+                    live={g.live}
+                    mainNodeId={g.mainEntryNodeId}
+                  />
                 </LkField>
               )}
               <LkField label="备线">
@@ -2039,9 +2010,16 @@ function AdminPhone({
                   <SwitchPills g={g} />
                 </LkField>
               )}
-              {g.live?.known && (
+              {/* Plan 376 r2: only entries whose »»» mark has no other chip. */}
+              {!trafficAllAttached(
+                g.live,
+                flowAttachedIds(g, { pointer: true }),
+              ) && (
                 <LkField label="流量">
-                  <TrafficPill live={g.live} />
+                  <TrafficPill
+                    attached={flowAttachedIds(g, { pointer: true })}
+                    live={g.live}
+                  />
                 </LkField>
               )}
               {/* Plan 350: 「修改」 is gone (same dialog as 换主入口). */}

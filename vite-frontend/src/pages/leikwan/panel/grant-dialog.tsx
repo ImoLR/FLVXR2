@@ -40,7 +40,12 @@ import {
   usePhoneCtx,
 } from "@/pages/leikwan/panel/phone-entry";
 import { LabeledSwitch, LK, QuotaPill } from "@/pages/leikwan/panel/shared";
-import { SwitchPills, TrafficPill } from "@/pages/leikwan/panel/live-switch";
+import {
+  SwitchPills,
+  TrafficPill,
+  flowAttachedIds,
+  trafficAllAttached,
+} from "@/pages/leikwan/panel/live-switch";
 import { setPhoneEntry } from "@/utils/app-bridge";
 
 // Plan 266: grant the tunnel group 「利群汇聚」 to one user. The 主入口 is picked
@@ -267,6 +272,10 @@ export function LeiKwanGrantDialog({
   const g = grant || picked;
   // Plan 374: the same grant as the page re-reads it (入口域名 state).
   const liveG = (g && liveGrants?.find((x) => x.userId === g.userId)) || g;
+  // Plan 376 r2: entries whose »»» mark rides on the arrow tag / old chips.
+  const dialogAttached = liveG
+    ? flowAttachedIds(liveG, { pointer: true, withOpen: true })
+    : [];
   // Plan 297: 手机本地 (App only).
   const phoneCtx = usePhoneCtx();
   const phoneOn = phone && !!phoneCtx;
@@ -603,20 +612,28 @@ export function LeiKwanGrantDialog({
           )}
           {/* Plan 370: the user's fixed 利群 entry name (admin view). */}
           {liveG?.entryDomain && !pickedPhone && (
-            <EntryDomainLine admin className="-mt-1" ed={liveG.entryDomain} />
+            <EntryDomainLine
+              admin
+              className="-mt-1"
+              ed={liveG.entryDomain}
+              live={liveG.live}
+              mainNodeId={liveG.mainEntryNodeId}
+            />
           )}
           {/* Plan 376: where the user's traffic goes now, old entries
               winding down, a client dialing a closed entry. */}
           {liveG &&
             !pickedPhone &&
-            (liveG.live?.known ||
+            (!trafficAllAttached(liveG.live, dialogAttached) ||
               !!liveG.live?.old?.length ||
               !!liveG.live?.attempts?.length) && (
               <div
                 className="-mt-1 flex flex-wrap items-center gap-1"
                 data-leikwan-dialog-live=""
               >
-                <TrafficPill live={liveG.live} />
+                {/* Plan 376 r2: the »»» mark rides on the arrow tag and the
+                    old-entry chips; only the rest get their own chip. */}
+                <TrafficPill attached={dialogAttached} live={liveG.live} />
                 <SwitchPills withOpen g={liveG} />
               </div>
             )}

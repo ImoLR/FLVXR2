@@ -4,14 +4,21 @@ import type {
   LeiKwanEntryDomain,
   LeiKwanEntryLimit,
   LeiKwanGrant,
+  LeiKwanGrantLive,
   LeiKwanHostList,
 } from "@/api/leikwan-line";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 
 import { Pill } from "@/pages/landing/pill";
 import { LK } from "@/pages/leikwan/panel/shared";
-import { SwitchNotices, SwitchTip } from "@/pages/leikwan/panel/live-switch";
+import {
+  FlowOnChip,
+  SwitchNotices,
+  SwitchTip,
+  flowHost,
+  flowLine,
+} from "@/pages/leikwan/panel/live-switch";
 
 // Plan 295: one place for a 利群入口's state. Offline (node.online false)
 // wins over the last-known LeiKwan client snapshot: red dot + red 「离线」
@@ -343,22 +350,72 @@ const lkDomainStateText: Record<LeiKwanEntryDomain["state"], string> = {
 };
 
 /**
- * Plan 370: 「入口域名 xxx.imgamer.top」 + its state. Admin: 「→ 当前指向
- * 百度云广州」 and a red ⚠ when the admin has to act (cap full / creating or
- * re-pointing keeps failing). Users: their name and state only; nothing
- * while it cannot be handed out (they keep the IP).
+ * Plan 376 r2 (user 12-03): 「当前指向 X」 reads as a pointer — an arrow tag
+ * right after the name: 「gxccuh7.imgamer.top [➜ 阿里广州]」. Teal = the
+ * 主入口; amber = the name still answers another entry (re-pointing). With
+ * traffic on that entry it carries the »»» flow mark (variant A).
+ */
+function PointerPill({
+  ed,
+  mainNodeId,
+  live,
+}: {
+  ed: LeiKwanEntryDomain;
+  mainNodeId?: number;
+  live?: LeiKwanGrantLive | null;
+}) {
+  const isMain = !mainNodeId || ed.pointsToNodeId === mainNodeId;
+  const where = ed.target ? `（${ed.recordType || ""} → ${ed.target}）` : "";
+
+  return (
+    <span
+      className="inline-flex max-w-full"
+      data-leikwan-pointer={isMain ? "main" : "other"}
+    >
+      <Pill
+        icon={
+          <ArrowRight
+            aria-hidden
+            className="h-3 w-3 shrink-0"
+            strokeWidth={2.75}
+          />
+        }
+        title={`入口域名现在指向 ${ed.pointsTo}${where}${isMain ? "" : "，正在改指到新主入口"}${flowLine(live, ed.pointsToNodeId || 0)}`}
+        tone={isMain ? LK.place : LK.wait}
+      >
+        <span className="sr-only">当前指向 </span>
+        <span className="inline-flex items-center gap-1">
+          {ed.pointsTo}
+          <FlowOnChip host={flowHost(live, ed.pointsToNodeId)} />
+        </span>
+      </Pill>
+    </span>
+  );
+}
+
+/**
+ * Plan 370: 「入口域名 xxx.imgamer.top」 + its state. Admin: the arrow tag
+ * (where the name points, plan 376 r2) and a red ⚠ when the admin has to act
+ * (cap full / creating or re-pointing keeps failing). Users: their name and
+ * state only; nothing while it cannot be handed out (they keep the IP).
  */
 export function EntryDomainLine({
   ed,
   admin,
   bare,
   className = "",
+  mainNodeId,
+  live,
 }: {
   ed?: LeiKwanEntryDomain | null;
   admin?: boolean;
   /** the row already says 「域名」 (H5 grant card field) */
   bare?: boolean;
   className?: string;
+  /** Plan 376 r2: the grant's 主入口 (arrow tag teal vs amber) */
+  mainNodeId?: number;
+  /** Plan 376 r2: the flow mark on the arrow tag (variant A) */
+  live?: LeiKwanGrantLive | null;
 }) {
   if (!ed) return null;
   if (!admin && !["pending", "ready", "paused"].includes(ed.state)) return null;
@@ -397,22 +454,15 @@ export function EntryDomainLine({
           {ed.domain}
         </span>
       )}
+      {admin && ed.pointsTo && (
+        <PointerPill ed={ed} live={live} mainNodeId={mainNodeId} />
+      )}
       <Pill tone={tone}>
         {bad && admin && (
           <AlertTriangle className="-mt-px mr-0.5 inline" size={12} />
         )}
         {stateText}
       </Pill>
-      {admin && ed.pointsTo && (
-        <Pill
-          title={
-            ed.target ? `${ed.recordType || ""} → ${ed.target}` : undefined
-          }
-          tone={LK.place}
-        >
-          当前指向 {ed.pointsTo}
-        </Pill>
-      )}
       {admin && ed.attention && ed.state === "ready" && (
         <Pill title={ed.error || ""} tone={LK.bad}>
           <AlertTriangle className="-mt-px mr-0.5 inline" size={12} />

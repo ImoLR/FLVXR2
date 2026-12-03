@@ -76,6 +76,44 @@ Per grant, after the entry name answers the new 主入口 (plan 370 `entry_dns_w
 - Resource: agent reads conntrack only during a switch (hosts have ~300–530 conntrack lines today); one
   extra nft rule per port in a chain entered only by new-state packets; panel observation < 50 KB.
 
+## Round 2 — 利群汇聚 tidy-up (task `leikwan-seamless-switch-376-r2`, build + gallery, STOP before release)
+User feedback on the round-1 gallery (12-03 evening): 专线 rows carry too many list-like chips; 「当前指向」
+should read as a pointer; 「流量正在走」 duplicates it → an icon. Rule of thumb: 「状态」 outside,
+「目录型 / 列表型」 folded behind a tap. Frontend only (no backend, no agent).
+
+Design:
+- 专线 row (desktop header line 2 + H5 opened card): `备线 开 ▾` (tap → 备线隧道 name, type, path +
+  前置→备线入口 latency, auto / linked counts; red ⚠ = admin must act: 备线未建好 / 要按新备线重建) or plain
+  `备线 不建`; `加速 全开 ▾` (tap → 预热池 主·备·待命, 日志快切, 切回前复查, each with its value; amber ⚠
+  on the chip and the item when one is off or a rule's 主入口 cannot run it) — 「加速」 = the 专线 dialog's
+  「利群加速」 section; state chips stay outside (route, tcp+udp, N 条, 单向 ×1 — now on H5 too).
+- 授权 card: 「当前指向 X」 → arrow tag right after the entry name `gxccuh7.imgamer.top [➜ 阿里广州]`
+  (teal = the 主入口, amber = still the old one while re-pointing); 「流量正在走 X」 → a three-chevron
+  flow mark »»» (green = 主入口, amber = not; gentle left-to-right pulse, static with
+  prefers-reduced-motion; screen-reader text + title keep the full wording).
+  Variant A (recommended, default): the mark rides on the chip that already names that entry (the arrow
+  tag, 「旧入口 X 保留中 / 收尾中」); only entries without such a chip get their own `»»» X` chip.
+  Variant B (`VITE_LK_FLOW_SEPARATE=1` build, gallery only): the arrow tag stays plain, every entry with
+  traffic gets its own `»»» X` chip. 376 wording (保留中 / 收尾中 · N 个连接 / red ⚠ / ⓘ) unchanged.
+
+### Round 2 checklist
+- [x] Line pills: `line-pills.tsx` (备线 detail + 加速 dropdown, ⚠ levels), desktop header + H5 card;
+      clicks / keys inside never toggle the 专线 accordion
+- [x] Pointer tag + flow mark (`live-switch.tsx`, `entry-state.tsx`, CSS keyframes + reduced motion);
+      admin desktop card, H5 card, grant dialog, user page; variant switch
+- [x] Gates: tsc 0, eslint 0 on changed files, npm build ok (backend untouched → no go tests)
+- [x] Lab on a prod-DB copy (round-1 lab recipe) + round-2 shots: before vs after, desktop + 390 px,
+      light + dark; dropdowns open; ⚠ cases; grant card 正常 / 改指中 / 保留中 / 收尾中 / closed-attempts;
+      variant A vs B; Δy 0 when a chip is tapped inside an open / closed 专线
+- [x] Gallery http://104.145.236.29:8791/leikwan-seamless-switch/r2/
+- [ ] Push branch, CI green; summary runs/leikwan-seamless-switch-376-r2/summary.md; STOP (no tag / deploy)
+
+Round 2 results: lab (prod-DB copy in `unshare -n -m`, round-1 recipe, dists before = 552713fc / A / B side by side)
+71/71 checks — chip taps and Enter never toggle a 专线 (Δy 0 desktop open + closed, H5 open card), ⚠ only where
+due, one »»» per entry in A (the arrow tag wins while re-pointing), none on the arrow tag in B. Real ⚠ material on
+prod data: 火山上海 runs the 稳定版 client (no 预热池 / 快切触发). Fix found by the shots: a plain `<span>` chip
+wrapper stretched its flex row (京德 chips taller) → all chip wrappers `inline-flex` (also round-1's).
+
 ## Release notes for fork.201 (next round)
 - Panel: AutoMigrate adds `leikwan_grant.entry_drains` (text, default ''); fork.200 ignores it → rollback
   needs no DB step (a draining entry then gets the old hard block at the next push).

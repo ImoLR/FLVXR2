@@ -61,7 +61,8 @@ export const landingToneClass: Record<LandingTone, string> = {
   blue: "bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-300",
 };
 
-const pillBase =
+/** The tinted pill box (exported for tap-to-open pill buttons, plan 376 r2). */
+export const pillBase =
   "inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-semibold leading-[18px]";
 
 /** Bridge Chip colours mapped onto the palette (for shared colour tables). */

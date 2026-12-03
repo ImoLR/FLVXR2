@@ -1,6 +1,7 @@
 import type {
   LeiKwanGrant,
   LeiKwanGrantLive,
+  LeiKwanLiveHost,
   LeiKwanLiveOld,
 } from "@/api/leikwan-line";
 
@@ -37,13 +38,125 @@ export function SwitchTip({ className }: { className?: string }) {
 const conns = (o: LeiKwanLiveOld) =>
   o.connsKnown ? `还有 ${o.conns} 个连接` : "";
 
-/** 「流量正在走 阿里广州」 (bytes of the user's 利群 ports, last 5 min). */
-export function TrafficPill({ live }: { live?: LeiKwanGrantLive | null }) {
+/**
+ * Plan 376 r2 (user 12-03): 「流量正在走」 is an icon now — three stacked
+ * chevrons »»» (green = the 主入口, amber = not), pulsing left to right
+ * (static with prefers-reduced-motion, globals.css `.lk-flow`). Screen
+ * readers and the hover title keep the words.
+ *
+ * Variant A (default): the mark rides on the chip that already names that
+ * entry (the 入口域名 arrow tag, 「旧入口 X 保留中 / 收尾中」); entries without
+ * such a chip get their own 「»»» X」 chip. Variant B (gallery build with
+ * VITE_LK_FLOW_SEPARATE=1): every entry with traffic gets its own chip.
+ */
+export const LK_FLOW_ON_CHIPS = import.meta.env.VITE_LK_FLOW_SEPARATE !== "1";
+
+export function FlowMark({
+  main,
+  still = false,
+  className = "",
+}: {
+  main?: boolean;
+  /** no pulse (no traffic) */
+  still?: boolean;
+  className?: string;
+}) {
+  const tone =
+    main === undefined
+      ? ""
+      : main
+        ? "text-green-600 dark:text-green-400"
+        : "text-amber-600 dark:text-amber-400";
+
+  return (
+    <svg
+      aria-hidden
+      className={`h-3 w-[19px] shrink-0 ${still ? "" : "lk-flow"} ${tone} ${className}`}
+      data-leikwan-flow-mark={still ? "still" : main ? "main" : "other"}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={2.6}
+      viewBox="0 0 20 12"
+    >
+      <path d="M2 1.5 6.5 6 2 10.5" />
+      <path d="M8 1.5 12.5 6 8 10.5" />
+      <path d="M14 1.5 18.5 6 14 10.5" />
+    </svg>
+  );
+}
+
+/** One entry's 「最近 5 分钟」 line (hover title). */
+export const flowTitle = (t: LeiKwanLiveHost) =>
+  `流量正在走 ${t.name}${t.main ? "（主入口）" : "（不是主入口）"}：最近 5 分钟 ${fmtBytes(t.bytes)}`;
+
+/** The traffic of one entry in the last 5 min (undefined = none / unknown). */
+export const flowHost = (
+  live: LeiKwanGrantLive | null | undefined,
+  nodeId: number | undefined,
+): LeiKwanLiveHost | undefined =>
+  live?.known && nodeId
+    ? live.traffic.find((t) => t.nodeId === nodeId)
+    : undefined;
+
+/**
+ * Variant A: entries whose mark another chip of this card already draws —
+ * the arrow tag (pointer: the admin 入口域名 line is shown) and the old
+ * entries (cards: GracePill + draining; withOpen: the dialog's open +
+ * draining chips).
+ */
+export function flowAttachedIds(
+  g: LeiKwanGrant,
+  {
+    pointer = false,
+    withOpen = false,
+  }: { pointer?: boolean; withOpen?: boolean },
+): number[] {
+  if (!LK_FLOW_ON_CHIPS) return [];
+  const ids: number[] = [];
+  const ed = g.entryDomain;
+
+  if (pointer && ed?.pointsTo && ed.pointsToNodeId) ids.push(ed.pointsToNodeId);
+  if (!withOpen && g.grace) ids.push(g.grace.prevEntryNodeId);
+  (g.live?.old || []).forEach((o) => {
+    if (withOpen || o.phase === "draining") ids.push(o.nodeId);
+  });
+
+  return ids;
+}
+
+/** A chip's flow mark + its words for screen readers (variant A only). */
+export function FlowOnChip({ host }: { host?: LeiKwanLiveHost }) {
+  if (!host || !LK_FLOW_ON_CHIPS) return null;
+
+  return (
+    <>
+      <FlowMark main={host.main} />
+      <span className="sr-only">流量正在走</span>
+    </>
+  );
+}
+
+/** 「»»» 阿里广州」 chips: the entries the user's 利群 traffic flows through
+ *  (bytes of the user's 利群 ports, last 5 min), minus those whose mark
+ *  rides on another chip (attached). */
+export function TrafficPill({
+  live,
+  attached = [],
+}: {
+  live?: LeiKwanGrantLive | null;
+  attached?: number[];
+}) {
   if (!live?.known) return null;
   if (!live.traffic.length)
     return (
-      <span data-leikwan-traffic="none">
+      <span
+        className="inline-flex min-w-0 max-w-full"
+        data-leikwan-traffic="none"
+      >
         <Pill
+          icon={<FlowMark still />}
           title="最近 5 分钟这个用户的利群转发在各个入口都没有流量"
           tone="slate"
         >
@@ -51,23 +164,40 @@ export function TrafficPill({ live }: { live?: LeiKwanGrantLive | null }) {
         </Pill>
       </span>
     );
-  const top = live.traffic[0];
-  const names = live.traffic.map((t) => t.name).join(" · ");
-  const title = live.traffic
-    .map(
-      (t) =>
-        `${t.name}${t.main ? "（主入口）" : "（不是主入口）"}：最近 5 分钟 ${fmtBytes(t.bytes)}`,
-    )
-    .join("\n");
+  const rest = live.traffic.filter((t) => !attached.includes(t.nodeId));
 
   return (
-    <span data-leikwan-traffic={top.main ? "main" : "other"}>
-      <Pill wrap title={title} tone={top.main ? "green" : "amber"}>
-        流量正在走 {names}
-      </Pill>
-    </span>
+    <>
+      {rest.map((t) => (
+        <span
+          key={t.nodeId}
+          className="inline-flex min-w-0 max-w-full"
+          data-leikwan-flow-node={t.nodeId}
+          data-leikwan-traffic={t.main ? "main" : "other"}
+        >
+          <Pill
+            wrap
+            icon={<FlowMark />}
+            title={flowTitle(t)}
+            tone={t.main ? "green" : "amber"}
+          >
+            <span className="sr-only">流量正在走 </span>
+            {t.name}
+          </Pill>
+        </span>
+      ))}
+    </>
   );
 }
+
+/** True when TrafficPill draws nothing for these attachments. */
+export const trafficAllAttached = (
+  live: LeiKwanGrantLive | null | undefined,
+  attached: number[],
+) =>
+  !live?.known ||
+  (live.traffic.length > 0 &&
+    live.traffic.every((t) => attached.includes(t.nodeId)));
 
 /** Admin chips: old entries winding down + the red ⚠ (compact).
  *  withOpen: also the old entry still open (the grant dialog; the cards
@@ -91,10 +221,17 @@ export function SwitchPills({
   return (
     <>
       {open.map((o) => (
-        <span key={`o${o.nodeId}`} data-leikwan-old="open">
+        <span
+          key={`o${o.nodeId}`}
+          className="inline-flex min-w-0 max-w-full"
+          data-leikwan-old="open"
+        >
           <Pill
             wrap
-            title={`旧入口「${o.name}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭`}
+            icon={
+              <FlowOnChip host={flowHost(live, oldFlowNode(g, o.nodeId))} />
+            }
+            title={`旧入口「${o.name}」还开着：5 分钟没有新连接后不再接新连接，已有连接用完自动关闭${flowLine(live, oldFlowNode(g, o.nodeId))}`}
             tone="amber"
           >
             旧入口 {o.name} 保留中{o.connsKnown ? ` · ${o.conns} 个连接` : ""}
@@ -102,10 +239,17 @@ export function SwitchPills({
         </span>
       ))}
       {draining.map((o) => (
-        <span key={`d${o.nodeId}`} data-leikwan-old="draining">
+        <span
+          key={`d${o.nodeId}`}
+          className="inline-flex min-w-0 max-w-full"
+          data-leikwan-old="draining"
+        >
           <Pill
             wrap
-            title={`旧入口「${o.name}」不再接新连接，已有连接用完自动关闭（最长 2 小时）`}
+            icon={
+              <FlowOnChip host={flowHost(live, oldFlowNode(g, o.nodeId))} />
+            }
+            title={`旧入口「${o.name}」不再接新连接，已有连接用完自动关闭（最长 2 小时）${flowLine(live, oldFlowNode(g, o.nodeId))}`}
             tone="amber"
           >
             旧入口 {o.name} 收尾中{o.connsKnown ? ` · ${conns(o)}` : ""}
@@ -113,7 +257,11 @@ export function SwitchPills({
         </span>
       ))}
       {attempts.map((a) => (
-        <span key={`a${a.nodeId}`} data-leikwan-attempts={a.nodeId}>
+        <span
+          key={`a${a.nodeId}`}
+          className="inline-flex min-w-0 max-w-full"
+          data-leikwan-attempts={a.nodeId}
+        >
           <Pill
             wrap
             icon={<AlertTriangle size={12} />}
@@ -127,6 +275,26 @@ export function SwitchPills({
     </>
   );
 }
+
+/** 「\n流量正在走 X：最近 5 分钟 …」 for a chip's title (variant A). */
+export const flowLine = (
+  live: LeiKwanGrantLive | null | undefined,
+  nodeId: number,
+) => {
+  const t = LK_FLOW_ON_CHIPS ? flowHost(live, nodeId) : undefined;
+
+  return t ? `\n${flowTitle(t)}` : "";
+};
+
+/**
+ * Variant A, one mark per entry: an old-entry chip (保留中 / 收尾中) draws
+ * the »»» of its entry unless the arrow tag already names that entry (the
+ * name still answers the old entry while re-pointing).
+ */
+export const oldFlowNode = (g: LeiKwanGrant, nodeId: number) =>
+  g.entryDomain?.pointsTo && g.entryDomain.pointsToNodeId === nodeId
+    ? 0
+    : nodeId;
 
 /** Text after 「旧入口 X 保留中」 on the admin chip (open phase). */
 export function openConnsText(g: LeiKwanGrant): string {
