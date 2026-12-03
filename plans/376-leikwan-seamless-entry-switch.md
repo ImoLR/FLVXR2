@@ -116,7 +116,8 @@ Design:
       node-group note; IP-sub dialog wording back to 「然后停用」
 - [x] Addendum tests: unit (IP-sub 3 min + pull → closed, IP-sub second switch → earlier entry closed,
       grace view, closeBy), backend `go test ./...`, lab re-run + gallery update (IP-sub concept shots)
-- [ ] Push branch, CI green; summary runs/leikwan-seamless-switch-376-r2/summary.md; STOP (no tag / deploy)
+- [x] Push branch (09584238), CI 47108364063 green (backend, agent, frontend, PG contract); summary
+      runs/leikwan-seamless-switch-376-r2/summary.md; STOPPED (no tag / deploy / OTA) — release = fork.201 after the user OKs r2
 
 Addendum results: backend `go vet` + `go test ./...` (SQLite) all 30 packages ok; new / changed unit tests
 `TestLeiKwanDrainFallbacks` (IP sub: 3 min and sub pull → closed, grace view drainNext false),
