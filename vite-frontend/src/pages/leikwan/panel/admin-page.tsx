@@ -1945,8 +1945,8 @@ function AdminPhone({
                 )}
               </LkField>
               {g.entryDomain && g.entryDomain.state !== "none" && (
-                <LkField label="入口域名">
-                  <EntryDomainLine admin ed={g.entryDomain} />
+                <LkField label="域名">
+                  <EntryDomainLine admin bare ed={g.entryDomain} />
                 </LkField>
               )}
               <LkField label="备线">
