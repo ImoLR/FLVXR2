@@ -66,7 +66,8 @@ Per grant, after the entry name answers the new 主入口 (plan 370 `entry_dns_w
       full through the drain, new conn refused while draining and closed, attempts counted, hex listing parsed
 - [x] Gallery http://104.145.236.29:8791/leikwan-seamless-switch/ (42 PNGs; prod DB copy in an isolated lab
       panel, leikwanlab-only report hook; counters + the wings concept grant labelled; 36/36 checks)
-- [ ] Push branch, CI green; summary; STOP (no tag / deploy) — release round = fork.201 + OTA of the 利群 entries
+- [x] Push branch, CI green (run 47097187572: backend, agent, frontend, PG contract); summary; STOP here
+      (no tag / deploy) — release round = fork.201 + OTA of the 利群 entries after the user OKs the gallery
 
 ## Results
 - Live proof logs: `/root/flvx-workers/runs/leikwan-seamless-switch-376/work/live-proof-*.log`.
