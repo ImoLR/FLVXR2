@@ -131,7 +131,78 @@ due, one »»» per entry in A (the arrow tag wins while re-pointing), none on t
 prod data: 火山上海 runs the 稳定版 client (no 预热池 / 快切触发). Fix found by the shots: a plain `<span>` chip
 wrapper stretched its flex row (京德 chips taller) → all chip wrappers `inline-flex` (also round-1's).
 
+## Round 3 — variant B, 主入口 chip while switching, users switch their own entry (task `leikwan-seamless-switch-376-r3`, build + gallery, STOP before release)
+User feedback on the r2 gallery (12-03 night):
+1. Flow chips: **variant B only** — one 「»»» X」 chip per entry carrying traffic; variant A and the build flag
+   `VITE_LK_FLOW_SEPARATE` go. 「加速」 stays the folded chip name.
+2. 主入口 chip shows the switch: right after 换主入口 the 主入口 chip (admin grant card + user header) is amber with
+   an arrow 「主入口 百度云广州 ➜ 阿里广州」 until the entry name answers the new entry (`grace.dnsWait` /
+   `entryDomain.repointing`), then the normal 「主入口 阿里广州」. The 入口域名 pointer chip keeps r2's behaviour
+   (amber while re-pointing) and is now shown to users too (names only).
+3. No IPs for ordinary users on their 利群 pages / dialogs: names + the user's own entry domain. Backend trims the
+   user views (grant `mainEntryHost` = the domain or absent, rule `entry.host` = the domain when handed out, 诊断
+   `entryAddress` without the IP); IP-sub users see 「入口名 :端口」, the copy button still copies the address.
+4. Users switch their own entry: the admin grants a set of allowed entries (new column
+   `leikwan_grant.allowed_entries`, text JSON of node ids, '' = only the current 主入口 → existing grants
+   unchanged; `backup_entry_node_id` stays reserved — it is one id for the parked 备用入口 idea, a set is a
+   different thing). Admin grant dialog: multi-select, the 主入口 always in it. User API
+   `POST /api/v1/leikwan-rule/entry-switch {mainEntryNodeId}` = the caller's own grant only: active, not expired,
+   target in the set + in the entry group + online, not while the entry name is still re-pointing
+   (`entry_dns_wait`), not within 30 s of the last change; same switch code as the admin's (grace → open → drain →
+   close, same log line + 「（用户自己换）」). Host gen unchanged (only the 主入口 opens; allEntries as before).
+5. User page = the admin layout: header chips (主入口 + 换入口 button when > 1 allowed entry, 备线, 入口域名 + B flow
+   chips, **利群流量 used / granted**, **到期 = earlier of the grant's and the account's expiry**, labelled
+   「跟授权 / 跟账号」), the admin's 「专线 · 转发」 tree (shared components, admin-only parts off) on desktop and
+   the admin's 专线 accordion + rule cards on H5; the 换入口 dialog = the admin's grant dialog in a user mode.
+   Grant-level 利群流量 / 到期 come back (ignored since plan 268): admin dialog fields 利群流量 GB (0 = 不限) and
+   到期 (empty = 跟账号), enforced as block reasons 「利群流量已用完」 / 「利群授权已到期」 (whichever comes first);
+   prod grant has 0 / 0 → nothing changes. 利群流量 used = the user's 利群 rules' billed bytes since his reset.
+
+### Round 3 checklist
+- [x] Backend: `allowed_entries` column + helpers; shared `lkSwitchEntry` (admin save + user switch); grant save
+      takes `allowedEntryNodeIds`, `flowLimitGb`, `expireAt`; user `entry-switch`; grant views (admin: set + limits;
+      user: allowed entries by name, 利群流量, 到期, pointer by name, no IPs); block reasons for grant limits
+- [x] Backend tests: unit (block reasons, allowed set parse / normalise, switch rules) + contract
+      `TestLeiKwanUserEntrySwitchContract` (own set only, other entries / other user's grant / pending re-point /
+      cooldown rejected, admin-only fields absent, log line)
+- [x] Frontend: variant B only (flag + A code removed); 主入口 chip amber ➜ while switching; shared 专线 tree /
+      rule row / rule card for admin + user; user header (换入口, 利群流量, 到期); grant dialog: allowed-entries
+      multi-select + 利群流量 / 到期 (admin), user mode (allowed entries, names only, no preview / 备线 / caps);
+      no IPs on user pages; 374 live refresh after a user switch
+- [x] Gates: go vet, backend `go test ./...` SQLite, tsc 0, eslint 0 on changed files, npm build ok
+- [x] Lab (prod-DB copy, isolated) + real-API user switch end to end incl. a rejected pick; gallery r3
+      (r2-B vs r3, desktop + 390 px, light + dark) at http://104.145.236.29:8791/leikwan-seamless-switch/r3/
+- [ ] Push, CI green (incl. PG contract); summary; STOP (no tag / deploy / OTA)
+
+Round 3 results:
+- Backend: new `leikwan_entry_choice.go` (allowed set helpers, shared `lkSwitchEntry`, `lkUserSwitchCheck`, user
+  `entry-switch`, grant limits view); grant/save takes `allowedEntryNodeIds` / `flowLimitGb` / `expireAt` (nil = keep;
+  legacy `num` / `flowGb` / `expTime` still ignored); block reasons 「利群授权已到期」 / 「利群流量已用完」 (account
+  limits named first); `leiKwanGrantUsable` also refuses an expired grant (rule create, 生成订阅, switch). User views:
+  grant `mainEntryHost` = the entry name or absent, `allowedEntries` by name (+ drain flag for the dialog wording),
+  `canSwitch`, entry-domain `pointsTo` by name (target / record type / error stay admin-only), 诊断 `entryAddress`
+  「入口名 :端口」 for IP subs. Rule `entry.host` stays the IP in JSON (plan 370: the App's tcpPing; the entry name
+  resolves to it anyway) — never rendered on the user page.
+- Frontend: `rule-tree.tsx` (LineGroupBlock / RuleRow / RuleCard / PhoneLineBlock shared by admin + user; the address
+  column now `minmax(184px,216px)` for entry names, user action column 236 px); `MainEntryPill` + `lkSwitchingFrom`
+  (amber 「主入口 X ➜ Y」 while the name re-points); `AllowedEntriesPill`, `GrantLimitPills`; grant dialog: allowed
+  multi-select (主入口 locked), 利群流量 GB + 到期 (presets 1 / 3 / 6 / 12 月 / 跟账号), `self` mode; user page on
+  the admin layout; variant A code + `VITE_LK_FLOW_SEPARATE` removed. The user dialog gets the grant as it was when
+  opened (a live re-read must not reset the pick — found by the lab).
+- Tests: unit `TestLeiKwanAllowedSet`, `TestLeiKwanExpiryEarlier`, `TestLeiKwanGrantLimitBlocks`,
+  `TestLeiKwanUserSwitchCheck`; contract `TestLeiKwanUserEntrySwitchContract` (SQLite local, PG in CI); plan-370 contract
+  updated (users now get `pointsTo` by name). Backend vet ok, `go test ./...` 30/30 packages; tsc 0, eslint 0 on changed
+  files, `npm run build` ok.
+- Lab (prod-DB copy in `unshare -n -m`, paneld leikwanlab :19371, dists r3 :19372 / r2-B :19373; wings = concept user):
+  104/104 checks — no entry IP anywhere on the user pages / dialog (HTML incl. titles), 1 allowed entry → no 换入口, the
+  admin dialog saves the set + limits through the real API, the user switch through the real API (log line
+  「…（用户自己换）」), rejected: 火山上海 (not allowed), re-pick while re-pointing, a user id in the body; amber 主入口
+  chip while re-pointing → normal after the confirm; Δy 0 on the user's 专线 taps (desktop + H5). Gallery 62 PNGs.
+
 ## Release notes for fork.201 (next round)
+- r3: AutoMigrate adds `leikwan_grant.allowed_entries` (text, default ''); fork.200 ignores it. The grant's
+  `flow_gb` / `exp_time` are enforced again (block reasons) — prod's only grant has 0 / 0, so nothing changes; a
+  rollback to fork.200 just ignores them again.
 - Panel: AutoMigrate adds `leikwan_grant.entry_drains` (text, default ''); fork.200 ignores it → rollback
   needs no DB step (a draining entry then gets the old hard block at the next push).
 - Agents: OTA the 利群入口 hosts (百度云广州 58, 阿里广州 60 online; 火山广州 52 / 火山上海 61 offline on
