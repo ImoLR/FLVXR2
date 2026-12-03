@@ -172,7 +172,9 @@ User feedback on the r2 gallery (12-03 night):
 - [x] Gates: go vet, backend `go test ./...` SQLite, tsc 0, eslint 0 on changed files, npm build ok
 - [x] Lab (prod-DB copy, isolated) + real-API user switch end to end incl. a rejected pick; gallery r3
       (r2-B vs r3, desktop + 390 px, light + dark) at http://104.145.236.29:8791/leikwan-seamless-switch/r3/
-- [ ] Push, CI green (incl. PG contract); summary; STOP (no tag / deploy / OTA)
+- [x] Push (5484d324 backend, ca19e893 frontend, f65af19e plan), CI 47143728383 green (backend, agent, frontend,
+      PG contract); summary runs/leikwan-seamless-switch-376-r3/summary.md; STOPPED (no tag / deploy / OTA) —
+      release = fork.201 + OTA of the 利群入口 after the user OKs r3
 
 Round 3 results:
 - Backend: new `leikwan_entry_choice.go` (allowed set helpers, shared `lkSwitchEntry`, `lkUserSwitchCheck`, user
