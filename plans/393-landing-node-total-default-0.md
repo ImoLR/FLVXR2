@@ -17,4 +17,4 @@ User 12-04 ~22:20 TW：所有落地的「节点总连接数」都关掉，只留
 - [x] 确认迁移只在缺列时跑（生产不会再跑）
 - [x] 确认前端没有 400 预填、0 = 不限（无 `nt=`）
 - [x] 测试：迁移测试改用 `LandingMigrationNodeTotal`；共享测试改成新 share 默认 0（再手动设 400 验证原来的下发逻辑）；新增 `TestNewLandingServerNodeTotalDefaultZero`（新自有落地 + 新共享落地 + 它们的新节点 = 0，share 再同步仍是 0），SQLite + PostgreSQL 全过
-- [ ] 随 fork.205 发布；发布后确认生产所有落地服务器 / 节点仍是 0（迁移没跑）
+- [x] 随 fork.205 发布（12-05 01:38 TW，plan 394）；发布后生产 12 个落地服务器默认 = 0、38 个落地节点 = 0、没有 `nt=` 签名、日志没有 `[landing-node-total]`（迁移没跑），表结构哈希不变
