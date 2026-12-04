@@ -13,4 +13,4 @@ no separate release.
       (`navigate` stays: still used by the node page's own route reset)
 - [x] sidebar / H5 menu entry 「线路监测」 and `/node-monitor` route unchanged
 - [x] gates: tsc 0, npm build ok; eslint on node.tsx = the same 7 old jsx-a11y errors as fork.203 (none from this change)
-- [ ] release with the next batch (not on its own)
+- [x] release with the next batch (not on its own) — RELEASED 3.0.27-fork.204 (plan 391) with 390, prod swap 12-04 21:13:46–21:13:53 TW

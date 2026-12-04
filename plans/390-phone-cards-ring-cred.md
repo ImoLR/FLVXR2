@@ -55,7 +55,7 @@ User 12-04 evening (App 1.0.11-panel on prod fork.203):
 - [x] push branch, CI green (47329565476 on fbaccb97: frontend / backend /
       agent / PG contract all success); lab DB copy + jwt secret + paneld +
       dist copies deleted (scripts kept in runs/phone-cards-ring-cred-390/lab)
-- [ ] release with 389 as fork.204 after the user OKs the screens (not here)
+- [x] release with 389 as fork.204 after the user OKs the screens (not here) — user OK 12-04 eve (ring A); RELEASED 3.0.27-fork.204 (plan 391), prod swap 12-04 21:13:46–21:13:53 TW
 
 ## Notes
 - From the 商家账号 sheet the account save connects even when the battery is

@@ -13,13 +13,14 @@ Branch `maintenance/3.0.27-fork.204-phone-cards-node-btn` = fork.203 branch head
 - [x] Worktree flvxx-204, merges without conflicts; diff vs fork.203 = node.tsx, onboarding-ring.tsx, phone-cards.tsx, phone-setup.tsx, globals.css, panel-app-bridge.md + plan docs.
 - [x] OnboardingRing default path unchanged (strong defaults false: same class, same lap/rest, no observer; new CSS only under `--strong`).
 - [x] Gates: go vet 0; go test ./... 30/30 (SQLite, contract 242 s); tsc 0; npm build ok; eslint on the 4 changed tsx = 7 errors, all pre-existing in fork.203 node.tsx (same 7 on the unmodified base; warnings 359 → 349).
-- [ ] Push branch, tag 3.0.27-fork.204, CI + Images green, release Latest, 10 assets, PINNED/REPO, gost sha256.
-- [ ] Baseline before (state / 利群 / subs / 5-forward diagnose + RTT).
-- [ ] Panel swap fork.203 → fork.204 with rollback point pre-fork204-*; schema hash identical.
-- [ ] After checks: redeploys failed=0, nodes/landings/forwards/利群 identical, subs byte-identical (last_pull restored), logs 15 min clean incl. `runtime:`.
-- [ ] UI checks read-only: no 「线路监测」 button in 服务器列表 toolbar, menu entry still opens /node-monitor; served JS has strong ring; browser shows no phone cards; normal ring page unchanged. Shots → :8791/fork204/.
-- [ ] Prune backups to 2 newest; remove worktrees flvxx-389 / flvxx-390 (flvxx-203 already removed by fork.203 task) after push check.
-- [ ] Ledger (389 row added, 389 + 390 → 已发布 fork.204), memory, plan 389/390 checklists.
+- [x] Push branch, tag 3.0.27-fork.204 (→ db7f8983), CI 47338039325 + Images 47338049358 green after one rerun of the frontend jobs (npm 404 on rollup 4.70.0: published 12:50:58 UTC, CI fetched it seconds later before the CDN had it), release Latest, 10 assets, PINNED/REPO ok, gost sha256 ok.
+- [x] Baseline before (state / 利群 / subs / 5-forward diagnose + RTT); state re-snapshotted right before the swap (users had added 2 landing nodes + 2 forwards meanwhile).
+- [x] Panel swap fork.203 → fork.204 21:13:46–21:13:53 TW (work/deploy-204.sh), rollback /opt/flvx-svc/rollback/pre-fork204-20261204T131345Z; schema hash identical (5140ed69cd87b706).
+- [x] After checks: 33 redeploys failed=0, 0 panic; nodes/landings/forwards identical (Boil HKT 99u revision +2 = restart re-push); 利群 only report/counter columns; subs 130/130 byte-identical (last_pull restored); 5 forwards diagnose 3/3 before and after, medians within 0.5 ms; logs 15 min clean (0 panic, `runtime:` rss 96 MB, goroutines 107; only 2 landing-pause retries that recovered by themselves + 火山上海 reconnect timeouts, both seen before).
+- [x] UI checks read-only (live dist via front-prod.py, writes blocked): 15/15 — no 「线路监测」 toolbar button (desktop 1440 + phone 390), sidebar / 更多 entry opens /node-monitor; browser shows no phone cards; prod bundle in a mocked App: ring from 电池, strong ring, 商家账号 已连接 → 我知道了 → shatters; normal ring computed style identical to fork.203; CF-served CSS has the strong ring. Shots → http://104.145.236.29:8791/fork204/.
+- [x] Prune backups to 2 newest (pre-fork202 dir + fork.201 images removed); worktrees flvxx-389 / flvxx-390 removed (heads = origin, nothing unpushed).
+- [x] Ledger (389 row added, 389 + 390 → 已发布 fork.204), memory, plan 389/390 checklists.
 
 ## Result
-(filled in after release)
+fork.204 live since 12-04 21:13:53 TW. Panel only, frontend only, no DB change, no agent OTA, no App release.
+Rollback → fork.203: `/opt/flvx-svc/rollback/pre-fork204-20261204T131345Z/rollback.sh` (image swap only); further back pre-fork203-20261204T104943Z (→ fork.202).
