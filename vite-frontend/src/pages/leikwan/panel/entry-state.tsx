@@ -503,15 +503,21 @@ export function EntryDomainLine({
       : ed.state === "pending"
         ? LK.wait
         : LK.off;
+  // Plan 381: the 主入口 is a 「国内入口：不用域名」 node.
+  const noDomain = ed.state === "paused" && ed.reason === "cn_no_domain";
   const stateText =
     ed.state === "ready" && ed.repointing
       ? "正在改指到新入口"
-      : lkDomainStateText[ed.state];
+      : noDomain
+        ? "国内入口不用域名"
+        : lkDomainStateText[ed.state];
   const tip = bad
     ? `入口域名${ed.state === "capped" ? "名额已满" : "创建失败"}${ed.error ? `：${ed.error}` : ""}。这个用户的订阅和链接暂时还用入口 IP。`
     : ed.state === "pending"
       ? "入口域名刚分配，记录生效后（几秒）订阅和链接就会换成这个域名；在这之前还用入口 IP。"
-      : ed.state === "paused"
+      : noDomain
+        ? "主入口是国内入口（不用域名）：不建 DNS 记录，订阅和链接里用入口 IP。"
+        : ed.state === "paused"
         ? "授权停用或账号到期时删除 DNS 记录，名字保留；恢复后同一个名字自动重建。"
         : "订阅和链接里的利群入口都是这个域名。换主入口只改它指向哪台入口，客户端不用改。";
 

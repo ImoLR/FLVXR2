@@ -80,6 +80,8 @@ type UserSubdomainNode struct {
 	Name        string
 	Toggle      bool // user_subdomain_enabled
 	DDNSEnabled bool
+	// NoDomain (plan 381): 「国内入口：不用域名」 — never effective.
+	NoDomain bool
 	ProviderID  int64
 	Main        UserSubdomainMain
 	// Targets (plan 305): every DDNS domain names point at (main first).
@@ -87,7 +89,7 @@ type UserSubdomainNode struct {
 }
 
 // Enabled: toggle and DDNS both on.
-func (n UserSubdomainNode) Enabled() bool { return n.Toggle && n.DDNSEnabled }
+func (n UserSubdomainNode) Enabled() bool { return n.Toggle && n.DDNSEnabled && !n.NoDomain }
 
 // ListUserSubdomainNodes returns the nodes with the toggle on plus every node
 // a non-retired name points at (absent ids = deleted nodes). 3 queries.
@@ -96,7 +98,7 @@ func (r *Repository) ListUserSubdomainNodes() (map[int64]UserSubdomainNode, erro
 		return nil, errors.New("repository not initialized")
 	}
 	var nodes []model.Node
-	err := r.db.Select("id", "name", "ddns_enabled", "ddns_provider_id", "user_subdomain_enabled").
+	err := r.db.Select("id", "name", "ddns_enabled", "ddns_provider_id", "user_subdomain_enabled", "no_domain").
 		Where("user_subdomain_enabled = ? OR id IN (?)", true,
 			r.db.Model(&model.UserSubdomain{}).Select("node_id").Where("state <> ?", model.UserSubdomainRetired)).
 		Find(&nodes).Error
@@ -112,7 +114,7 @@ func (r *Repository) ListUserSubdomainNodes() (map[int64]UserSubdomainNode, erro
 		return nil, err
 	}
 	for _, n := range nodes {
-		out[n.ID] = UserSubdomainNode{ID: n.ID, Name: n.Name, Toggle: n.UserSubdomainEnabled, DDNSEnabled: n.DDNSEnabled,
+		out[n.ID] = UserSubdomainNode{ID: n.ID, Name: n.Name, Toggle: n.UserSubdomainEnabled, DDNSEnabled: n.DDNSEnabled, NoDomain: n.NoDomain,
 			ProviderID: n.DDNSProviderID, Main: UserSubdomainMainOf(recs[n.ID], hasA), Targets: UserSubdomainTargetsOf(recs[n.ID], hasA)}
 	}
 	return out, nil
@@ -751,7 +753,7 @@ func (r *Repository) LoadUserEntryNames(userIDs []int64) (*UserEntryNames, error
 		return x, nil
 	}
 	var nodeIDs []int64
-	if err := r.db.Model(&model.Node{}).Where("user_subdomain_enabled = ? AND ddns_enabled = ?", true, true).
+	if err := r.db.Model(&model.Node{}).Where("user_subdomain_enabled = ? AND ddns_enabled = ? AND no_domain = ?", true, true, false).
 		Order("id ASC").Pluck("id", &nodeIDs).Error; err != nil {
 		return nil, err
 	}

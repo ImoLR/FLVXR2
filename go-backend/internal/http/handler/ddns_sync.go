@@ -212,7 +212,18 @@ func (h *Handler) ddnsSyncNode(ctx context.Context, nodeID int64, force bool) {
 	lock.Lock()
 	defer lock.Unlock()
 	node, err := h.repo.GetNodeByID(nodeID)
-	if err != nil || node == nil || !node.DDNSEnabled {
+	if err != nil || node == nil {
+		return
+	}
+	if node.NoDomain {
+		// Plan 381: no DNS at all; the stored rows only say which address
+		// source the node's IP literals follow.
+		if records, err := h.repo.GetNodeDDNSRecords(nodeID); err == nil && len(records) > 0 {
+			h.noDomainFollow(node, records)
+		}
+		return
+	}
+	if !node.DDNSEnabled {
 		return
 	}
 	records, err := h.repo.GetNodeDDNSRecords(nodeID)
@@ -569,6 +580,8 @@ func (h *Handler) ddnsRewriteBind(nodeID int64, oldIP, newIP string) {
 func (h *Handler) runDDNSLoop(ctx context.Context) {
 	defer h.jobsWG.Done()
 	m := h.ddnsState()
+	// Plan 381: records of 「国内入口：不用域名」 nodes still in Cloudflare go.
+	h.noDomainCleanupAll(ctx)
 	timer := time.NewTimer(2 * time.Minute)
 	defer timer.Stop()
 	for {

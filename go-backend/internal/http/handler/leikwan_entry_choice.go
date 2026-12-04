@@ -100,7 +100,10 @@ func (h *Handler) lkSwitchEntry(g *model.LeiKwanGrant, to int64, entries []leiKw
 	// that stays open is the one its DNS answers now, and only from the
 	// moment the name answers the new 主入口 do the 3 min run.
 	named := false
-	if d := h.lkEntryDomainOf(g.UserID); d != nil && d.HandedOut() {
+	// Plan 381: a 「国内入口：不用域名」 主入口 takes no name — the name pauses
+	// at the next pass, so this switch runs the IP-sub path (no DNS wait).
+	toNoDomain, _ := h.repo.NodeNoDomain(to)
+	if d := h.lkEntryDomainOf(g.UserID); d != nil && d.HandedOut() && !toNoDomain {
 		named = true
 		switch live := d.DNSNodeID; {
 		case live > 0 && live != g.MainEntryNodeID:

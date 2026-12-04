@@ -152,6 +152,8 @@ type LeiKwanEntryTarget struct {
 	DDNSEnabled bool
 	ProviderID  int64
 	Main        UserSubdomainMain
+	// NoDomain (plan 381): 「国内入口：不用域名」 — no name may point here.
+	NoDomain bool
 }
 
 // LeiKwanEntryTargets: the given nodes' DDNS main record and addresses
@@ -162,7 +164,7 @@ func (r *Repository) LeiKwanEntryTargets(nodeIDs []int64) (map[int64]LeiKwanEntr
 		return out, nil
 	}
 	var nodes []model.Node
-	if err := r.db.Select("id", "name", "server_ip", "server_ip_v4", "ddns_enabled", "ddns_provider_id").Where("id IN ?", nodeIDs).Find(&nodes).Error; err != nil {
+	if err := r.db.Select("id", "name", "server_ip", "server_ip_v4", "ddns_enabled", "ddns_provider_id", "no_domain").Where("id IN ?", nodeIDs).Find(&nodes).Error; err != nil {
 		return nil, err
 	}
 	if len(nodes) == 0 {
@@ -174,7 +176,7 @@ func (r *Repository) LeiKwanEntryTargets(nodeIDs []int64) (map[int64]LeiKwanEntr
 	}
 	for _, n := range nodes {
 		out[n.ID] = LeiKwanEntryTarget{ID: n.ID, Name: n.Name, ServerIP: n.ServerIP, ServerIPv4: n.ServerIPV4.String,
-			DDNSEnabled: n.DDNSEnabled, ProviderID: n.DDNSProviderID, Main: UserSubdomainMainOf(recs[n.ID], hasA)}
+			DDNSEnabled: n.DDNSEnabled, ProviderID: n.DDNSProviderID, Main: UserSubdomainMainOf(recs[n.ID], hasA), NoDomain: n.NoDomain}
 	}
 	return out, nil
 }

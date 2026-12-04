@@ -173,6 +173,9 @@ func (f *lkDomainFacts) target(nodeID int64) lkDomainTarget {
 		return lkDomainTarget{NodeID: nodeID}
 	}
 	t := lkDomainTarget{NodeID: nodeID, Name: n.Name}
+	if n.NoDomain {
+		return t // plan 381: nothing may point here (the name is paused)
+	}
 	if n.DDNSEnabled && n.Main.Domain != "" && n.Main.Synced && !n.Main.V6Only {
 		t.Type, t.Value = "CNAME", n.Main.Domain
 		return t
@@ -181,6 +184,12 @@ func (f *lkDomainFacts) target(nodeID int64) lkDomainTarget {
 		t.Type, t.Value = "A", ip
 	}
 	return t
+}
+
+// noDomain (plan 381): the node is a 「国内入口：不用域名」 node.
+func (f *lkDomainFacts) noDomain(nodeID int64) bool {
+	n, ok := f.nodes[nodeID]
+	return ok && n.NoDomain
 }
 
 // lkEntryIPv4: the entry's IPv4 (node address, else the reported / v4 field).
@@ -271,31 +280,6 @@ func (h *Handler) lkEntryDomainPass(ctx context.Context, full, force bool) {
 	}
 	touched := map[int64]bool{}
 
-	// 1. Lifecycle of the existing names.
-	nameOf := map[int64]model.LeiKwanEntryDomain{}
-	for _, row := range rows {
-		state, reason := lkDomainLifecycle(grantOf[row.UserID], userOf(row.UserID), now.UnixMilli())
-		if _, dup := nameOf[row.UserID]; dup && state != model.LeiKwanEntryDomainRetired {
-			state, reason = model.LeiKwanEntryDomainRetired, model.LeiKwanEntryDomainReasonGrantGone // never two live names per user
-		}
-		if state != row.State || reason != row.Reason {
-			fields := map[string]interface{}{"state": state, "reason": reason}
-			if state == model.LeiKwanEntryDomainRetired {
-				fields["retired_at"] = now.UnixMilli()
-			}
-			if err := h.repo.UpdateLeiKwanEntryDomain(row.ID, fields); err != nil {
-				log.Printf("[leikwan-domain] %s: %v", row.Domain, err)
-				continue
-			}
-			log.Printf("[leikwan-domain] %s %s (%s)", row.Domain, state, reason)
-			row.State, row.Reason = state, reason
-			touched[row.UserID] = true
-		}
-		if row.State != model.LeiKwanEntryDomainRetired {
-			nameOf[row.UserID] = row
-		}
-	}
-
 	// Entry facts: the grants' 主入口 plus every 利群入口 (zone of a new name).
 	var entryGroup int64
 	if s, _ := h.repo.GetLeiKwanSetting(); s != nil {
@@ -317,12 +301,45 @@ func (h *Handler) lkEntryDomainPass(ctx context.Context, full, force bool) {
 	}
 	facts := &lkDomainFacts{nodes: targets}
 
+	// 1. Lifecycle of the existing names.
+	nameOf := map[int64]model.LeiKwanEntryDomain{}
+	for _, row := range rows {
+		state, reason := lkDomainLifecycle(grantOf[row.UserID], userOf(row.UserID), now.UnixMilli())
+		if g := grantOf[row.UserID]; state == model.LeiKwanEntryDomainActive && g != nil && facts.noDomain(g.MainEntryNodeID) {
+			// Plan 381: the 主入口 is a 「国内入口：不用域名」 node — the record
+			// goes (the name is kept), subs / links carry the IP.
+			state, reason = model.LeiKwanEntryDomainPaused, model.LeiKwanEntryDomainReasonNoDomain
+		}
+		if _, dup := nameOf[row.UserID]; dup && state != model.LeiKwanEntryDomainRetired {
+			state, reason = model.LeiKwanEntryDomainRetired, model.LeiKwanEntryDomainReasonGrantGone // never two live names per user
+		}
+		if state != row.State || reason != row.Reason {
+			fields := map[string]interface{}{"state": state, "reason": reason}
+			if state == model.LeiKwanEntryDomainRetired {
+				fields["retired_at"] = now.UnixMilli()
+			}
+			if err := h.repo.UpdateLeiKwanEntryDomain(row.ID, fields); err != nil {
+				log.Printf("[leikwan-domain] %s: %v", row.Domain, err)
+				continue
+			}
+			log.Printf("[leikwan-domain] %s %s (%s)", row.Domain, state, reason)
+			row.State, row.Reason = state, reason
+			touched[row.UserID] = true
+		}
+		if row.State != model.LeiKwanEntryDomainRetired {
+			nameOf[row.UserID] = row
+		}
+	}
+
 	// 2. Reservations: every grant whose user exists gets a name (paused
 	// when the grant / user is off).
 	warn := ""
 	for _, g := range grants {
 		if _, ok := nameOf[g.UserID]; ok {
 			continue
+		}
+		if facts.noDomain(g.MainEntryNodeID) {
+			continue // plan 381: no name while the 主入口 takes none
 		}
 		u := userOf(g.UserID)
 		if u == nil {
@@ -429,7 +446,7 @@ func (h *Handler) lkDomainReserve(ctx context.Context, g *model.LeiKwanGrant, u 
 	sort.SliceStable(candidates[1:], func(i, j int) bool { return candidates[1+i] < candidates[1+j] })
 	var zoneNode *repo.LeiKwanEntryTarget
 	for _, id := range candidates {
-		if n, ok := facts.nodes[id]; ok && n.DDNSEnabled && n.ProviderID > 0 && n.Main.ZoneID != "" && n.Main.Domain != "" {
+		if n, ok := facts.nodes[id]; ok && !n.NoDomain && n.DDNSEnabled && n.ProviderID > 0 && n.Main.ZoneID != "" && n.Main.Domain != "" {
 			n := n
 			zoneNode = &n
 			break

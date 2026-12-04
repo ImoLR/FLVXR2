@@ -26,6 +26,8 @@ type fakeCF struct {
 	fail    int // answer the next N calls with HTTP 500
 	auth    bool
 	token   string
+	// allowDelete (plan 381): DELETE removes the record instead of failing.
+	allowDelete bool
 }
 
 func newFakeCF(t *testing.T) *fakeCF {
@@ -107,8 +109,25 @@ func (f *fakeCF) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Unlock()
 	if r.Method == http.MethodDelete {
-		f.t.Errorf("DELETE %s called: FLVX must never delete DNS records", path)
-		f.reply(w, 405, nil, "no")
+		f.mu.Lock()
+		allow := f.allowDelete
+		f.mu.Unlock()
+		if !allow {
+			f.t.Errorf("DELETE %s called: FLVX must never delete DNS records", path)
+			f.reply(w, 405, nil, "no")
+			return
+		}
+		// Plan 381: 「国内入口：不用域名」 deletes the node's own records.
+		id := strings.TrimPrefix(path, "/zones/zone1/dns_records/")
+		f.mu.Lock()
+		rec := f.records[id]
+		delete(f.records, id)
+		f.mu.Unlock()
+		if rec == nil {
+			f.reply(w, 404, nil, "Record does not exist.")
+			return
+		}
+		f.reply(w, 200, map[string]interface{}{"id": id})
 		return
 	}
 	switch {

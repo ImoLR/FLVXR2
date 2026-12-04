@@ -163,6 +163,9 @@ interface Props {
   nodeId?: number | null;
   error?: string;
   onSynced?: (view: NodeDDNSView) => void;
+  // Plan 381: 「国内入口：不用域名」 (the switch lives in this section).
+  noDomain?: boolean;
+  onNoDomainChange?: (next: boolean) => void;
 }
 
 export function NodeDDNSSection({
@@ -173,6 +176,8 @@ export function NodeDDNSSection({
   nodeId,
   error,
   onSynced,
+  noDomain = false,
+  onNoDomainChange,
 }: Props) {
   const [syncing, setSyncing] = useState(false);
   const saved = new Map(
@@ -240,14 +245,50 @@ export function NodeDDNSSection({
     return `节点上报的网卡地址：${[...v6, ...v4].join("、") || "没有公网地址"}${view.panelIp ? `；面板看到的出口：${view.panelIp}` : ""}`;
   })();
 
+  // Plan 381: which address source each node address keeps following
+  // without DNS (the stored record rows, DDNS off).
+  const followText = (view?.records || [])
+    .filter((r) => r.source !== "static")
+    .map(
+      (r) =>
+        `${r.role === "main" ? "主地址" : "附加地址"} ${SOURCE_LABELS[r.source as DDNSSource] || r.source}`,
+    )
+    .join("、");
+
   return (
     <div
       className="space-y-3 rounded-xl border border-divider p-3"
       data-testid="ddns-section"
     >
+      {onNoDomainChange ? (
+        <div className="flex items-start gap-3" data-testid="no-domain-switch">
+          <Switch
+            aria-label="国内入口：不用域名"
+            isSelected={noDomain}
+            onValueChange={onNoDomainChange}
+          />
+          <div className="min-w-0">
+            <span className="text-sm font-medium">国内入口：不用域名</span>
+            {noDomain ? (
+              <span className="ml-2 rounded-full bg-default-100 px-2 py-0.5 text-[11px] text-default-600">
+                不用域名
+              </span>
+            ) : null}
+            <p className="text-xs text-default-500">
+              中国大陆的机器打开：国内云厂商会因为未备案的域名指向本机 IP
+              冻结账号。打开后面板不为它建任何域名（DDNS、用户专属域名、利群入口域名），已有的记录会删除，订阅和链接里都用
+              IP。
+              {noDomain && followText
+                ? ` IP 变化时面板直接更新节点地址（${followText}）。`
+                : ""}
+            </p>
+          </div>
+        </div>
+      ) : null}
       <div className="flex items-start gap-3">
         <Switch
           aria-label="DDNS"
+          isDisabled={noDomain && !value.enabled}
           isSelected={value.enabled}
           onValueChange={(enabled) =>
             onChange({
@@ -274,6 +315,14 @@ export function NodeDDNSSection({
         />
         <div className="min-w-0">
           <span className="text-sm font-medium">DDNS</span>
+          {noDomain ? (
+            <p
+              className="text-xs text-warning-600"
+              data-testid="ddns-no-domain-reason"
+            >
+              国内入口不用域名，不能开启 DDNS 和用户专属域名。
+            </p>
+          ) : null}
           <p className="text-xs text-default-500">
             开启后节点网卡地址变化时自动更新 Cloudflare 的 A/AAAA 记录（TTL 2
             分钟，不开代理）；首次同步成功后，节点地址改用域名，之后隧道和转发里的地址不再变。关闭
@@ -541,10 +590,17 @@ export function NodeDDNSSection({
           {error ? <p className="text-xs text-danger">{error}</p> : null}
         </div>
       ) : view?.records.length ? (
-        <p className="text-xs text-default-500">
-          DDNS 已关闭：{view.records.map((r) => r.domain).join("、")}{" "}
-          不再自动更新，记录仍保留在 Cloudflare。
-        </p>
+        noDomain ? (
+          <p className="text-xs text-default-500">
+            {view.records.map((r) => r.domain).join("、")} 的 Cloudflare
+            记录已删除（只留作 IP 跟随的设置）。
+          </p>
+        ) : (
+          <p className="text-xs text-default-500">
+            DDNS 已关闭：{view.records.map((r) => r.domain).join("、")}{" "}
+            不再自动更新，记录仍保留在 Cloudflare。
+          </p>
+        )
       ) : null}
     </div>
   );

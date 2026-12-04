@@ -216,6 +216,11 @@ type Node struct {
 	DDNSKeepAddress bool `gorm:"column:ddns_keep_address;not null;default:false"`
 	// 用户专属域名 (plan 303): per-user CNAMEs → the DDNS main domain.
 	UserSubdomainEnabled bool `gorm:"column:user_subdomain_enabled;not null;default:false"`
+	// NoDomain (plan 381): 「国内入口：不用域名」 — the panel never points a DNS
+	// name of its own at this node (DDNS, 用户专属域名, 利群固定入口域名) and
+	// keeps the node's IP literals current itself (Chinese clouds freeze
+	// accounts whose IP is the target of a non-ICP domain).
+	NoDomain bool `gorm:"column:no_domain;not null;default:false"`
 	// Plan 149: the public addresses the agent last reported (what ip.sb saw:
 	// the node's real egress, e.g. behind NAT). Never dialed or shown; only
 	// the chain-upstream guard reads them (plan 108: a 链式代理 upstream must

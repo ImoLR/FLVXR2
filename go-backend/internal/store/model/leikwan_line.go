@@ -231,6 +231,9 @@ const (
 	LeiKwanEntryDomainReasonExpired     = "expired"       // user 到期
 	LeiKwanEntryDomainReasonGrantGone   = "grant_deleted" // 授权删除
 	LeiKwanEntryDomainReasonUserDeleted = "user_deleted"
+	// LeiKwanEntryDomainReasonNoDomain (plan 381): the 主入口 is a 「国内入口：
+	// 不用域名」 node — no name may point at it; subs / links carry the IP.
+	LeiKwanEntryDomainReasonNoDomain = "cn_no_domain"
 )
 
 type LeiKwanEntryDomain struct {

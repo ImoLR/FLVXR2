@@ -246,6 +246,8 @@ interface Node extends LeiKwanNodeDetection {
   priceCents?: number;
   priceCurrency?: string;
   crown?: boolean;
+  // Plan 381: 「国内入口：不用域名」 (admins only).
+  noDomain?: boolean;
   id: number;
   inx?: number;
   name: string;
@@ -340,6 +342,8 @@ interface NodeForm extends MachineProtectForm {
   lineMachine: boolean;
   extraIPs: string;
   ddns: NodeDDNSPayload;
+  // Plan 381: 「国内入口：不用域名」.
+  noDomain: boolean;
   http: number;
   tls: number;
   socks: number;
@@ -549,6 +553,7 @@ export default function NodePage() {
     priceText: "",
     priceCurrency: "CNY",
     crown: false,
+    noDomain: false,
     expiryTime: 0,
     renewalCycle: "",
     groupId: null,
@@ -1431,6 +1436,7 @@ export default function NodePage() {
       priceText: node.priceCents ? centsToPriceText(node.priceCents) : "",
       priceCurrency: node.priceCurrency === "USD" ? "USD" : "CNY",
       crown: node.crown === true,
+      noDomain: node.noDomain === true,
       expiryTime: node.expiryTime || 0,
       renewalCycle: normalizeNodeRenewalCycle(node.renewalCycle),
       groupId: node.groupId || null,
@@ -2201,6 +2207,7 @@ export default function NodePage() {
       priceText: "",
       priceCurrency: "CNY",
       crown: false,
+      noDomain: false,
       expiryTime: 0,
       renewalCycle: "",
       groupId: null,
@@ -2716,6 +2723,18 @@ export default function NodePage() {
               <NodeLeiKwanBadge node={node} />
               <NodeDDNSBadge ddns={node.ddns} />
               <NodeUserSubdomainPill ddns={node.ddns} nodeId={node.id} nodeName={node.name} />
+              {node.noDomain && (
+                <Chip
+                  className="shrink-0"
+                  color="default"
+                  data-testid="no-domain-tag"
+                  size="sm"
+                  title="国内入口：不用域名。面板不为这台节点建任何域名（DDNS、用户专属域名、利群入口域名），订阅和链接里都是 IP；IP 变化时面板直接更新节点地址"
+                  variant="flat"
+                >
+                  不用域名
+                </Chip>
+              )}
               {node.lineMachine && (
                 <Chip
                   className="shrink-0"
@@ -3900,6 +3919,7 @@ export default function NodePage() {
               />
               <NodeDDNSSection
                 error={errors.ddns}
+                noDomain={form.noDomain}
                 nodeId={isEdit ? form.id : null}
                 providers={dnsProviders}
                 value={form.ddns}
@@ -3907,6 +3927,17 @@ export default function NodePage() {
                 onChange={(ddns) => {
                   setErrors((prev) => ({ ...prev, ddns: "" }));
                   setForm((prev) => ({ ...prev, ddns }));
+                }}
+                onNoDomainChange={(noDomain) => {
+                  setErrors((prev) => ({ ...prev, ddns: "" }));
+                  // Plan 381: the flag turns DDNS and 用户专属域名 off.
+                  setForm((prev) => ({
+                    ...prev,
+                    noDomain,
+                    ddns: noDomain
+                      ? { ...prev.ddns, enabled: false, userSubdomain: false }
+                      : prev.ddns,
+                  }));
                 }}
                 onSynced={(view) =>
                   setNodeList((prev) =>

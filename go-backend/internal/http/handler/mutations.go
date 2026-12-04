@@ -773,6 +773,12 @@ func (h *Handler) nodeCreate(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
 		return
 	}
+	// Plan 381: 「国内入口：不用域名」 — no DDNS / 用户专属域名 for this node.
+	createNoDomain := asBool(req["noDomain"], false)
+	if createNoDomain && ddnsReq != nil && ddnsReq.Enabled {
+		response.WriteJSON(w, response.ErrDefault(noDomainDDNSRefused))
+		return
+	}
 	var ddnsSave *ddnsPlan
 	if ddnsReq != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -956,6 +962,14 @@ func (h *Handler) nodeCreate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if createNoDomain {
+		if created, err := h.repo.GetNodeBySecret(secret); err == nil && created != nil {
+			if err := h.repo.SetNodeNoDomain(created.ID, true); err != nil {
+				response.WriteJSON(w, response.Err(-2, err.Error()))
+				return
+			}
+		}
+	}
 	if ddnsSave != nil {
 		if created, err := h.repo.GetNodeBySecret(secret); err == nil && created != nil {
 			if err := h.repo.SaveNodeDDNSConfig(created.ID, ddnsSave.enabled, ddnsSave.providerID, ddnsSave.records); err != nil {
@@ -1021,6 +1035,29 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
 		return
+	}
+	// Plan 381: 「国内入口：不用域名」 — absent keeps the stored flag. With the
+	// flag on, DDNS / 用户专属域名 cannot be turned on; turning it on turns
+	// both off (records stay as config) and needs IP literals as addresses.
+	noDomain, noDomainSet := oldNode.NoDomain, false
+	if v, ok := req["noDomain"]; ok {
+		noDomain = asBool(v, false)
+		noDomainSet = noDomain != oldNode.NoDomain
+	}
+	if noDomain && ddnsReq != nil && (ddnsReq.Enabled || (ddnsReq.UserSubdomain != nil && *ddnsReq.UserSubdomain)) {
+		response.WriteJSON(w, response.ErrDefault(noDomainDDNSRefused))
+		return
+	}
+	if noDomain && ddnsReq == nil && oldNode.DDNSEnabled {
+		// An API save without `ddns`: the flag switches DDNS off like the
+		// dialog does (records kept, 用户专属域名 off).
+		off := &ddnsRequest{Enabled: false, ProviderID: oldNode.DDNSProviderID, UserSubdomain: new(bool)}
+		if recs, err := h.repo.GetNodeDDNSRecords(id); err == nil {
+			for _, rec := range recs {
+				off.Records = append(off.Records, ddnsRequestRecord{Domain: rec.Domain, Type: rec.RecordType, Role: rec.Role, Source: rec.Source, Prefix: rec.SourcePrefix, Takeover: rec.Takeover})
+			}
+		}
+		ddnsReq = off
 	}
 	var ddnsEffective *ddnsPlan
 	if ddnsReq != nil {
@@ -1129,6 +1166,14 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
 		return
+	}
+	if noDomain {
+		// Plan 381: the node address must not stay one of our DDNS names
+		// (its record goes away with the flag).
+		if name := h.noDomainOwnedAddress(id, append([]string{serverIP, asString(req["serverIpV4"]), asString(req["serverIpV6"])}, repo.ParseNodeExtraIPs(extraIPs)...)); name != "" {
+			response.WriteJSON(w, response.ErrDefault("国内入口不用域名：节点地址 "+name+" 还是我们的 DDNS 域名，请先改成 IP"))
+			return
+		}
 	}
 
 	if err := h.repo.ValidateNodeLandingPortRange(id, defaultString(asString(req["port"]), "1000-65535")); err != nil {
@@ -1273,6 +1318,16 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		if ddnsEffective.enabled {
 			// Runs after this request releases the node's DDNS lock.
 			h.ddnsSyncAsync(id, true)
+		}
+	}
+	if noDomainSet {
+		if err := h.repo.SetNodeNoDomain(id, noDomain); err != nil {
+			response.WriteJSON(w, response.Err(-2, err.Error()))
+			return
+		}
+		log.Printf("[no-domain] node %d 国内入口不用域名 -> %v", id, noDomain)
+		if noDomain {
+			h.noDomainChanged(id)
 		}
 	}
 	newNode := *oldNode

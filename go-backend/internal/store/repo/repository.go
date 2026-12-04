@@ -1201,6 +1201,8 @@ func (r *Repository) ListNodes(opts *ListNodesOptions) ([]map[string]interface{}
 			"vendorOther": n.VendorOther,
 			// Plan 378: price (cents) + currency and 「皇冠」 (admins only, stripped like adminNotice).
 			"priceCents": n.PriceCents, "priceCurrency": n.PriceCurrency, "crown": n.Crown,
+			// Plan 381: 「国内入口：不用域名」 (admins only, stripped like adminNotice).
+			"noDomain": n.NoDomain,
 			"remark":       nullableString(n.Remark),
 			"expiryTime":   nullableInt64(n.ExpiryTime),
 			"renewalCycle": nullableString(n.RenewalCycle),
