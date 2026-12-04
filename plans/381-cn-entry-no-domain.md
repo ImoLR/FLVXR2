@@ -60,7 +60,7 @@ Tasks:
       deleted names; DDNS enable on a flagged node refused; node/list noDomain on the 14; rollback claim:
       fork.201 on the migrated + flagged DB renders the same 100/100
 - [x] Screenshots → :8791/cn-entry-no-domain/ (13 PNGs, checks 25/25, 0 page errors)
-- [ ] Release fork.202 (plan 382), prod upgrade, flag ON for 11 mainland + 3 IXP nodes, checks
+- [x] Release fork.202 (plan 382), prod upgrade, flag ON for 11 mainland + 3 IXP nodes, checks (12-04 18:12 TW)
 
 Notes:
 - A flagged node keeps its DDNS record rows as config only (domain + source); a NEW mainland node gets no
