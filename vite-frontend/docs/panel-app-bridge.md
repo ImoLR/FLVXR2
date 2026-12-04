@@ -91,6 +91,12 @@ says why). (`battery` is no longer returned: the battery gate applies to the aut
 - Plan 344 (panel): connecting / 断开 / the first-run cards / the gear live in 入口机 → 手机本地 (its 「＋」 details);
   授权 has no 「我的入口」 card — the grant row's 换主入口 dialog is the only entry picker.
 - Manual `connect` never waits for the battery: the connect panel's battery block turns red instead.
+- Plan 390 (panel only, same calls, every bridge-v1 App): the 商家账号 first-run card opens a sheet that follows the
+  `state` pushes (未填 / 未连接 / 连接中 + `stage` / 已连接 = `connected`, or `partial` with `ready > 0`).
+  `editCredentials` → `{saved: true}` while not running → the page sends the same manual `connect` as the connect
+  bar; `{saved: true}` while running → no `connect` (the App keeps the new account for the next connect and toasts
+  「已保存，下次连接时生效」); `{saved: false}` → nothing. A `failed` state whose `error` is about the account
+  (「认证或授权失败」 / 「还没有填写账号」 / 401 · 403 「请检查客户端 ID、令牌」) highlights 「修改账号」.
 
 ## Types
 
