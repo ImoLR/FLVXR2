@@ -325,8 +325,8 @@ func TestLandingMonitorEndpointVisibilityAndRates(t *testing.T) {
 			}
 			jp := admin.Servers[0]
 			// Plan 211: the server total is hidden and saved as 0 (not enforced);
-			// nodes carry the default 节点总连接数 400 and both live sums.
-			if jp.ID != native.ID || len(jp.Nodes) != 2 || jp.Connections != 11 || jp.TotalConnections != 11 || jp.MaxConnections != 0 || jp.Nodes[0].MaxTotalConnections != 400 || jp.Nodes[1].TotalConnections != 7 || !jp.Online || jp.UpRate == nil || *jp.UpRate != float64(12*mb) || *jp.DownRate != float64(14*mb) {
+			// nodes carry the default 节点总连接数 (0 = 不限 since plan 393) and both live sums.
+			if jp.ID != native.ID || len(jp.Nodes) != 2 || jp.Connections != 11 || jp.TotalConnections != 11 || jp.MaxConnections != 0 || jp.Nodes[0].MaxTotalConnections != repo.LandingDefaultNodeTotal || jp.Nodes[1].TotalConnections != 7 || !jp.Online || jp.UpRate == nil || *jp.UpRate != float64(12*mb) || *jp.DownRate != float64(14*mb) {
 				t.Fatalf("admin native server %+v", jp)
 			}
 			if jp.Nodes[0].UserName != "alice" || jp.Nodes[1].UserName != "bob" || jp.Nodes[0].UpRate == nil || *jp.Nodes[0].UpRate != float64(2*mb) {
