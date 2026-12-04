@@ -114,20 +114,32 @@ export function useOnboardingHint(
 }
 
 // Render inside a `position: relative` element; it hugs that element's rounded border.
-export function OnboardingRing({ active }: { active: boolean }) {
+// Plan 390: `strong` (opt-in, only the 手机本地 first-run cards) = a thicker, brighter band with a
+// soft glow and a comet that laps without rests while the ring is on (the cards move it from card
+// to card, so it has no 15 s cut-off of its own); paused while off-screen. Every other ring keeps
+// the plan 146 look.
+export function OnboardingRing({
+  active,
+  strong = false,
+}: {
+  active: boolean;
+  strong?: boolean;
+}) {
   if (!active) return null;
 
-  return <OnboardingRingPlaying />;
+  return <OnboardingRingPlaying strong={strong} />;
 }
 
 // The comet runs one lap, then rests (static band only, no animation running) and starts again.
 // While nothing animates the compositor stays idle, so the 15 s cost is roughly halved.
 const ONBOARDING_LAP_REST_MS = 2600;
 
-function OnboardingRingPlaying() {
+function OnboardingRingPlaying({ strong }: { strong: boolean }) {
   const ringRef = useRef<HTMLSpanElement | null>(null);
   const [ratio, setRatio] = useState(1);
   const [lap, setLap] = useState(true);
+  // Plan 390: the strong ring's endless lap stops while the ring is off-screen.
+  const [hidden, setHidden] = useState(false);
   const restTimer = useRef<number | undefined>(undefined);
 
   // One size read when the ring starts: the rotating layer is stretched to the element's aspect
@@ -139,9 +151,28 @@ function OnboardingRingPlaying() {
     setRatio(Math.max(1, ring.offsetWidth / ring.offsetHeight));
   }, []);
   useEffect(() => () => window.clearTimeout(restTimer.current), []);
+  useEffect(() => {
+    const ring = ringRef.current;
+
+    if (!strong || !ring || typeof IntersectionObserver !== "function") return;
+    const observer = new IntersectionObserver((entries) => {
+      const last = entries[entries.length - 1];
+
+      if (last) setHidden(!last.isIntersecting);
+    });
+
+    observer.observe(ring);
+
+    return () => observer.disconnect();
+  }, [strong]);
 
   return (
-    <span ref={ringRef} aria-hidden className="flvx-onboarding-ring">
+    <span
+      ref={ringRef}
+      aria-hidden
+      className={`flvx-onboarding-ring${strong ? " flvx-onboarding-ring--strong" : ""}`}
+      data-ring-paused={strong && hidden ? "" : undefined}
+    >
       <span className="flvx-onboarding-ring__band">
         <span
           className="flvx-onboarding-ring__scale"
@@ -149,14 +180,18 @@ function OnboardingRingPlaying() {
         >
           <span
             className="flvx-onboarding-ring__spin"
-            data-lap={lap ? "" : undefined}
-            onAnimationEnd={() => {
-              setLap(false);
-              restTimer.current = window.setTimeout(
-                () => setLap(true),
-                ONBOARDING_LAP_REST_MS,
-              );
-            }}
+            data-lap={strong || lap ? "" : undefined}
+            onAnimationEnd={
+              strong
+                ? undefined
+                : () => {
+                    setLap(false);
+                    restTimer.current = window.setTimeout(
+                      () => setLap(true),
+                      ONBOARDING_LAP_REST_MS,
+                    );
+                  }
+            }
           />
         </span>
       </span>

@@ -1858,6 +1858,67 @@ textarea:focus-visible {
   }
 }
 
+/* Plan 390: the 手机本地 first-run cards' ring (OnboardingRing `strong`, only there) — the user
+   found the plan 146 ring too faint on a white / dark card. 3px band at a much stronger tint, a
+   1px outline + soft outer glow (static box-shadow, painted once), and the comet laps without
+   rests at constant opacity while the card holds the ring (transform only, compositor); paused
+   while off-screen. Reduced motion: no comet, the band near solid + the glow. */
+.flvx-onboarding-ring--strong {
+  /* Deeper amber on light cards so the band reads on white; the head stays bright gold. */
+  --flvx-ring: #f08c00;
+  --flvx-ring-head: #ffc53d;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--flvx-ring) 45%, transparent),
+    0 0 14px 2px color-mix(in srgb, var(--flvx-ring) 42%, transparent);
+}
+
+.dark .flvx-onboarding-ring--strong {
+  --flvx-ring: #fcc419;
+  --flvx-ring-head: #fff3bf;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--flvx-ring) 40%, transparent),
+    0 0 16px 3px color-mix(in srgb, var(--flvx-ring) 34%, transparent);
+}
+
+.flvx-onboarding-ring--strong .flvx-onboarding-ring__band {
+  padding: 3px;
+  background: color-mix(in srgb, var(--flvx-ring) 45%, transparent);
+}
+
+.flvx-onboarding-ring--strong .flvx-onboarding-ring__spin {
+  opacity: 1;
+  background: conic-gradient(
+    transparent 0 45%,
+    color-mix(in srgb, var(--flvx-ring) 35%, transparent) 66%,
+    var(--flvx-ring) 88%,
+    var(--flvx-ring-head) 97%,
+    var(--flvx-ring) 100%
+  );
+}
+
+.flvx-onboarding-ring--strong .flvx-onboarding-ring__spin[data-lap] {
+  animation: flvx-onboarding-lap-strong 1.8s linear infinite;
+}
+
+.flvx-onboarding-ring--strong[data-ring-paused] .flvx-onboarding-ring__spin {
+  animation-play-state: paused;
+}
+
+@keyframes flvx-onboarding-lap-strong {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flvx-onboarding-ring--strong .flvx-onboarding-ring__band {
+    background: color-mix(in srgb, var(--flvx-ring) 85%, transparent);
+  }
+}
+
 /* Plan 173: rules page tunnel groups — the one open group gets a calm teal
    accent (3px bar over header + rows, stronger border), a solid tinted sticky
    header and a 「收起 · 隧道名」 footer. Collapsed groups keep their look. */
