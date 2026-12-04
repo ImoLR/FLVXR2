@@ -81,7 +81,7 @@ func TestLandingNodeTotalMigration(t *testing.T) {
 				got[s.ID] = s
 			}
 			for _, id := range []int64{1, 6, 8} {
-				if s := got[id]; s.MaxConnections != 0 || s.DefaultMaxTotalConnections != LandingDefaultNodeTotal {
+				if s := got[id]; s.MaxConnections != 0 || s.DefaultMaxTotalConnections != LandingMigrationNodeTotal {
 					t.Fatalf("server %d: max %d default total %d", id, s.MaxConnections, s.DefaultMaxTotalConnections)
 				}
 			}
@@ -92,7 +92,7 @@ func TestLandingNodeTotalMigration(t *testing.T) {
 			var ns []model.LandingNode
 			r.db.Order("id").Find(&ns)
 			for _, n := range ns {
-				if n.MaxTotalConnections != LandingDefaultNodeTotal || n.MaxConnections != wantInbound[n.ID] {
+				if n.MaxTotalConnections != LandingMigrationNodeTotal || n.MaxConnections != wantInbound[n.ID] {
 					t.Fatalf("node %d: inbound %d (want %d) total %d", n.ID, n.MaxConnections, wantInbound[n.ID], n.MaxTotalConnections)
 				}
 			}
@@ -114,13 +114,14 @@ func TestLandingNodeTotalMigration(t *testing.T) {
 }
 
 // Shared servers: the share cap is no longer copied (server total, node
-// defaults, node limits); new shares default to 400; the desired payload
+// defaults, node limits); new shares default to 0 (plan 393); the desired payload
 // carries the total the old way, both limits only with node_total v1.
 func TestSharedLandingNodeTotal(t *testing.T) {
 	for _, dialect := range []string{"sqlite", "postgres"} {
 		t.Run(dialect, func(t *testing.T) {
 			r, s := extraProtocolFixture(t, dialect)
-			if s.MaxConnections != 0 || s.DefaultMaxConnections != 0 || s.DefaultMaxTotalConnections != LandingDefaultNodeTotal || SharedLandingCaps(s).MaxConnections != 1000 {
+			// Plan 393: a new share's 新节点默认 节点总连接数 is 0 (不限).
+			if s.MaxConnections != 0 || s.DefaultMaxConnections != 0 || s.DefaultMaxTotalConnections != 0 || SharedLandingCaps(s).MaxConnections != 1000 {
 				t.Fatalf("fresh share: total %d default 入站 %d default 总 %d caps %d", s.MaxConnections, s.DefaultMaxConnections, s.DefaultMaxTotalConnections, SharedLandingCaps(s).MaxConnections)
 			}
 			a, err := r.CreateLandingNode(501, s.ID, "a", "ss2022", false)
@@ -131,10 +132,15 @@ func TestSharedLandingNodeTotal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if a.MaxConnections != 0 || a.MaxTotalConnections != LandingDefaultNodeTotal {
+			if a.MaxConnections != 0 || a.MaxTotalConnections != 0 {
 				t.Fatalf("new shared node: 入站 %d 总 %d", a.MaxConnections, a.MaxTotalConnections)
 			}
-			b.MaxConnections = 5
+			// An admin-set 节点总连接数 of 400 on both nodes still travels as before.
+			a.MaxTotalConnections = 400
+			if err := r.UpdateLandingNode(a); err != nil {
+				t.Fatal(err)
+			}
+			b.MaxConnections, b.MaxTotalConnections = 5, 400
 			if err := r.UpdateLandingNode(b); err != nil {
 				t.Fatal(err)
 			}
@@ -223,4 +229,52 @@ func TestSharedLandingNodeTotal(t *testing.T) {
 func jsonID(id int64) string {
 	raw, _ := json.Marshal(id)
 	return string(raw)
+}
+
+// Plan 393 (user 12-04): every 节点总连接数 is off, only the 整机兜底 stays.
+// A newly enabled native server and a newly imported share get 新节点默认
+// 节点总连接数 0, and so do their first landing nodes (0 = 不限; the native
+// agent's conn_mode_sig then carries no nt= part).
+func TestNewLandingServerNodeTotalDefaultZero(t *testing.T) {
+	for _, dialect := range []string{"sqlite", "postgres"} {
+		t.Run(dialect, func(t *testing.T) {
+			r := nativePortsFixture(t, dialect, "10000-29999")
+			s, err := r.EnableLandingServer(655)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.DefaultMaxTotalConnections != 0 || reloadServer(t, r, s.ID).DefaultMaxTotalConnections != 0 {
+				t.Fatalf("new native server: default 总 %d", s.DefaultMaxTotalConnections)
+			}
+			n, err := r.CreateLandingNode(1, s.ID, "x", "ss2022", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n.MaxTotalConnections != 0 || n.MaxConnections != 0 {
+				t.Fatalf("new native node: 入站 %d 总 %d", n.MaxConnections, n.MaxTotalConnections)
+			}
+			if got := LandingSendLimits(n.MaxConnections, n.MaxTotalConnections, true, true); got != (LandingSentLimits{Inbound: true}) {
+				t.Fatalf("native node sends a total: %+v", got)
+			}
+
+			rs, share := extraProtocolFixture(t, dialect)
+			if share.DefaultMaxTotalConnections != 0 {
+				t.Fatalf("new share: default 总 %d", share.DefaultMaxTotalConnections)
+			}
+			sn, err := rs.CreateLandingNode(501, share.ID, "s", "ss2022", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sn.MaxTotalConnections != 0 {
+				t.Fatalf("new shared node: 总 %d", sn.MaxTotalConnections)
+			}
+			// A later share sync keeps the server default at 0.
+			if err := rs.SyncSharedLandings([]landingcustom.Share{extraProtocolShare(true)}, time.Now().UnixMilli()); err != nil {
+				t.Fatal(err)
+			}
+			if got := reloadServer(t, rs, share.ID).DefaultMaxTotalConnections; got != 0 {
+				t.Fatalf("share sync changed default 总: %d", got)
+			}
+		})
+	}
 }

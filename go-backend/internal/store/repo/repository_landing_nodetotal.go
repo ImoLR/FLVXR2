@@ -16,9 +16,17 @@ import (
 // Whichever is hit first (together with the user's 总入站连接数 and the
 // machine's 整机兜底) refuses NEW connections; existing ones stay.
 const (
-	// LandingDefaultNodeTotal is the default of new servers and the value
-	// every existing server / node got on migration (user 11-05).
-	LandingDefaultNodeTotal = 400
+	// LandingDefaultNodeTotal is the 新节点默认 节点总连接数 of a NEW landing
+	// server (native enable / share import): 0 = 不限 (plan 393, user 12-04:
+	// every 节点总连接数 off, only the machine 整机兜底 stays; flvx-conn-watch
+	// reports busy nodes instead).
+	LandingDefaultNodeTotal = 0
+	// LandingMigrationNodeTotal is the value the plan-211 one-shot migration
+	// (user 11-05) wrote to every existing server / node. Kept separate so the
+	// migration's behaviour does not change; it only runs while
+	// landing_node.max_total_connections is missing, never on a database that
+	// already has the column.
+	LandingMigrationNodeTotal = 400
 	// MaxLandingNodeTotal bounds the setting (the Core takes int64).
 	MaxLandingNodeTotal = 10_000_000
 	// LandingNodeTotalAgentVersion: native agents reporting landing_conn_mode
@@ -101,7 +109,7 @@ func minPositiveInt(a, b int) int {
 
 // landingNodeTotalMigration runs once, right after AutoMigrate added
 // landing_node.max_total_connections to an existing database:
-//   - every landing server: 新节点默认 节点总连接数 = 400; 服务器总连接数 → 0
+//   - every landing server: 新节点默认 节点总连接数 = 400 (LandingMigrationNodeTotal); 服务器总连接数 → 0
 //     (hidden, no longer enforced by FLVX; a shared server's number was the
 //     妙妙屋 share cap, which the Helper keeps enforcing on its own);
 //   - every landing node: 节点总连接数 = 400;
@@ -131,7 +139,7 @@ func landingNodeTotalMigration(db *gorm.DB) error {
 				}
 				copied = res.RowsAffected
 			}
-			updates := map[string]any{"default_max_total_connections": LandingDefaultNodeTotal, "max_connections": 0}
+			updates := map[string]any{"default_max_total_connections": LandingMigrationNodeTotal, "max_connections": 0}
 			defaultInbound := s.DefaultMaxConnections
 			if capConns > 0 && s.DefaultMaxConnections == capConns {
 				updates["default_max_connections"], defaultInbound = 0, 0
@@ -141,11 +149,11 @@ func landingNodeTotalMigration(db *gorm.DB) error {
 			}
 			log.Printf("[landing-node-total] server %d %q (%s): max_connections %d→0, default_max_connections %d→%d, share cap %d, %d node 入站 copies→0", s.ID, s.Name, s.Source, s.MaxConnections, s.DefaultMaxConnections, defaultInbound, capConns, copied)
 		}
-		res := tx.Model(&model.LandingNode{}).Where("1 = 1").Update("max_total_connections", LandingDefaultNodeTotal)
+		res := tx.Model(&model.LandingNode{}).Where("1 = 1").Update("max_total_connections", LandingMigrationNodeTotal)
 		if res.Error != nil {
 			return res.Error
 		}
-		log.Printf("[landing-node-total] %d landing nodes: max_total_connections → %d", res.RowsAffected, LandingDefaultNodeTotal)
+		log.Printf("[landing-node-total] %d landing nodes: max_total_connections → %d", res.RowsAffected, LandingMigrationNodeTotal)
 		return nil
 	})
 }
