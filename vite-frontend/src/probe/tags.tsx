@@ -22,9 +22,18 @@ export function daysText(days: number): string {
   return days < 0 ? `过期 ${-days} 天` : `${days} 天`;
 }
 
+// Plan 392: 月付 = 橘红 (B), user 12-04 — sky read too close to the green
+// days pill. The other candidates the user also liked (gallery
+// :8791/probe-month-color/), swap the `month` line to use one:
+//   sky (fork.200–204): "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300"
+//   A orange: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300"
+//   C rose:   "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300"
+//   D yellow: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300"
+//             (close to the 4–7 天 amber days pill)
 const CYCLE_TONE: Record<ProbeCycle, string> = {
   year: "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300",
-  month: "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300",
+  month:
+    "bg-[#ffe4d6] text-[#d9480f] dark:bg-[rgba(140,40,10,0.45)] dark:text-[#ff9e6e]",
   quarter: "bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300",
   halfyear:
     "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300",
