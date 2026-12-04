@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import { OnboardingRing } from "@/components/onboarding-ring";
-import { run } from "@/pages/leikwan/panel/phone-entry";
+import { phoneRunning, run } from "@/pages/leikwan/panel/phone-entry";
 import { dropLeiKwan } from "@/pages/leikwan/panel/rule-actions";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
@@ -52,6 +52,19 @@ import { appCall } from "@/utils/app-bridge";
 //     open or while cards leave / reflow;
 //   - the connect bar sits above the cards (phone-setup.tsx), so 连接 stays
 //     the first thing to tap.
+// Plan 390 (user 12-04: the ring started on 左下 and the two top cards never
+// got one; 商家账号 could never be put away):
+//   - the ring is on the first card still shown that was not tapped in this
+//     view — a ✓ card no longer skips it, so it always starts on 左上 电池 and
+//     goes through the cards in order; it is the strong ring variant (thicker,
+//     brighter, glow, laps without rests; components/onboarding-ring.tsx);
+//   - 商家账号 follows the live connection: chip 未填 / 未连接 (amber ⚠) /
+//     连接中 (blue) / 已连接 (green ✓); a tap opens a sheet (not the App's
+//     dialog straight away) with the status; 填写账号 → the App's dialog →
+//     saved → the connect bar's own connect call → the sheet shows 连接中 and,
+//     once connected, 「我知道了」 (by itself, from the App's state pushes) →
+//     the card shatters like the others. 修改 while connected never
+//     reconnects (the App keeps the new account for the next connect).
 
 type CardKey = "battery" | "cred" | "node" | "bypass";
 const ORDER: CardKey[] = ["battery", "cred", "node", "bypass"];
@@ -80,16 +93,10 @@ const reducedMotion = () => {
   }
 };
 
-const FACE: Record<CardKey, string> = {
-  battery: "电池设为「无限制」",
-  cred: "填写商家账号",
-  node: "节点 127.0.0.1",
-  bypass: "分应用代理里绕过",
-};
-
 /**
- * The face where a card is too narrow for one line (360 px / big text):
- * whole words only (keep-all), breaking at these points.
+ * The card face (电池设为「无限制」 / 填写商家账号 / 节点 127.0.0.1 /
+ * 分应用代理里绕过); where a card is too narrow for one line (360 px / big
+ * text): whole words only (keep-all), breaking at these points.
  */
 const FACE_PARTS: Record<CardKey, string[]> = {
   battery: ["电池设为", "「无限制」"],
@@ -132,6 +139,47 @@ const ICON: Record<CardKey, ReactNode> = {
 
 const chipGreen =
   "bg-green-500/15 text-green-700 dark:bg-green-400/15 dark:text-green-300";
+const chipBlue =
+  "bg-blue-500/15 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300";
+
+/**
+ * Plan 390: the 商家账号 card / sheet state from the live PhoneState —
+ * none = 未填; idle = saved but 手机本地 not connected (idle / failed /
+ * disconnecting); connecting (also while our own connect call is on its
+ * way); connected = connected, or partial with at least one forward ready.
+ */
+export type CredStatus = "none" | "idle" | "connecting" | "connected";
+
+const CRED_CHIP: Record<CredStatus, string> = {
+  none: "未填",
+  idle: "未连接",
+  connecting: "连接中",
+  connected: "已连接",
+};
+
+export function credStatus(s: PhoneState, pending = false): CredStatus {
+  if (!s.credentials.set) return "none";
+  if (
+    s.connection === "connected" ||
+    (s.connection === "partial" && s.ready > 0)
+  )
+    return "connected";
+  if (pending || s.connection === "connecting" || s.connection === "partial")
+    return "connecting";
+
+  return "idle";
+}
+
+/**
+ * A failure that is about the account (the App's 「认证或授权失败」 / 「还没有
+ * 填写账号」 stops; 401 / 403 say 「请检查客户端 ID、令牌及账号状态」).
+ */
+const ACCOUNT_ERROR = /认证或授权|拒绝认证|客户端 ?ID|令牌|Agent Token|账号/;
+const ACCOUNT_CODE = /credential|token|unauthori|forbidden|client_|auth/i;
+
+export const credAccountError = (s: PhoneState) =>
+  s.connection === "failed" &&
+  (ACCOUNT_ERROR.test(s.error || "") || ACCOUNT_CODE.test(s.errorCode || ""));
 
 // ---- the sheet (bottom sheet on phones, centred dialog on desktop) ----
 
@@ -281,6 +329,97 @@ function BypassSheetBody() {
         里的「按应用直连 / 绕过」代替：那样它的流量还是先进
         VPN，规则没匹配上或客户端重启时就会绕回代理。
       </p>
+    </>
+  );
+}
+
+/** Plan 390: the 商家账号 sheet — what it is + the live connection status. */
+function CredSheetBody({
+  s,
+  status,
+  note,
+}: {
+  s: PhoneState;
+  status: CredStatus;
+  /** 修改 saved while 手机本地 runs: the App uses it on the next connect */
+  note: boolean;
+}) {
+  const hint = s.credentials.clientIdHint;
+  const box = "rounded-xl px-3 py-2.5 text-[13px] leading-5";
+
+  return (
+    <>
+      <p>
+        客户端 ID + Agent Token，
+        <b className="text-foreground">只存在这台手机上</b>
+        （系统加密保存），不会发给面板。
+      </p>
+      {status === "none" ? (
+        <p
+          className={`${box} bg-amber-500/10 text-amber-800 dark:bg-amber-400/10 dark:text-amber-200`}
+          data-phone-cred-state="none"
+        >
+          <span className="font-semibold">还没填账号。</span>
+          点「填写账号」，保存后自动连接。
+        </p>
+      ) : status === "connected" ? (
+        <div
+          className={`${box} bg-green-500/10 text-green-800 dark:bg-green-400/10 dark:text-green-200`}
+          data-phone-cred-state="connected"
+        >
+          <div className="font-semibold">✓ 已连接商家</div>
+          <div className="text-xs opacity-80">
+            {hint ? `客户端 ID …${hint}` : "账号已填"}
+            {s.total > 0 ? ` · ${s.ready}/${s.total} 已就绪` : ""}
+          </div>
+        </div>
+      ) : status === "connecting" ? (
+        <div
+          className={`${box} flex items-start gap-2.5 bg-blue-500/10 text-blue-800 dark:bg-blue-400/10 dark:text-blue-200`}
+          data-phone-cred-state="connecting"
+        >
+          <span className="mt-[3px] h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          <span className="min-w-0">
+            <span className="block font-semibold">
+              连接中{s.stage ? ` · ${s.stage}` : "…"}
+            </span>
+            <span className="block text-xs opacity-80">
+              {hint ? `客户端 ID …${hint}` : "账号已填"}
+              {s.total > 0 ? ` · ${s.ready}/${s.total} 已就绪` : ""}
+            </span>
+          </span>
+        </div>
+      ) : s.connection === "failed" ? (
+        <p
+          className={`${box} select-text bg-red-500/[0.08] text-red-700 dark:bg-red-400/10 dark:text-red-300`}
+          data-phone-cred-state="failed"
+        >
+          <span className="font-semibold">连接失败：</span>
+          {s.error || "原因看运行日志（右上角 ⚙）"}
+          {s.errorCode && !(s.error || "").includes(s.errorCode) && (
+            <span className="ml-1 font-mono text-[11px] opacity-60">
+              {s.errorCode}
+            </span>
+          )}
+        </p>
+      ) : (
+        <div
+          className={`${box} bg-amber-500/10 text-amber-800 dark:bg-amber-400/10 dark:text-amber-200`}
+          data-phone-cred-state="idle"
+        >
+          <div className="font-semibold">
+            {s.connection === "disconnecting" ? "正在断开…" : "未连接"}
+          </div>
+          <div className="text-xs opacity-80">
+            {hint ? `已填 · 客户端 ID …${hint}` : "账号已填"}
+          </div>
+        </div>
+      )}
+      {note && (
+        <p className="text-xs text-default-500" data-phone-cred-note="">
+          新账号在下次连接时生效
+        </p>
+      )}
     </>
   );
 }
@@ -442,20 +581,37 @@ export function PhoneFirstRun({
   s,
   rules,
   onCredentials,
+  onConnect,
+  connectBusy = false,
   onSub,
 }: {
   s: PhoneState;
   rules: LeiKwanRule[];
-  /** the App's own 商家账号 dialog */
-  onCredentials: () => void;
+  /** the App's own 商家账号 dialog; true = 保存 pressed */
+  onCredentials: () => Promise<boolean>;
+  /** Plan 390: the connect bar's own connect call (phone-setup.tsx) */
+  onConnect: () => Promise<void>;
+  /** that connect call is on its way */
+  connectBusy?: boolean;
   /** 利群汇聚 「生成订阅」 (the 127.0.0.1 sheet's button) */
   onSub?: () => void;
 }) {
   const unrestricted = !!s.battery.unrestricted;
-  const credSet = !!s.credentials.set;
-  /** ✓ cards: 电池 无限制 / 商家账号 saved (they stay, green). */
+  // Plan 390: our connect call was sent and no state after it has come yet
+  // (an old 「未连接」 / 「连接失败」 state must not flash in between).
+  const [kicked, setKicked] = useState(false);
+  // Plan 390: the account dialog was opened with no account saved — once it
+  // is saved there (state push), the connect follows; until our connect call
+  // goes out it already reads 连接中 (no 「未连接」 flash in between).
+  const [freshCred, setFreshCred] = useState(false);
+  const cred = credStatus(
+    s,
+    kicked || connectBusy || (freshCred && !!s.credentials.set),
+  );
+  const accountError = cred === "idle" && credAccountError(s);
+  /** ✓ cards: 电池 无限制 / 商家账号 已连接 (they stay, green). */
   const isSet = (k: CardKey) =>
-    k === "battery" ? unrestricted : k === "cred" && credSet;
+    k === "battery" ? unrestricted : k === "cred" && cred === "connected";
   // Plan 350 item 4: all four on every mount; what is put away or tapped
   // lives in this view only.
   const [cards, setCards] = useState<CardKey[]>(ORDER);
@@ -465,11 +621,30 @@ export function PhoneFirstRun({
   const [sheet, setSheet] = useState<CardKey | null>(null);
   // What the sheet shows (kept while it closes).
   const [view, setView] = useState<CardKey>("node");
+  // Plan 390: the App's account dialog is open (from the 商家账号 sheet).
+  const [credDialog, setCredDialog] = useState(false);
+  const [credNote, setCredNote] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const els = useRef(new Map<CardKey, HTMLButtonElement>());
   const cardsRef = useRef(cards);
+  const live = useRef(s);
 
   cardsRef.current = cards;
+  live.current = s;
+
+  // The connect call's first state ends `kicked` (6 s at most: e.g. the App
+  // still waits for the notification permission answer).
+  useEffect(() => {
+    if (!kicked) return;
+    if (s.connection !== "idle" && s.connection !== "failed") {
+      setKicked(false);
+
+      return;
+    }
+    const t = window.setTimeout(() => setKicked(false), 6000);
+
+    return () => window.clearTimeout(t);
+  }, [kicked, s.connection]);
 
   /** Takes `key` out; the others glide to their new place (FLIP). */
   const removeCard = (key: CardKey, animate: boolean) => {
@@ -552,47 +727,128 @@ export function PhoneFirstRun({
     if (leaving.includes(key)) return;
     // The first tap stops this card's ring (for this view); it moves on.
     if (!seen.includes(key)) setSeen((v) => [...v, key]);
-    // 商家账号: straight to the App's dialog, no sheet.
-    if (key === "cred") {
-      onCredentials();
-
-      return;
-    }
+    // Plan 390: 商家账号 opens its sheet too (status + 填写 / 修改).
+    if (key === "cred") setCredNote(false);
     setView(key);
     setSheet(key);
   };
   const ok = (key: CardKey) => {
     setSheet(null);
-    // 节点 / 分应用代理 (and the battery once 「无限制」) go for this view; a
-    // battery still 未设置 stays (the sheet only closes).
-    if (key === "cred" || (key === "battery" && !unrestricted)) return;
+    // 节点 / 分应用代理, the battery once 「无限制」 and 商家账号 once 已连接 go
+    // for this view; a card still ⚠ stays (the sheet only closes).
+    if (key === "battery" && !unrestricted) return;
+    if (key === "cred" && cred !== "connected") return;
     leave(key, 200);
+  };
+  /** Plan 390: the connect bar's connect, from the 商家账号 sheet. */
+  const connect = async () => {
+    setKicked(true);
+    await onConnect();
+  };
+  /**
+   * Plan 390: the App's account dialog. Saved while 手机本地 is not running →
+   * connect (the sheet stays and follows the state); saved while it runs →
+   * no reconnect (it would cut live traffic), the new account is for the next
+   * connect. 取消 → nothing.
+   */
+  const editCredentials = async () => {
+    setCredNote(false);
+    setCredDialog(true);
+    setFreshCred(!live.current.credentials.set);
+    const saved = await onCredentials();
+
+    setCredDialog(false);
+    setFreshCred(false);
+    if (!saved) return;
+    if (phoneRunning(live.current)) {
+      setCredNote(true);
+
+      return;
+    }
+    await connect();
   };
 
   if (cards.length === 0 && !settling) return null;
-  // The ring: the first card not tapped in this view and not ✓ yet; never
-  // while a sheet is open or while cards leave / reflow.
+  // The ring (plan 390): the first card still shown that was not tapped in
+  // this view — ✓ cards too, so it starts on 左上; never while a sheet is
+  // open or while cards leave / reflow.
   const ringOn =
     sheet || settling || leaving.length
       ? null
-      : cards.find((k) => !seen.includes(k) && !isSet(k)) || null;
+      : cards.find((k) => !seen.includes(k)) || null;
+  const credSheetFooter =
+    cred === "none" ? (
+      <Button
+        className="h-11 flex-1 font-semibold"
+        color="primary"
+        data-phone-cred-fill=""
+        isLoading={credDialog}
+        onPress={() => void editCredentials()}
+      >
+        填写账号
+      </Button>
+    ) : (
+      <>
+        <Button
+          className={`h-11 flex-1${accountError ? " font-semibold" : ""}`}
+          color={accountError ? "warning" : "default"}
+          data-phone-cred-edit={accountError ? "account" : ""}
+          isDisabled={credDialog}
+          variant="flat"
+          onPress={() => void editCredentials()}
+        >
+          {accountError ? "修改账号" : "修改"}
+        </Button>
+        {cred === "connected" ? (
+          <Button
+            className="h-11 flex-1 font-semibold"
+            color="primary"
+            data-phone-sheet-ok=""
+            onPress={() => ok("cred")}
+          >
+            我知道了
+          </Button>
+        ) : cred === "connecting" ? (
+          <Button
+            isDisabled
+            className="h-11 flex-1 font-semibold"
+            color="primary"
+            data-phone-cred-connecting=""
+          >
+            连接中…
+          </Button>
+        ) : (
+          <Button
+            className="h-11 flex-1 font-semibold"
+            color="primary"
+            data-phone-cred-connect=""
+            isDisabled={credDialog || s.connection === "disconnecting"}
+            onPress={() => void connect()}
+          >
+            连接
+          </Button>
+        )}
+      </>
+    );
 
   return (
     <div ref={wrapRef} className="pt-3" data-phone-cards="">
       <div className="grid max-w-md grid-cols-2 gap-2.5">
         {cards.map((k) => {
-          const live = k === "battery" || k === "cred";
+          const state = k === "battery" || k === "cred";
           const set = isSet(k);
+          const busy = k === "cred" && cred === "connecting";
           const chip =
             k === "battery"
               ? set
                 ? "已设置"
                 : "未设置"
               : k === "cred"
-                ? set
-                  ? "已填"
-                  : "未填"
+                ? CRED_CHIP[cred]
                 : "必看";
+          // Plan 390: 商家账号 once connected reads 「商家账号」.
+          const parts =
+            k === "cred" && cred === "connected" ? ["商家账号"] : FACE_PARTS[k];
 
           return (
             <button
@@ -601,9 +857,10 @@ export function PhoneFirstRun({
                 if (e) els.current.set(k, e);
                 else els.current.delete(k);
               }}
-              aria-label={`${FACE[k]}，${chip}${ringOn === k ? "，先看这张" : ""}`}
+              aria-label={`${parts.join("")}，${chip}${ringOn === k ? "，先看这张" : ""}`}
               className="relative flex min-h-[84px] flex-col items-stretch gap-2.5 rounded-2xl bg-content1 p-3 text-left text-foreground shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-black/[0.04] transition-transform active:scale-[0.98] dark:bg-default-100 dark:ring-white/[0.06]"
               data-phone-card={k}
+              data-phone-card-cred={k === "cred" ? cred : undefined}
               data-phone-card-ring={ringOn === k ? "" : undefined}
               data-phone-card-set={set ? "" : undefined}
               type="button"
@@ -616,11 +873,13 @@ export function PhoneFirstRun({
                   {ICON[k]}
                 </span>
                 <span
-                  className={`inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-[18px] ${set ? chipGreen : TONE[k].chip}`}
+                  className={`inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-[18px] ${set ? chipGreen : busy ? chipBlue : TONE[k].chip}`}
                 >
-                  {live &&
+                  {state &&
                     (set ? (
                       <Check size={11} strokeWidth={3} />
+                    ) : busy ? (
+                      <span className="mr-0.5 h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-current border-t-transparent" />
                     ) : (
                       <AlertTriangle size={11} strokeWidth={2.5} />
                     ))}
@@ -628,14 +887,14 @@ export function PhoneFirstRun({
                 </span>
               </span>
               <span className="line-clamp-2 text-[13px] font-semibold leading-[18px] [word-break:keep-all]">
-                {FACE_PARTS[k].map((part, i) => (
+                {parts.map((part, i) => (
                   <span key={part}>
                     {i > 0 && <wbr />}
                     {part}
                   </span>
                 ))}
               </span>
-              <OnboardingRing active={ringOn === k} />
+              <OnboardingRing strong active={ringOn === k} />
             </button>
           );
         })}
@@ -666,6 +925,8 @@ export function PhoneFirstRun({
                 去设置
               </Button>
             </>
+          ) : view === "cred" ? (
+            credSheetFooter
           ) : view === "node" && onSub ? (
             <>
               <Button
@@ -706,6 +967,9 @@ export function PhoneFirstRun({
         onClose={() => setSheet(null)}
       >
         {view === "battery" && <BatterySheetBody s={s} />}
+        {view === "cred" && (
+          <CredSheetBody note={credNote} s={s} status={cred} />
+        )}
         {view === "node" && <NodeSheetBody rules={rules} s={s} />}
         {view === "bypass" && <BypassSheetBody />}
       </PhoneSheet>

@@ -319,6 +319,7 @@ export function PhoneSetupPanel({
   live.current = s;
   const doConnect = () =>
     act("connect", () => appStateCall("connect", {}, 30000));
+  /** The App's 商家账号 dialog; true = 保存 pressed (plan 390: not 「已填」). */
   const editCredentials = async () => {
     setCredBusy(true);
     const r = await run(
@@ -329,7 +330,7 @@ export function PhoneSetupPanel({
     // The state event of the save may come just after the reply.
     await new Promise((res) => window.setTimeout(res, 200));
 
-    return !!r?.saved || !!live.current?.credentials.set;
+    return !!r?.saved;
   };
 
   // Back from the battery settings with 「无限制」 set: go on connecting.
@@ -371,7 +372,7 @@ export function PhoneSetupPanel({
   // The sheet's 填商家账号: once saved, connect (battery fine) or the sheet
   // stays with what is still missing.
   const fixCredentials = async () => {
-    const saved = await editCredentials();
+    const saved = (await editCredentials()) || !!live.current?.credentials.set;
 
     if (!saved) return;
     if (live.current?.battery.unrestricted) {
@@ -438,10 +439,14 @@ export function PhoneSetupPanel({
         </p>
       )}
 
+      {/* Plan 390: the 商家账号 card's sheet connects with the bar's own
+          call (doConnect), so its 连接中 / busy state is the same. */}
       <PhoneFirstRun
+        connectBusy={busy === "connect"}
         rules={rules}
         s={s}
-        onCredentials={() => void editCredentials()}
+        onConnect={doConnect}
+        onCredentials={editCredentials}
         onSub={onSub}
       />
 
