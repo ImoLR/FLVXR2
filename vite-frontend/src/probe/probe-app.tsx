@@ -285,7 +285,7 @@ const chipTone = (active: boolean) =>
     : "bg-slate-500/10 text-default-500 hover:text-foreground dark:bg-slate-400/10";
 
 const ICON_BTN =
-  "flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full";
+  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full";
 const iconTone = (active: boolean) =>
   active
     ? "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300"
@@ -294,7 +294,7 @@ const iconTone = (active: boolean) =>
 function SearchIcon() {
   return (
     <svg
-      className="h-[17px] w-[17px]"
+      className="h-4 w-4"
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
@@ -309,7 +309,7 @@ function SearchIcon() {
 function SortIcon() {
   return (
     <svg
-      className="h-[17px] w-[17px]"
+      className="h-4 w-4"
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
@@ -323,7 +323,7 @@ function SortIcon() {
 function LoginIcon() {
   return (
     <svg
-      className="h-[17px] w-[17px]"
+      className="h-4 w-4"
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
@@ -334,7 +334,8 @@ function LoginIcon() {
   );
 }
 
-/** Phone summary: 在线 | 总网速 on one line (mockup v5). */
+/** Phone summary: 在线 | 总网速 on one line (mockup v5; plan 385: fork.200
+ *  weights — 14 px semibold numbers). */
 function PhoneSummary({ snap, dark }: { snap: ProbeSnapshot; dark: boolean }) {
   let online = 0;
   let rx = 0;
@@ -349,10 +350,10 @@ function PhoneSummary({ snap, dark }: { snap: ProbeSnapshot; dark: boolean }) {
   const colors = seriesColors(dark);
 
   return (
-    <div className="mb-3 flex items-center gap-3.5 rounded-[14px] border border-divider bg-content1 px-3.5 py-2.5 tabular-nums">
+    <div className="mb-3 flex items-center gap-3 rounded-xl border border-divider bg-content1 px-3 py-2 tabular-nums">
       <div className="shrink-0">
         <div className="text-[11px] text-default-500">在线</div>
-        <div className="text-base font-bold">
+        <div className="text-sm font-semibold">
           <span className="text-green-600 dark:text-green-400">{online}</span>
           <span className="text-default-400"> / {snap.nodes.length}</span>
         </div>
@@ -360,7 +361,7 @@ function PhoneSummary({ snap, dark }: { snap: ProbeSnapshot; dark: boolean }) {
       <div className="w-px self-stretch bg-divider" />
       <div className="min-w-0 flex-1">
         <div className="text-[11px] text-default-500">总网速</div>
-        <div className="truncate whitespace-nowrap text-sm font-bold">
+        <div className="truncate whitespace-nowrap text-sm font-semibold">
           <span style={{ color: colors.a }}>↓ {formatSpeed(rx)}</span>
           {"\u00a0\u00a0"}
           <span style={{ color: colors.b }}>↑ {formatSpeed(tx)}</span>
@@ -693,13 +694,14 @@ export default function ProbeApp() {
 
   const total = snap?.nodes.length ?? 0;
   // Plan 383: the desktop keeps the fork.200 chips (全部 first, teal tint,
-  // 12 px); the phone keeps the mockup v5 chips (全部 last).
+  // 12 px); the phone keeps the mockup v5 chips (全部 last), plan 385 at the
+  // fork.200 chip size (12 px, py-1).
   const chipClass = (active: boolean) =>
     phone
-      ? `${CHIP} px-3 py-[5px] text-[13px] ${chipTone(active)}`
+      ? `${CHIP} px-3 py-1 text-xs ${chipTone(active)}`
       : `${SEG_DESK} ${active ? SEG_DESK_ON : "bg-slate-500/10 text-default-600 dark:bg-slate-400/10"}`;
   const count = (n: number) =>
-    phone ? <b className="ml-[3px] font-semibold opacity-60">{n}</b> : ` ${n}`;
+    phone ? <b className="ml-[3px] font-medium opacity-60">{n}</b> : ` ${n}`;
   const allChip = (active: boolean, onClick: () => void) => (
     <button
       key="\u0000all"
@@ -811,7 +813,7 @@ export default function ProbeApp() {
       <div className="mx-auto max-w-[1400px] px-4 pb-10 pt-3.5 sm:px-6 sm:pt-4">
         <header className="relative mb-3 flex items-center justify-between gap-3 sm:mb-4">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate text-[19px] font-bold text-foreground sm:text-xl">
+            <h1 className="truncate text-lg font-bold text-foreground sm:text-xl">
               {snap?.title ?? "探针"}
             </h1>
             {status === "ok" && (
@@ -859,7 +861,7 @@ export default function ProbeApp() {
                 </a>
               )}
               <ThemeToggle
-                className={`h-[34px] w-[34px] ${iconTone(false)}`}
+                className={`h-8 w-8 ${iconTone(false)}`}
                 dark={dark}
               />
             </div>
@@ -927,7 +929,7 @@ export default function ProbeApp() {
                 // eslint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus
                 aria-label="搜索服务器"
-                className="mb-3 h-9 w-full rounded-full border border-divider bg-content1 px-3.5 text-sm text-foreground outline-none placeholder:text-default-400 focus:border-teal-500"
+                className="mb-3 h-8 w-full rounded-full border border-divider bg-content1 px-3 text-sm text-foreground outline-none placeholder:text-default-400 focus:border-teal-500"
                 placeholder="搜索名称或地区"
                 type="search"
                 value={query}
@@ -952,7 +954,7 @@ export default function ProbeApp() {
             {empty}
             {shown.length > 0 && (
               <div
-                className="overflow-hidden rounded-[14px] border border-divider bg-content1"
+                className="overflow-hidden rounded-xl border border-divider bg-content1"
                 data-probe-list="phone"
               >
                 {shown.map((n) => (

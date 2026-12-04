@@ -1,7 +1,7 @@
 // Plan 378 公开探针 tags: 「皇冠」 on the flag, the price pill 「¥800/年」 and
-// the phone list's days pill 「147 天」. Plan 383: the desktop table / cards
-// use the 「desk」 sizes, which match the fork.200 table pills (12 px, 18 px
-// line, semibold). Plain components, no state.
+// the phone list's days pill 「147 天」. Plan 383/385: the pills match the
+// fork.200 table pills (12 px, 18 px line, semibold) on desktop and phone.
+// Plain components, no state.
 import type { ProbeCycle, ProbeNode } from "./api";
 
 import { useId } from "react";
@@ -62,48 +62,34 @@ export function formatPrice(cents: number): string {
 
 const PILL =
   "inline-flex shrink-0 items-baseline gap-px whitespace-nowrap rounded-full tabular-nums";
-// Phone = mockup v5 (unchanged); desk = the fork.200 table pill size.
-const PRICE_BOX = {
-  phone: "px-[9px] text-[12.5px] font-bold leading-[21px]",
-  desk: "px-2 text-xs font-semibold leading-[18px]",
-};
-const PRICE_UNIT = {
-  phone: "text-[10.5px] font-semibold opacity-75",
-  desk: "text-[11px] font-medium opacity-75",
-};
+// Plan 385: phone list and desktop share the fork.200 table pill
+// (12 px / 600, 18 px high — the old 「在线 53 天」 pill).
+const PRICE_BOX = "px-2 text-xs font-semibold leading-[18px]";
+const PRICE_UNIT = "text-[11px] font-medium opacity-75";
 
 /**
  * 「¥800/年」 (cycle tint), 「年付」 (no price), 「¥800」 (no cycle, neutral),
  * nothing when neither is set.
  */
-export function PricePill({
-  node,
-  size = "phone",
-}: {
-  node: ProbeNode;
-  size?: "phone" | "desk";
-}) {
+export function PricePill({ node }: { node: ProbeNode }) {
   const cycle = knownCycle(node.cycle);
   const price = node.price && node.cur ? node.price : 0;
 
   if (!price && !cycle) return null;
   const tone = cycle ? CYCLE_TONE[cycle] : NEUTRAL_TONE;
-  const box = PRICE_BOX[size];
 
   if (!price)
     return (
-      <span className={`${PILL} ${box} ${tone}`} data-probe-price="cycle">
+      <span className={`${PILL} ${PRICE_BOX} ${tone}`} data-probe-price="cycle">
         {CYCLE_WORD[cycle!]}
       </span>
     );
 
   return (
-    <span className={`${PILL} ${box} ${tone}`} data-probe-price="price">
+    <span className={`${PILL} ${PRICE_BOX} ${tone}`} data-probe-price="price">
       {node.cur}
       {formatPrice(price)}
-      {cycle && (
-        <small className={PRICE_UNIT[size]}>/{CYCLE_UNIT[cycle]}</small>
-      )}
+      {cycle && <small className={PRICE_UNIT}>/{CYCLE_UNIT[cycle]}</small>}
     </span>
   );
 }
@@ -115,7 +101,7 @@ export function DaysPill({ node }: { node: ProbeNode }) {
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[11.5px] font-bold leading-5 tabular-nums ${daysToneClass(node.days)}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 text-xs font-semibold leading-[18px] tabular-nums ${daysToneClass(node.days)}`}
       data-probe-days={node.days}
     >
       {daysText(node.days)}
@@ -123,8 +109,9 @@ export function DaysPill({ node }: { node: ProbeNode }) {
   );
 }
 
-// Crown box on the flag's top-left corner: phone = mockup v5 (16–17 px names),
-// desk = scaled for the 14 px name line of the table / cards.
+// Crown box on the flag's top-left corner: phone = mockup v5 size (the 16 px
+// name of the detail sheet), desk = scaled for 14 px names (table, cards and,
+// since plan 385, the phone list).
 const CROWN_BOX = {
   phone: "-left-[11px] -top-[14px] h-[17px] w-[22px]",
   desk: "-left-[9px] -top-[11px] h-[14px] w-[18px]",
@@ -233,7 +220,7 @@ export function StatusDot({ online }: { online: boolean }) {
   return (
     <span
       aria-label={online ? "在线" : "离线"}
-      className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-green-600 shadow-[0_0_0_3px_rgba(22,163,74,0.18)] dark:bg-green-400 dark:shadow-[0_0_0_3px_rgba(74,222,128,0.18)]" : "bg-red-600 shadow-[0_0_0_3px_rgba(220,38,38,0.18)] dark:bg-red-400 dark:shadow-[0_0_0_3px_rgba(248,113,113,0.18)]"}`}
+      className={`h-[7px] w-[7px] shrink-0 rounded-full ${online ? "bg-green-600 shadow-[0_0_0_2px_rgba(22,163,74,0.18)] dark:bg-green-400 dark:shadow-[0_0_0_2px_rgba(74,222,128,0.18)]" : "bg-red-600 shadow-[0_0_0_2px_rgba(220,38,38,0.18)] dark:bg-red-400 dark:shadow-[0_0_0_2px_rgba(248,113,113,0.18)]"}`}
       role="img"
     />
   );

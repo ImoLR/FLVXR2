@@ -288,7 +288,7 @@ export const ServerCard = memo(function ServerCard({
             {/* Plan 383: the price pill joins the 剩余天数 line; it shows the
                 cycle, so the days pill drops its 月付 / 年付 prefix then. */}
             <ExpiryPill fit bare={!!node.cycle && hasPrice} node={node} />
-            <PricePill node={node} size="desk" />
+            <PricePill node={node} />
           </div>
         )}
       </div>
@@ -391,7 +391,7 @@ export const CompactRow = memo(function CompactRow({
       )}
       {priceCol && (
         <td className={cell}>
-          {hasPriceTag(node) ? <PricePill node={node} size="desk" /> : "—"}
+          {hasPriceTag(node) ? <PricePill node={node} /> : "—"}
         </td>
       )}
       <td className={cell}>
