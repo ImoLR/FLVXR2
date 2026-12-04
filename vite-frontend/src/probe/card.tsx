@@ -17,7 +17,13 @@ import {
   usageTone,
   type Tone,
 } from "./format";
-import { DaysPill, FlagCrown, PricePill } from "./tags";
+import {
+  CROWN_CARD,
+  CROWN_ROW_DESK,
+  FlagCrown,
+  PricePill,
+  hasPriceTag,
+} from "./tags";
 
 import { DistroIcon, getDistroColor } from "@/components/distro-icon";
 import { regionName } from "@/utils/region";
@@ -109,8 +115,9 @@ export function NodeTitle({
         <div
           className={`flex min-w-0 items-center gap-1.5 font-semibold text-foreground ${size === "lg" ? "text-base" : "text-sm"}`}
         >
-          {/* Plan 378: the crown sits on the flag wherever the machine shows. */}
-          <FlagCrown node={node} />
+          {/* Plan 378: the crown sits on the flag wherever the machine shows
+              (plan 383: table / card size here, mockup size in the dialog). */}
+          <FlagCrown node={node} size={size === "lg" ? "phone" : "desk"} />
           <span className="truncate">{node.name}</span>
         </div>
         <div className="truncate text-[11px] text-default-500">
@@ -156,9 +163,21 @@ export function StatusPill({ node, now }: { node: ProbeNode; now: number }) {
  * (the card) is at least 17rem wide inside (desktop 4 columns at 1440, phones
  * ≥ 360 px), so narrower cards keep 「剩 12 天」 and the name keeps its room.
  */
-export function ExpiryPill({ node, fit }: { node: ProbeNode; fit?: boolean }) {
+export function ExpiryPill({
+  node,
+  fit,
+  bare,
+}: {
+  node: ProbeNode;
+  fit?: boolean;
+  /** Plan 383: no 月付 / 年付 prefix (a price pill next to it shows it). */
+  bare?: boolean;
+}) {
   if (node.days === undefined) return null;
-  const { prefix, core } = expiryParts(node.days, node.cycle);
+  const { prefix, core } = expiryParts(
+    node.days,
+    bare ? undefined : node.cycle,
+  );
 
   return (
     <Pill className="tabular-nums" tone={expiryTone(node.days)}>
@@ -237,6 +256,10 @@ interface CardProps {
   names: Map<string, string>;
   now: number;
   onOpen: (k: string) => void;
+  /** Table only: render the 「到期」 column (plan 194). */
+  expiryCol?: boolean;
+  /** Table only: render the 「价格」 column (plan 383). */
+  priceCol?: boolean;
 }
 
 /** Server card. Memoized per node object: an unchanged node never re-renders. */
@@ -247,25 +270,28 @@ export const ServerCard = memo(function ServerCard({
   onOpen,
 }: CardProps) {
   const off = !node.online;
+  const hasPrice = hasPriceTag(node);
 
   return (
     <button
-      className={`group @container flex h-full w-full flex-col gap-3 rounded-xl border border-divider bg-content1 p-4 text-left shadow-sm transition-shadow duration-200 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${off ? "opacity-60" : ""}`}
+      className={`group @container flex h-full w-full flex-col gap-3 rounded-xl border border-divider bg-content1 p-4 text-left shadow-sm transition-shadow duration-200 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${off ? "opacity-60" : ""} ${node.crown ? CROWN_CARD : ""}`}
       type="button"
       onClick={() => onOpen(node.k)}
     >
       <div className="flex w-full items-start justify-between gap-2">
         <NodeTitle node={node} />
-        <StatusPill node={node} now={now} />
+        {node.days === undefined && !hasPrice ? (
+          <StatusPill node={node} now={now} />
+        ) : (
+          <div className="flex shrink-0 flex-col items-end gap-0.5">
+            <StatusPill node={node} now={now} />
+            {/* Plan 383: the price pill joins the 剩余天数 line; it shows the
+                cycle, so the days pill drops its 月付 / 年付 prefix then. */}
+            <ExpiryPill fit bare={!!node.cycle && hasPrice} node={node} />
+            <PricePill node={node} />
+          </div>
+        )}
       </div>
-      {/* Plan 378: the same price / days tags as the lists (were 剩余天数),
-          on their own line so the name keeps its width. */}
-      {(!!node.price || !!node.cycle || node.days !== undefined) && (
-        <div className="-mt-1.5 flex w-full items-center justify-end gap-1">
-          <PricePill node={node} size="desk" />
-          <DaysPill node={node} size="desk" />
-        </div>
-      )}
       <div className="grid w-full grid-cols-2 gap-x-4 gap-y-2.5">
         <Meter
           fill={node.cpu}
@@ -323,5 +349,84 @@ export const ServerCard = memo(function ServerCard({
       </div>
       {!off && <LatencyRows names={names} rows={node.latency} />}
     </button>
+  );
+});
+
+/** Compact table row (same memo rule). Plan 383: the fork.200 row again, plus
+ *  the crown tint and the 「价格」 column. */
+export const CompactRow = memo(function CompactRow({
+  node,
+  names,
+  now,
+  onOpen,
+  expiryCol,
+  priceCol,
+}: CardProps) {
+  const off = !node.online;
+  // Plan 383: 2 px less side padding while the 价格 column shows, so the
+  // table stays as wide as fork.200's (1440 px window: no sideways scroll).
+  const cell = `${priceCol ? "px-2.5" : "px-3"} py-2 align-middle tabular-nums`;
+  const first = node.latency?.[0];
+
+  return (
+    <tr
+      className={`cursor-pointer border-t border-divider hover:bg-default-100/60 dark:hover:bg-default-50/10 ${off ? "opacity-60" : ""} ${node.crown ? CROWN_ROW_DESK : ""}`}
+      onClick={() => onOpen(node.k)}
+    >
+      <td className={`${cell} max-w-[220px]`}>
+        <NodeTitle node={node} />
+      </td>
+      <td className={cell}>
+        <StatusPill node={node} now={now} />
+      </td>
+      {expiryCol && (
+        <td className={cell}>
+          {node.days === undefined ? (
+            "—"
+          ) : (
+            // Plan 383: the 价格 column shows the cycle → no 年付 prefix here.
+            <ExpiryPill bare={!!priceCol && !!node.cycle} node={node} />
+          )}
+        </td>
+      )}
+      {priceCol && (
+        <td className={cell}>
+          {hasPriceTag(node) ? <PricePill node={node} /> : "—"}
+        </td>
+      )}
+      <td className={cell}>
+        {off ? "—" : <Pill tone={usageTone(node.cpu)}>{pct(node.cpu)}</Pill>}
+      </td>
+      <td className={cell}>
+        {off ? "—" : <Pill tone={usageTone(node.mem)}>{pct(node.mem)}</Pill>}
+      </td>
+      <td className={cell}>
+        {off ? "—" : <Pill tone={usageTone(node.disk)}>{pct(node.disk)}</Pill>}
+      </td>
+      <td className={cell}>{off ? "—" : node.load1.toFixed(2)}</td>
+      <td className={`${cell} whitespace-nowrap text-xs`}>
+        {off
+          ? "—"
+          : `↓ ${formatSpeed(node.net_in)} ↑ ${formatSpeed(node.net_out)}`}
+      </td>
+      <td className={`${cell} whitespace-nowrap text-xs`}>
+        {off
+          ? "—"
+          : `↓ ${formatBytes(node.traffic_in)} ↑ ${formatBytes(node.traffic_out)}`}
+      </td>
+      <td className={cell}>{off ? "—" : node.tcp}</td>
+      <td className={`${cell} whitespace-nowrap text-xs`}>
+        {!off && first ? (
+          <span className="inline-flex items-center gap-1">
+            → {names.get(first.to) ?? "?"}
+            <Pill tone={latencyTone(first.ms, first.ok)}>
+              {first.ok ? `${Math.round(first.ms)} ms` : "超时"}
+            </Pill>
+          </span>
+        ) : (
+          "—"
+        )}
+      </td>
+    </tr>
   );
 });
