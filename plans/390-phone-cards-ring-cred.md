@@ -52,7 +52,9 @@ User 12-04 evening (App 1.0.11-panel on prod fork.203):
 - [x] gallery `/root/mmwx-preview/phone-cards-390/` →
       http://104.145.236.29:8791/phone-cards-390/ (简体中文 captions, WebM of the
       ring moving card to card, ring A built / B lab-only)
-- [ ] push branch, CI green; lab copies cleaned
+- [x] push branch, CI green (47329565476 on fbaccb97: frontend / backend /
+      agent / PG contract all success); lab DB copy + jwt secret + paneld +
+      dist copies deleted (scripts kept in runs/phone-cards-ring-cred-390/lab)
 - [ ] release with 389 as fork.204 after the user OKs the screens (not here)
 
 ## Notes
