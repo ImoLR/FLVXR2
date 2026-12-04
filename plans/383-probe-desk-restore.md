@@ -41,5 +41,18 @@ designs carried over: the crown (+ gold row tint) and the 年付/月付 price pi
 - [x] lab panel on a copy of prod data (示例数据: crown on Dmit Nathan, a few prices)
 - [x] screenshots at DSF 1 (1440×900, 1920×1080, light/dark) + DSF 1.25 set; 改前 fork.200 / 现在线上 fork.201 / 改后; phone 390 one shot
 - [x] gallery /root/mmwx-preview/probe-desk-383/ (简体中文 captions)
-- [ ] push branch, CI green
-- [ ] clean lab copies; summary
+- [x] push branch, CI green (d77005c2, CI Build Check 47311838307 success)
+- [x] clean lab copies; summary
+
+## Result (2026-12-04, BUILD ONLY — not released)
+- Head d77005c2 on `feature/3.0.27-383-probe-desk-restore`; CI 47311838307 green.
+- Gates: tsc 0, eslint 0 (src/probe), prettier clean, npm build ok.
+- Lab (fork.201 paneld on a prod-DB copy, `unshare -n`; live numbers from a
+  read-only prod public snapshot; 示例数据 = crown Dmit Nathan + 12 prices):
+  table fonts new = 11/12/14 px, weights 400/500/600, row 53 px, columns =
+  fork.200 + 价格 (fork.200: 11/12/14 px, 400/500/600, 53 px); sideways
+  overflow at 1440 = 0 px; 3 identical WS frames → 0 DOM mutations in 39
+  rows; phone 390 fork.201 vs new pixel-identical (0 px diff); 0 page errors.
+- Gallery http://104.145.236.29:8791/probe-desk-383/ (DSF 1 at 1440/1920
+  light+dark, DSF 1.25 set, 改前/现在线上/改后, crown crops, card options, phone).
+- Release = separate task after the user approves the screens.
