@@ -2,9 +2,10 @@
 // first data from a GET fired before this chunk loaded, no spinner after the
 // first paint, memoized cards keyed by the opaque node key, CSS transitions
 // for bars, tabular numbers, nothing animated on entry.
-// Plan 378: phones (< 640 px) get one compact list (rows.tsx PhoneRow), the
-// desktop 「表格」 is a grid list in the same style; 「默认打开分组」 and the
-// admin's per-group machine order come with the snapshot.
+// Plan 378: phones (< 640 px) get one compact list (rows.tsx PhoneRow);
+// 「默认打开分组」 and the admin's per-group machine order come with the
+// snapshot. Plan 383: the desktop is the fork.200 page again (table, cards,
+// toolbar) plus the crown and the 「价格」 column / pill.
 import type { ProbeGroupMode, ProbeNode, ProbeSnapshot } from "./api";
 
 import {
@@ -19,9 +20,10 @@ import {
 import * as Dialog from "@radix-ui/react-dialog";
 
 import { isProbeOnlyHost, speedHistory, useProbe } from "./api";
-import { NodeTitle, ServerCard, StatusPill } from "./card";
+import { CompactRow, NodeTitle, ServerCard, StatusPill } from "./card";
 import { formatBytes, formatSpeed } from "./format";
-import { DeskHeader, DeskRow, PhoneRow, deskColumns } from "./rows";
+import { PhoneRow } from "./rows";
+import { hasPriceTag } from "./tags";
 import { Sparkline, seriesColors } from "./sparkline";
 
 import { useMobileBreakpoint } from "@/hooks/useMobileBreakpoint";
@@ -269,6 +271,11 @@ function Notice({ title, text }: { title: string; text: string }) {
 
 const SEG =
   "rounded-full px-2.5 py-[3px] text-xs font-semibold transition-colors";
+// Plan 383: desktop toolbar = the fork.200 segment / chip look.
+const SEG_DESK =
+  "rounded-full px-3 py-1 text-xs font-semibold transition-colors";
+const SEG_DESK_ON =
+  "bg-teal-500/20 text-teal-700 dark:bg-teal-400/20 dark:text-teal-200";
 // Group / region chips (mockup v5): count a little lighter.
 const CHIP =
   "shrink-0 whitespace-nowrap rounded-full font-semibold transition-colors";
@@ -368,23 +375,30 @@ function Segmented<T extends string>({
   options,
   onChange,
   label,
+  desk,
 }: {
   value: T;
   options: { v: T; t: string }[];
   onChange: (v: T) => void;
   label: string;
+  /** Plan 383: the fork.200 desktop look (teal active segment). */
+  desk?: boolean;
 }) {
+  const on = desk
+    ? SEG_DESK_ON
+    : "bg-content1 text-foreground shadow-sm dark:bg-default-200/60";
+
   return (
     <div
       aria-label={label}
-      className="flex shrink-0 items-center rounded-full bg-slate-500/10 p-0.5 dark:bg-slate-400/10"
+      className={`flex shrink-0 items-center rounded-full bg-slate-500/10 p-0.5 dark:bg-slate-400/10 ${desk ? "gap-1" : ""}`}
       role="group"
     >
       {options.map((o) => (
         <button
           key={o.v}
           aria-pressed={value === o.v}
-          className={`${SEG} ${value === o.v ? "bg-content1 text-foreground shadow-sm dark:bg-default-200/60" : "text-default-500 hover:text-foreground"}`}
+          className={`${desk ? SEG_DESK : SEG} ${value === o.v ? on : "text-default-500 hover:text-foreground"}`}
           type="button"
           onClick={() => onChange(o.v)}
         >
@@ -501,7 +515,7 @@ export default function ProbeApp() {
   // 显示到期天数 off → the page looks exactly as before).
   const hasExpiry = !!nodes?.some((n) => n.days !== undefined);
   // Plan 378: the 价格 column only while some machine has a price or cycle.
-  const hasPrice = !!nodes?.some((n) => !!n.price || !!n.cycle);
+  const hasPrice = !!nodes?.some(hasPriceTag);
   const sortBy: SortKey = sort === "expiry" && !hasExpiry ? "default" : sort;
 
   const regions = useMemo(() => {
@@ -678,78 +692,93 @@ export default function ProbeApp() {
   };
 
   const total = snap?.nodes.length ?? 0;
-  const chipSize = phone
-    ? "px-3 py-[5px] text-[13px]"
-    : "px-3 py-1 text-[12.5px]";
+  // Plan 383: the desktop keeps the fork.200 chips (全部 first, teal tint,
+  // 12 px); the phone keeps the mockup v5 chips (全部 last).
+  const chipClass = (active: boolean) =>
+    phone
+      ? `${CHIP} px-3 py-[5px] text-[13px] ${chipTone(active)}`
+      : `${SEG_DESK} ${active ? SEG_DESK_ON : "bg-slate-500/10 text-default-600 dark:bg-slate-400/10"}`;
   const count = (n: number) =>
     phone ? <b className="ml-[3px] font-semibold opacity-60">{n}</b> : ` ${n}`;
+  const allChip = (active: boolean, onClick: () => void) => (
+    <button
+      key="\u0000all"
+      aria-pressed={active}
+      className={chipClass(active)}
+      type="button"
+      onClick={onClick}
+    >
+      全部{count(total)}
+    </button>
+  );
+  const withAll = (items: React.ReactNode[], all: React.ReactNode) =>
+    phone ? [...items, all] : [all, ...items];
   const chips =
-    mode === "group" ? (
-      <>
-        {groupNames.map((name, i) => (
-          <button
-            key={name}
-            aria-pressed={groupSel === name}
-            className={`${CHIP} ${chipSize} ${chipTone(groupSel === name)}`}
-            type="button"
-            onClick={() => pickGroup(groupSel === name ? "" : name)}
-          >
-            {name}
-            {count(groupCounts.counts[i])}
-          </button>
-        ))}
-        {groupCounts.none > 0 && (
-          <button
-            aria-pressed={groupSel === UNGROUPED}
-            className={`${CHIP} ${chipSize} ${chipTone(groupSel === UNGROUPED)}`}
-            type="button"
-            onClick={() => pickGroup(groupSel === UNGROUPED ? "" : UNGROUPED)}
-          >
-            未分组{count(groupCounts.none)}
-          </button>
-        )}
-        <button
-          aria-pressed={groupSel === ""}
-          className={`${CHIP} ${chipSize} ${chipTone(groupSel === "")}`}
-          type="button"
-          onClick={() => pickGroup("")}
-        >
-          全部{count(total)}
-        </button>
-      </>
-    ) : regions.length > 1 ? (
-      <>
-        {regions.map(([code, n]) => (
-          <button
-            key={code || "-"}
-            aria-pressed={region === (code || "-")}
-            className={`${CHIP} ${chipSize} ${chipTone(region === (code || "-"))}`}
-            type="button"
-            onClick={() =>
-              setRegion(region === (code || "-") ? "" : code || "-")
-            }
-          >
-            {regionFlag(code)} {regionName(code)}
-            {count(n)}
-          </button>
-        ))}
-        <button
-          aria-pressed={region === ""}
-          className={`${CHIP} ${chipSize} ${chipTone(region === "")}`}
-          type="button"
-          onClick={() => setRegion("")}
-        >
-          全部{count(total)}
-        </button>
-      </>
-    ) : null;
+    mode === "group"
+      ? withAll(
+          [
+            ...groupNames.map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={groupSel === name}
+                className={chipClass(groupSel === name)}
+                type="button"
+                onClick={() => pickGroup(groupSel === name ? "" : name)}
+              >
+                {name}
+                {count(groupCounts.counts[i])}
+              </button>
+            )),
+            groupCounts.none > 0 && (
+              <button
+                key={UNGROUPED}
+                aria-pressed={groupSel === UNGROUPED}
+                className={chipClass(groupSel === UNGROUPED)}
+                type="button"
+                onClick={() =>
+                  pickGroup(groupSel === UNGROUPED ? "" : UNGROUPED)
+                }
+              >
+                未分组{count(groupCounts.none)}
+              </button>
+            ),
+          ],
+          allChip(groupSel === "", () => pickGroup("")),
+        )
+      : regions.length > 1
+        ? withAll(
+            regions.map(([code, n]) => (
+              <button
+                key={code || "-"}
+                aria-pressed={region === (code || "-")}
+                className={chipClass(region === (code || "-"))}
+                type="button"
+                onClick={() =>
+                  setRegion(region === (code || "-") ? "" : code || "-")
+                }
+              >
+                {regionFlag(code)} {regionName(code)}
+                {count(n)}
+              </button>
+            )),
+            allChip(region === "", () => setRegion("")),
+          )
+        : null;
   const modeSwitch = hasGroups && (
     <Segmented
+      desk={!phone}
       label="分组方式"
-      options={[
-        { v: "group", t: "分组" },
-        { v: "region", t: "地区" },
-      ]}
+      options={
+        phone
+          ? [
+              { v: "group", t: "分组" },
+              { v: "region", t: "地区" },
+            ]
+          : [
+              { v: "region", t: "地区" },
+              { v: "group", t: "分组" },
+            ]
+      }
       value={mode}
       onChange={setModeStored}
     />
@@ -776,7 +805,6 @@ export default function ProbeApp() {
       没有符合条件的服务器
     </div>
   );
-  const { cols, template } = deskColumns(hasPrice, hasExpiry);
 
   return (
     <div className="min-h-screen bg-default-50/60 text-foreground dark:bg-background">
@@ -951,12 +979,14 @@ export default function ProbeApp() {
               {chips && <div className="flex flex-wrap gap-1.5">{chips}</div>}
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 <Segmented
+                  desk
                   label="排序"
                   options={sortOptions}
                   value={sortBy}
                   onChange={setSortStored}
                 />
                 <Segmented
+                  desk
                   label="显示方式"
                   options={[
                     { v: "cards", t: "卡片" },
@@ -985,22 +1015,49 @@ export default function ProbeApp() {
             ) : (
               shown.length > 0 && (
                 <div
-                  className="overflow-x-auto rounded-[14px] border border-divider bg-content1"
+                  className="overflow-x-auto rounded-xl border border-divider bg-content1 shadow-sm"
                   data-probe-list="desk"
                 >
-                  <div className="min-w-[1080px]">
-                    <DeskHeader cols={cols} template={template} />
-                    {shown.map((n) => (
-                      <DeskRow
-                        key={n.k}
-                        hasDays={hasExpiry}
-                        hasPrice={hasPrice}
-                        node={n}
-                        template={template}
-                        onOpen={onOpen}
-                      />
-                    ))}
-                  </div>
+                  <table className="w-full min-w-[960px] text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-default-500">
+                        {[
+                          "服务器",
+                          "状态",
+                          ...(hasExpiry ? ["到期"] : []),
+                          ...(hasPrice ? ["价格"] : []),
+                          "CPU",
+                          "内存",
+                          "硬盘",
+                          "负载",
+                          "网速",
+                          "流量",
+                          "TCP",
+                          "延迟",
+                        ].map((h) => (
+                          <th
+                            key={h}
+                            className={`${hasPrice ? "px-2.5" : "px-3"} py-2 font-medium`}
+                          >
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((n) => (
+                        <CompactRow
+                          key={n.k}
+                          expiryCol={hasExpiry}
+                          names={names}
+                          node={n}
+                          now={n.online ? 0 : now}
+                          priceCol={hasPrice}
+                          onOpen={onOpen}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )
             )}

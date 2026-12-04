@@ -1,6 +1,7 @@
-// Plan 378 公开探针 tags shared by the phone list, the desktop rows and the
-// cards: 「皇冠」 on the flag, the price pill 「¥800/年」 and the days pill
-// 「147 天」. Plain components, no state.
+// Plan 378 公开探针 tags: 「皇冠」 on the flag, the price pill 「¥800/年」 and
+// the phone list's days pill 「147 天」. Plan 383: the desktop table / cards
+// use the 「desk」 sizes, which match the fork.200 table pills (12 px, 18 px
+// line, semibold). Plain components, no state.
 import type { ProbeCycle, ProbeNode } from "./api";
 
 import { useId } from "react";
@@ -47,6 +48,11 @@ const CYCLE_WORD: Record<ProbeCycle, string> = {
 const knownCycle = (c?: string): ProbeCycle | undefined =>
   c && c in CYCLE_UNIT ? (c as ProbeCycle) : undefined;
 
+/** Plan 383: true when PricePill renders something. */
+export function hasPriceTag(node: ProbeNode): boolean {
+  return !!knownCycle(node.cycle) || !!(node.price && node.cur);
+}
+
 /** 80000 → 「800」, 3990 → 「39.9」, 450 → 「4.5」. */
 export function formatPrice(cents: number): string {
   const v = Math.round(cents) / 100;
@@ -55,7 +61,16 @@ export function formatPrice(cents: number): string {
 }
 
 const PILL =
-  "inline-flex shrink-0 items-baseline gap-px whitespace-nowrap rounded-full px-[9px] font-bold tabular-nums";
+  "inline-flex shrink-0 items-baseline gap-px whitespace-nowrap rounded-full tabular-nums";
+// Phone = mockup v5 (unchanged); desk = the fork.200 table pill size.
+const PRICE_BOX = {
+  phone: "px-[9px] text-[12.5px] font-bold leading-[21px]",
+  desk: "px-2 text-xs font-semibold leading-[18px]",
+};
+const PRICE_UNIT = {
+  phone: "text-[10.5px] font-semibold opacity-75",
+  desk: "text-[11px] font-medium opacity-75",
+};
 
 /**
  * 「¥800/年」 (cycle tint), 「年付」 (no price), 「¥800」 (no cycle, neutral),
@@ -73,10 +88,7 @@ export function PricePill({
 
   if (!price && !cycle) return null;
   const tone = cycle ? CYCLE_TONE[cycle] : NEUTRAL_TONE;
-  const box =
-    size === "desk"
-      ? "text-[12.5px] leading-[22px]"
-      : "text-[12.5px] leading-[21px]";
+  const box = PRICE_BOX[size];
 
   if (!price)
     return (
@@ -90,27 +102,20 @@ export function PricePill({
       {node.cur}
       {formatPrice(price)}
       {cycle && (
-        <small className="text-[10.5px] font-semibold opacity-75">
-          /{CYCLE_UNIT[cycle]}
-        </small>
+        <small className={PRICE_UNIT[size]}>/{CYCLE_UNIT[cycle]}</small>
       )}
     </span>
   );
 }
 
-/** 「147 天」 / 「过期 3 天」; nothing when the snapshot carries no days. */
-export function DaysPill({
-  node,
-  size = "phone",
-}: {
-  node: ProbeNode;
-  size?: "phone" | "desk";
-}) {
+/** Phone list 「147 天」 / 「过期 3 天」; nothing when the snapshot carries no
+ *  days (the desktop keeps the fork.200 ExpiryPill). */
+export function DaysPill({ node }: { node: ProbeNode }) {
   if (node.days === undefined) return null;
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 font-bold tabular-nums ${size === "desk" ? "text-xs leading-[22px]" : "text-[11.5px] leading-5"} ${daysToneClass(node.days)}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[11.5px] font-bold leading-5 tabular-nums ${daysToneClass(node.days)}`}
       data-probe-days={node.days}
     >
       {daysText(node.days)}
@@ -118,15 +123,22 @@ export function DaysPill({
   );
 }
 
+// Crown box on the flag's top-left corner: phone = mockup v5 (16–17 px names),
+// desk = scaled for the 14 px name line of the table / cards.
+const CROWN_BOX = {
+  phone: "-left-[11px] -top-[14px] h-[17px] w-[22px]",
+  desk: "-left-[9px] -top-[11px] h-[14px] w-[18px]",
+};
+
 /** The gold crown (mockup v5 SVG); sits on the flag's top-left corner. */
-export function CrownIcon({ className = "" }: { className?: string }) {
+export function CrownIcon({ size = "phone" }: { size?: "phone" | "desk" }) {
   // One gradient per crown: ids must stay unique on the page.
   const gid = `probe-crown-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
     <svg
       aria-hidden
-      className={`pointer-events-none absolute -left-[11px] -top-[14px] h-[17px] w-[22px] rotate-[-28deg] drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)] ${className}`}
+      className={`pointer-events-none absolute ${CROWN_BOX[size]} rotate-[-28deg] drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]`}
       viewBox="0 0 24 18"
     >
       <defs>
@@ -183,7 +195,13 @@ export function CrownIcon({ className = "" }: { className?: string }) {
 }
 
 /** Flag (or an empty slot for a crown without a flag) + the crown. */
-export function FlagCrown({ node }: { node: ProbeNode }) {
+export function FlagCrown({
+  node,
+  size = "phone",
+}: {
+  node: ProbeNode;
+  size?: "phone" | "desk";
+}) {
   const flag = regionFlag(node.region);
 
   if (!flag && !node.crown) return null;
@@ -195,7 +213,7 @@ export function FlagCrown({ node }: { node: ProbeNode }) {
       data-probe-crown={node.crown ? "1" : undefined}
       role={flag ? "img" : undefined}
     >
-      {node.crown && <CrownIcon />}
+      {node.crown && <CrownIcon size={size} />}
       {flag}
     </span>
   );
@@ -206,6 +224,9 @@ export const CROWN_ROW_PHONE =
   "bg-[linear-gradient(90deg,#fde68a33,transparent_70%)] dark:bg-[linear-gradient(90deg,#f59e0b1f,transparent_70%)]";
 export const CROWN_ROW_DESK =
   "bg-[linear-gradient(90deg,#fde68a40,transparent_45%)] dark:bg-[linear-gradient(90deg,#f59e0b24,transparent_45%)]";
+/** Plan 383: the same tint on a crowned desktop card (from the top-left). */
+export const CROWN_CARD =
+  "bg-[linear-gradient(135deg,#fde68a4d,transparent_55%)] dark:bg-[linear-gradient(135deg,#f59e0b29,transparent_55%)]";
 
 /** Status dot with a soft ring (green online / red offline). */
 export function StatusDot({ online }: { online: boolean }) {
