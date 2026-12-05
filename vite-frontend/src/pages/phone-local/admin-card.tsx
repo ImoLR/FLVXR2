@@ -11,7 +11,7 @@ import { Input } from "@/shadcn-bridge/heroui/input";
 import { Radio, RadioGroup } from "@/shadcn-bridge/heroui/radio";
 
 // Plan 396: 系统设置 → 「手机本地」 settings, shown only while the switch is on.
-// Who may use it (default: admins only; one action opens it to everyone),
+// Who may use it (default since plan 397: every user; the admin can narrow it),
 // entries never used for it, and the phone pool values pushed to the App.
 
 interface AdminEntry {
@@ -70,7 +70,7 @@ function entryState(e: AdminEntry): { text: string; tone: string } {
 
 export function PhoneLocalAdminCard() {
   const [data, setData] = useState<AdminData | null>(null);
-  const [mode, setMode] = useState<AdminData["mode"]>("admins");
+  const [mode, setMode] = useState<AdminData["mode"]>("all");
   const [users, setUsers] = useState<Set<number>>(new Set());
   const [exclude, setExclude] = useState<Set<number>>(new Set());
   const [floor, setFloor] = useState("2");
@@ -146,8 +146,8 @@ export function PhoneLocalAdminCard() {
           value={mode}
           onValueChange={(v) => setMode(v as AdminData["mode"])}
         >
-          <Radio value="admins">仅管理员（默认）</Radio>
-          <Radio value="all">所有用户</Radio>
+          <Radio value="admins">仅管理员</Radio>
+          <Radio value="all">所有用户（默认）</Radio>
           <Radio value="list">指定用户</Radio>
         </RadioGroup>
         {mode === "list" ? (

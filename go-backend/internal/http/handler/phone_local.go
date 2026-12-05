@@ -8,8 +8,8 @@ package handler
 // hands it to that forward's own service (counted / limited like a direct
 // client, with the phone's real address).
 //
-// Master switch vite_config `phone_local_enabled` (default off, 系统设置 quick
-// switch). Off = no UI, no runtime effect: the three hooks into existing code
+// Master switch vite_config `phone_local_enabled` (default ON since plan 397
+// — absent = on, "false" = off; 系统设置 quick switch). Off = no UI, no runtime effect: the three hooks into existing code
 // return their input unchanged —
 //   (a) ports: phoneLocalReservedPortsTx in landingPortsOnNode (repo) and
 //       phoneLocalPickForwardPort at the new-forward AUTO pick;
@@ -50,7 +50,7 @@ import (
 )
 
 const (
-	plKeyUsers   = "phone_local_users"   // "" = admins only (default) | "all" | "1,5,9"
+	plKeyUsers   = "phone_local_users"   // "" / "all" = every user (default, plan 397) | "admins" | "1,5,9"
 	plKeyExclude = "phone_local_exclude" // entry node ids never used ("23,2")
 	plKeyParams  = "phone_local_params"  // {"floor":2,"ceil":8,"idleSleepS":300}
 
@@ -125,7 +125,7 @@ func idListString(m map[int64]bool) string {
 }
 
 func (h *Handler) plSettings() plSettings {
-	s := plSettings{Mode: "admins", UserIDs: map[int64]bool{}, Exclude: map[int64]bool{}, Admins: map[int64]bool{}}
+	s := plSettings{Mode: "all", UserIDs: map[int64]bool{}, Exclude: map[int64]bool{}, Admins: map[int64]bool{}}
 	if h == nil || h.repo == nil {
 		return s
 	}
@@ -135,9 +135,9 @@ func (h *Handler) plSettings() plSettings {
 	}
 	v := h.repo.PhoneLocalViteConfig(plKeyUsers, plKeyExclude, plKeyParams)
 	switch u := strings.TrimSpace(v[plKeyUsers]); u {
-	case "", "admins":
-	case "all":
-		s.Mode = "all"
+	case "", "all": // plan 397: default = every user
+	case "admins":
+		s.Mode = "admins"
 	default:
 		s.Mode = "list"
 		s.UserIDs = parseIDList(u)
@@ -396,13 +396,13 @@ func (h *Handler) plAdminGetAPI(w http.ResponseWriter, _ *http.Request, _ int64,
 	v := h.repo.PhoneLocalViteConfig(plKeyUsers, plKeyExclude, plKeyParams)
 	var params plParams
 	_ = json.Unmarshal([]byte(v[plKeyParams]), &params)
-	out := map[string]interface{}{"enabled": s.On, "users": idListString(parseIDList(v[plKeyUsers])), "mode": "admins",
+	out := map[string]interface{}{"enabled": s.On, "users": idListString(parseIDList(v[plKeyUsers])), "mode": "all",
 		"exclude": idListString(parseIDList(v[plKeyExclude])), "params": params.norm(), "entries": []interface{}{}, "candidates": []interface{}{},
 		"userNames": map[string]string{}, "devices": 0}
 	switch strings.TrimSpace(v[plKeyUsers]) {
-	case "", "admins":
-	case "all":
-		out["mode"] = "all"
+	case "", "all":
+	case "admins":
+		out["mode"] = "admins"
 	default:
 		out["mode"] = "list"
 	}
@@ -488,7 +488,7 @@ func (h *Handler) plAdminSaveAPI(w http.ResponseWriter, r *http.Request, _ int64
 	if err == nil && req.Mode != nil {
 		switch *req.Mode {
 		case "admins":
-			err = set(plKeyUsers, "")
+			err = set(plKeyUsers, "admins")
 		case "all":
 			err = set(plKeyUsers, "all")
 		case "list":
@@ -496,8 +496,8 @@ func (h *Handler) plAdminSaveAPI(w http.ResponseWriter, r *http.Request, _ int64
 			if req.Users != nil {
 				list = idListString(parseIDList(*req.Users))
 			}
-			if list == "" {
-				err = set(plKeyUsers, "")
+			if list == "" { // an empty list = nobody but the admins
+				err = set(plKeyUsers, "admins")
 			} else {
 				err = set(plKeyUsers, list)
 			}

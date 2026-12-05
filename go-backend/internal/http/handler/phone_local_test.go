@@ -140,15 +140,14 @@ func TestPhoneLocalSwitchOffIsIdentical(t *testing.T) {
 	usedBefore, _ := e.r.GetUsedPortsOnNodeAsMap(602)
 	localBefore, mainBefore := pullB64(t, e, local.Token), pullB64(t, e, main.Token)
 
-	// Module rows exist (e.g. it was on earlier), switch off (absent / false).
+	// Module rows exist (e.g. it was on earlier), switch explicitly off (plan
+	// 397: absent = on, so the admin's "false" is the fork.205 override).
 	e.r.DB().Create(&model.PhoneLocalEntry{NodeID: 602, Port: 20000, Pin: "ab", State: "ok"})
 	e.r.DB().Create(&model.PhoneLocalPort{UserID: 2, Kind: "f", RefID: 901, LocalPort: 20009})
 	e.r.DB().Create(&model.PhoneLocalDevice{UserID: 2, DeviceKey: "dev-0123456789abcdef", Epoch: 1})
 	plSet(e, plKeyUsers, "all")
-	for _, sw := range []string{"", "false"} {
-		if sw != "" {
-			plSet(e, "phone_local_enabled", sw)
-		}
+	for _, sw := range []string{"false", " false "} {
+		plSet(e, "phone_local_enabled", sw)
 		usedAfter, _ := e.r.GetUsedPortsOnNodeAsMap(602)
 		if len(usedAfter) != len(usedBefore) || usedAfter[20000] {
 			t.Fatalf("switch %q: used ports changed: %v vs %v", sw, usedAfter, usedBefore)
@@ -195,7 +194,10 @@ func TestPhoneLocalOnPushPlanSub(t *testing.T) {
 	mainBefore := pullB64(t, e, main.Token)
 	plSet(e, "phone_local_enabled", "true")
 
-	// Default allowlist = admins only: user 2 gets no plan, no push.
+	// Allowlist narrowed to admins only: user 2 gets no plan, no push.
+	if out := plCall(t, e.h, "admin/save", map[string]any{"mode": "admins"}, 1, 0); out.Code != 0 {
+		t.Fatalf("admin save %v", out)
+	}
 	plan := dataMap(t, plCall(t, e.h, "plan", map[string]any{"deviceId": "dev-0123456789abcdef", "deviceName": "Pixel"}, 2, 1))
 	if plan["enabled"] != false {
 		t.Fatalf("not allowed user got %v", plan)
@@ -282,6 +284,7 @@ func TestPhoneLocalOnPushPlanSub(t *testing.T) {
 // one empty state; a capable agent that does not listen gets nothing.
 func TestPhoneLocalOffClosesStaleListener(t *testing.T) {
 	e, rec := plEnv(t)
+	plSet(e, "phone_local_enabled", "false")
 	plSessionsFn = func(*Handler) map[int64]ws.PhoneAccessSession {
 		return map[int64]ws.PhoneAccessSession{602: {Version: 1, On: true, Started: time.Unix(5, 0)}, 601: {Version: 1, Started: time.Unix(5, 0)}}
 	}
@@ -449,5 +452,92 @@ func TestPhoneLocalEntryHostFromDDNS(t *testing.T) {
 	entries, _ := plan["entries"].([]any)
 	if len(entries) != 1 || entries[0].(map[string]any)["host"] != "198.51.100.77" {
 		t.Fatalf("entries %v", plan["entries"])
+	}
+}
+
+// Plan 397 defaults: no vite_config keys at all = module ON for every user;
+// the admin can still narrow it ("admins") or switch it off ("false").
+func TestPhoneLocalDefaultsOnForAllUsers(t *testing.T) {
+	e, _ := plEnv(t)
+	s := e.h.plSettings()
+	if !s.On || s.Mode != "all" || !s.allowed(2) || !s.allowed(3) {
+		t.Fatalf("defaults %+v", s)
+	}
+	st := dataMap(t, plCall(t, e.h, "state", nil, 2, 1))
+	if st["enabled"] != true || st["module"] != true {
+		t.Fatalf("state %v", st)
+	}
+	got := dataMap(t, plCall(t, e.h, "admin/get", nil, 1, 0))
+	if got["enabled"] != true || got["mode"] != "all" {
+		t.Fatalf("admin/get %v", got)
+	}
+	// Narrow to admins: stored as "admins" (no longer the empty value).
+	plCall(t, e.h, "admin/save", map[string]any{"mode": "admins"}, 1, 0)
+	if v, _ := e.r.GetViteConfigValue(plKeyUsers); v != "admins" {
+		t.Fatalf("stored %q", v)
+	}
+	if s := e.h.plSettings(); s.allowed(2) || s.Mode != "admins" {
+		t.Fatalf("admins mode %+v", s)
+	}
+	if got := dataMap(t, plCall(t, e.h, "admin/get", nil, 1, 0)); got["mode"] != "admins" {
+		t.Fatalf("admin/get %v", got)
+	}
+	// An empty 指定用户 list = admins only too.
+	plCall(t, e.h, "admin/save", map[string]any{"mode": "list", "users": ""}, 1, 0)
+	if s := e.h.plSettings(); s.allowed(2) {
+		t.Fatal("empty list allowed user 2")
+	}
+	plCall(t, e.h, "admin/save", map[string]any{"mode": "all"}, 1, 0)
+	if !e.h.plSettings().allowed(2) {
+		t.Fatal("all mode")
+	}
+	// Switch off from the config page / card.
+	plCall(t, e.h, "admin/save", map[string]any{"enabled": false}, 1, 0)
+	if s := e.h.plSettings(); s.On || s.allowed(1) {
+		t.Fatalf("off %+v", s)
+	}
+	plCall(t, e.h, "admin/save", map[string]any{"enabled": true}, 1, 0)
+	if !e.h.plSettings().On {
+		t.Fatal("back on")
+	}
+}
+
+// Plan 397 safety gate: module on by default, entry ready (agent listening),
+// but the owner's App never registered a phone (App <= 1.0.12, or a client
+// pulling a 手机本地 subscription without the 1.0.13 listener) → the local
+// subscription is byte-identical to the switch-off render; after the App
+// registers it moves to 127.0.0.1.
+func TestPhoneLocalSubNeedsRegisteredPhone(t *testing.T) {
+	e, _ := plEnv(t)
+	local, main := localSub(t, e, model.SubEntryLocal), localSub(t, e, model.SubEntryMain)
+	plSet(e, "phone_local_enabled", "false")
+	localOff, mainOff := pullB64(t, e, local.Token), pullB64(t, e, main.Token)
+	e.exec("DELETE FROM vite_config WHERE name = 'phone_local_enabled'") // default = on
+	e.r.DB().Create(&model.PhoneLocalEntry{NodeID: 602, Port: 20000, Pin: strings.Repeat("ab", 32), State: "ok"})
+	e.h.phoneLocalReconcile() // no device anywhere: nothing to push
+	if got := pullB64(t, e, local.Token); got != localOff {
+		t.Fatalf("no phone: local sub changed:\n%s\nvs\n%s", got, localOff)
+	}
+	nodes := []sublink.Node{{Name: "x", Key: "f:901:602|198.51.100.10"}}
+	if out := e.h.phoneLocalSubNodes(&local, nodes); &out[0] != &nodes[0] {
+		t.Fatal("hook (b) copied the nodes without a registered phone")
+	}
+	var rows int64
+	e.r.DB().Model(&model.PhoneLocalPort{}).Count(&rows)
+	if rows != 0 {
+		t.Fatalf("port book written without a phone (%d rows)", rows)
+	}
+	// Another user's phone does not count.
+	e.r.TouchPhoneLocalDevice(3, "dev-other-0123456789", "")
+	if got := pullB64(t, e, local.Token); got != localOff {
+		t.Fatal("other user's phone changed user 2's sub")
+	}
+	// The owner's 1.0.13 App registers → 127.0.0.1; the main sub never moves.
+	plCall(t, e.h, "plan", map[string]any{"deviceId": "dev-0123456789abcdef", "deviceName": "Pixel"}, 2, 1)
+	if got := pullB64(t, e, local.Token); !strings.Contains(got, "@127.0.0.1:20009") {
+		t.Fatalf("registered phone: local sub %s", got)
+	}
+	if got := pullB64(t, e, main.Token); got != mainOff {
+		t.Fatal("main sub changed")
 	}
 }

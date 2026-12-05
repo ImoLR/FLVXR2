@@ -18,19 +18,25 @@ import (
 // the module's own tables (phone_local_*) or reads existing ones; nothing
 // writes an existing table.
 
-// PhoneLocalSwitchKey is the master switch (vite_config, default off).
+// PhoneLocalSwitchKey is the master switch (vite_config, default ON since
+// plan 397 / fork.206; the admin turns it off with the value "false").
 const PhoneLocalSwitchKey = "phone_local_enabled"
 
-// PhoneLocalOnTx: the master switch (absent / anything but "true" = off).
+// PhoneLocalOnTx: the master switch — absent = on (plan 397 default), only
+// "false" = off (same rule as sub_link_enabled). A failed read = off (safe:
+// fork.205 behaviour).
 func PhoneLocalOnTx(tx *gorm.DB) bool {
 	if tx == nil {
 		return false
 	}
 	var vals []string
-	if err := tx.Model(&model.ViteConfig{}).Where("name = ?", PhoneLocalSwitchKey).Limit(1).Pluck("value", &vals).Error; err != nil || len(vals) == 0 {
+	if err := tx.Model(&model.ViteConfig{}).Where("name = ?", PhoneLocalSwitchKey).Limit(1).Pluck("value", &vals).Error; err != nil {
 		return false
 	}
-	return strings.TrimSpace(vals[0]) == "true"
+	if len(vals) == 0 {
+		return true
+	}
+	return strings.TrimSpace(vals[0]) != "false"
 }
 
 // PhoneLocalOn: the master switch outside a transaction.

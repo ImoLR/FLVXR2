@@ -173,13 +173,13 @@ const CONFIG_ITEMS: ConfigItem[] = [
     defaultValue: "true",
   },
   {
-    // Plan 396 (module, default off): settings card below when on.
+    // Plan 396 module; plan 397: default ON (absent = on, "false" = off).
     key: "phone_local_enabled",
     label: "手机本地",
     description:
       "开启后，用 App 的用户可以让转发走手机本机 127.0.0.1（手机预热池，省去手机到入口的建连）；关闭后一切照旧",
     type: "switch",
-    defaultValue: "false",
+    defaultValue: "true",
   },
   {
     key: "cloudflare_site_key",
@@ -1192,7 +1192,9 @@ export default function ConfigPage() {
           </CardBody>
         </Card>
         {/* 手机本地（plan 396，开关打开时才显示） */}
-        {configs.phone_local_enabled === "true" && <PhoneLocalAdminCard />}
+        {(configs.phone_local_enabled ?? "true") !== "false" && (
+          <PhoneLocalAdminCard />
+        )}
         {/* 自动切换门槛（plan 234） */}
         <SwitchMarginsCard />
         {/* 公开探针页（plan 187） */}

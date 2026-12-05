@@ -1,5 +1,5 @@
 // Plan 396 「手机本地」 for FLVX forwards (hot-pluggable module; the master
-// switch phone_local_enabled is off by default). In a browser nothing here
+// switch phone_local_enabled is ON by default since plan 397; "false" = off). In a browser nothing here
 // runs or shows. Inside the im.gamer App (1.0.13-panel, feature
 // "phonelocal"), when the module is on for this user:
 //   - bootPhoneLocal() registers this phone (AppInfo.device.id) and hands the

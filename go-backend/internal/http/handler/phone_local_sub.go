@@ -20,7 +20,8 @@ import (
 //
 // A subscription made for the phone (entry_mode = local, 「手机本地」) already
 // renders its 利群 nodes on 127.0.0.1 (plan 297). With the module on and the
-// owner allowed, its FLVX forward nodes whose entry has phone access move to
+// owner allowed (and owning a registered phone, plan 397), its FLVX forward
+// nodes whose entry has phone access (agent listening, not excluded) move to
 // 127.0.0.1:<phone port> as well; names stay (plan 315). Browser / desktop
 // subscriptions (entry_mode main) are never touched. No domain → 127.0.0.1
 // trick anywhere (resolvers filter rebinding).
@@ -53,6 +54,12 @@ func (h *Handler) phoneLocalSubNodes(s *model.UserSubscription, nodes []sublink.
 	}
 	set := h.plSettings()
 	if !set.allowed(s.UserID) {
+		return nodes
+	}
+	// Plan 397 safety gate: only an owner whose App registered a phone
+	// (1.0.13+, holds a phone credential) gets 127.0.0.1 forward nodes. Users
+	// on App ≤ 1.0.12 (no phone listener) keep the fork.205 bytes.
+	if devs, err := h.repo.ListPhoneLocalDevices([]int64{s.UserID}); err != nil || len(devs) == 0 {
 		return nodes
 	}
 	v, err := h.plView(s.UserID, set)
