@@ -36,7 +36,7 @@ Task `release-fork206-395-396` (Claude high). Base: plan 396 branch `feature/3.0
       go-gost x race phoneaccess/... + listener/tcp ok, socket + service ok; tsc 0; eslint 0 errors on the 3 changed files
       (2 prettier warnings at config.tsx:118/730, pre-existing lines); npm build ok.
 - [x] Prod-copy proof (subs byte-identical vs fork.205, local-mode subs listed, hook (a) changes no existing port).
-- [ ] Released in fork.206 (plan 398 = release doc).
+- [x] Released in fork.206 (plan 398 = release doc), panel swap 12-06 05:38:54–05:39:02 TW.
 
 ## Prod-copy proof
 
