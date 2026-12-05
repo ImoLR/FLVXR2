@@ -108,7 +108,8 @@ export type PhoneEntry = "local" | "server";
 export interface AppInfo {
   app: { name: string; version: string; versionCode: number; flavor: string };
   core: { version: string; agentVersion?: string };
-  device: { name: string };
+  /** Plan 396 (1.0.13-panel, "phonelocal"): id = stable random install id */
+  device: { name: string; id?: string };
   bridge: number;
   /** panel origin the App is locked to */
   origin: string;
@@ -202,6 +203,9 @@ export type AppMethod =
   | "setPlan"
   | "diag"
   | "tcpPing"
+  // Plan 396 (1.0.13-panel): 手机本地 for FLVX forwards.
+  | "setLocalPlan"
+  | "setLocalWarm"
   // Reserved for 本机测速 (not in v0: the App answers not_implemented).
   | "speedTest";
 
@@ -414,4 +418,14 @@ export const appPathAllowed = (path: string) =>
   path === "/" ||
   path === "/login" ||
   path === "/profile" ||
-  path === "/sub";
+  path === "/sub" ||
+  // Plan 396: 「转发」 while 手机本地 is on for this user (utils/phone-local).
+  (path === "/forward" && phoneLocalNavFlag());
+
+function phoneLocalNavFlag(): boolean {
+  try {
+    return localStorage.getItem("flvx_phone_local_nav") === "1";
+  } catch {
+    return false;
+  }
+}

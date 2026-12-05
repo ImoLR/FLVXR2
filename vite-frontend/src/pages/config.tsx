@@ -10,6 +10,8 @@ import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
 import { DNSProviderCard } from "@/pages/node/dns-provider-card";
 import { ProbeSettingsCard } from "@/pages/probe-settings-card";
 import { SwitchMarginsCard } from "@/pages/switch-margins-card";
+import { PhoneLocalAdminCard } from "@/pages/phone-local/admin-card";
+import Network from "@/api/network";
 import { TelegramBotCard } from "@/pages/telegram-bot-card";
 import { Input } from "@/shadcn-bridge/heroui/input";
 import { Textarea } from "@/shadcn-bridge/heroui/input";
@@ -76,6 +78,7 @@ const STANDALONE_SWITCH_KEYS = [
   "registration_enabled",
   "login_monitor_link",
   "sub_link_enabled",
+  "phone_local_enabled",
 ];
 const POWERED_BADGE_VISIBILITY_KEY = "flvx_powered_badge_visible";
 const POWERED_BADGE_VISIBILITY_EVENT = "flvxPoweredBadgeVisibilityChanged";
@@ -168,6 +171,15 @@ const CONFIG_ITEMS: ConfigItem[] = [
       "开启后，所有用户可以在「订阅」里生成自己的订阅链接；关闭后菜单隐藏，已有链接停止更新",
     type: "switch",
     defaultValue: "true",
+  },
+  {
+    // Plan 396 (module, default off): settings card below when on.
+    key: "phone_local_enabled",
+    label: "手机本地",
+    description:
+      "开启后，用 App 的用户可以让转发走手机本机 127.0.0.1（手机预热池，省去手机到入口的建连）；关闭后一切照旧",
+    type: "switch",
+    defaultValue: "false",
   },
   {
     key: "cloudflare_site_key",
@@ -416,6 +428,10 @@ export default function ConfigPage() {
       if (key === "sub_link_enabled") {
         resetSubLinkSwitchCheck();
         window.dispatchEvent(new Event("flvxSubLinkSwitch"));
+      }
+      if (key === "phone_local_enabled") {
+        // Plan 396: push to the entries now (not at the next 30 s pass).
+        void Network.post("/phone-local/admin/save", { apply: true });
       }
       if (key === "payment_enabled") {
         window.dispatchEvent(
@@ -1175,6 +1191,8 @@ export default function ConfigPage() {
             </div>
           </CardBody>
         </Card>
+        {/* 手机本地（plan 396，开关打开时才显示） */}
+        {configs.phone_local_enabled === "true" && <PhoneLocalAdminCard />}
         {/* 自动切换门槛（plan 234） */}
         <SwitchMarginsCard />
         {/* 公开探针页（plan 187） */}

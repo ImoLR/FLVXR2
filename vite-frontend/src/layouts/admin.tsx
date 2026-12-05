@@ -50,6 +50,7 @@ import { getAdminFlag, getSessionName } from "@/utils/session";
 import { useThemeContext } from "@/themes/context";
 import { usePoweredBadgeClear } from "@/hooks/usePoweredBadgeClear";
 import { APP_HOME, isAppMode } from "@/utils/app-bridge";
+import { usePhoneLocalNav } from "@/utils/phone-local";
 
 interface MenuItem {
   path: string;
@@ -675,6 +676,7 @@ export default function AdminLayout({
   const [leikwanNav, setLeikwanNav] = useState(leiKwanNavCached);
   // Plan 294: inside the im.gamer App (bridge injected).
   const appMode = isAppMode();
+  const phoneLocalNav = usePhoneLocalNav();
   const [leikwanSeen, setLeikwanSeen] = useState(leiKwanNavSeen);
 
   useEffect(() => {
@@ -707,8 +709,11 @@ export default function AdminLayout({
       item.path !== "/tls" &&
       !(item.path === "/sub" && !subEnabled) &&
       !(item.path === "/leikwan" && !isAdmin && !leikwanNav && !appMode) &&
-      // Plan 294: the im.gamer App shows only 利群汇聚 (v0).
-      (!appMode || item.path === APP_HOME) &&
+      // Plan 294: the im.gamer App shows only 利群汇聚 (v0); plan 396 adds
+      // 「转发」 while 手机本地 is on for this user.
+      (!appMode ||
+        item.path === APP_HOME ||
+        (item.path === "/forward" && phoneLocalNav)) &&
       !(item.path === "/monitor" && monitorAllowed !== true) &&
       !(item.path === "/shop" && !isAdmin && !storeEnabled) &&
       !(

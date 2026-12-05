@@ -12,6 +12,7 @@ import {
   type RuleBestPick,
 } from "@/pages/forward/best-pick";
 import { RuleWarmPoolLine } from "@/pages/forward/warm-line";
+import { PhoneLocalForwardCard } from "@/pages/phone-local/forward-card";
 import {
   normalizeWarmPoolState,
   type WarmPoolState,
@@ -1269,7 +1270,10 @@ const SortableTableRow = ({
           <ForwardCNBlockedWarning forward={forward} />
           <ForwardLineBadges forward={forward} />
           <RuleBestPickLine pick={forward.bestPick} />
-          <RuleWarmPoolLine state={forward.warmPoolState} />
+          <RuleWarmPoolLine
+            forwardId={forward.id}
+            state={forward.warmPoolState}
+          />
           <RuleBestOffBadge forwardId={forward.id} off={forward.ruleBestOff} />
         </div>
       </TableCell>
@@ -1615,7 +1619,10 @@ const SortableCompactTableRow = ({
           <ForwardCNBlockedWarning forward={forward} />
           <ForwardLineBadges forward={forward} />
           <RuleBestPickLine pick={forward.bestPick} />
-          <RuleWarmPoolLine state={forward.warmPoolState} />
+          <RuleWarmPoolLine
+            forwardId={forward.id}
+            state={forward.warmPoolState}
+          />
           <RuleBestOffBadge forwardId={forward.id} off={forward.ruleBestOff} />
         </div>
       </TableCell>
@@ -5539,7 +5546,10 @@ export default function ForwardPage() {
           <ForwardCNBlockedWarning forward={forward} />
           <ForwardLineBadges forward={forward} />
           <RuleBestPickLine pick={forward.bestPick} />
-          <RuleWarmPoolLine state={forward.warmPoolState} />
+          <RuleWarmPoolLine
+            forwardId={forward.id}
+            state={forward.warmPoolState}
+          />
           <RuleBestOffBadge forwardId={forward.id} off={forward.ruleBestOff} />
         </CardHeader>
         {/* 卡片视图卡片布局显示 */}
@@ -5774,6 +5784,8 @@ export default function ForwardPage() {
     <AnimatedPage className="px-3 lg:px-6 py-8">
       {/* Plan 341: 你的设备 → 入口 → 隧道 → 落地, in one line. */}
       <FlowStrip admin={isAdmin} page="forward" />
+      {/* Plan 396: 手机本地 status (only inside the App with the module on). */}
+      <PhoneLocalForwardCard />
       {/* 页面头部 */}
       <div className="flex items-center mb-6 gap-3 max-md:flex-wrap">
         <div className="flex items-center gap-2 max-md:flex-wrap max-md:min-w-0 max-md:w-full">

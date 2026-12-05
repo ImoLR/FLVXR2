@@ -22,6 +22,7 @@ import { pages } from "@/routes/pages";
 import { FlowChartPlot } from "@/pages/dashboard/flow-chart-lazy";
 import { definePrefetch, pausePrefetch } from "@/utils/idle-prefetch";
 import { APP_HOME, appPathAllowed, isAppMode } from "@/utils/app-bridge";
+import { bootPhoneLocal } from "@/utils/phone-local";
 
 // Plan 209: every page except the login page is its own chunk (see
 // routes/page-loaders.ts); the layout stays mounted while a page loads.
@@ -95,6 +96,12 @@ const ProtectedRoute = ({
       navigate(APP_HOME, { replace: true });
     }
   }, [authenticated, restricted, location.pathname, navigate]);
+
+  // Plan 396: inside the App, hand 手机本地 its plan once per start (nothing
+  // in a browser, in an older App or with the module off).
+  useEffect(() => {
+    if (authenticated && !restricted && isAppMode()) void bootPhoneLocal();
+  }, [authenticated, restricted]);
 
   if (!authenticated) {
     return (
