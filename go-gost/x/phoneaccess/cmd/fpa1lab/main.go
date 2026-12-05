@@ -5,6 +5,12 @@
 //	                              on loopback; writes the plan a phone needs
 //	fpa1lab phone -plan lab.json  the Go reference phone client on that plan
 //	                              (prints its state every 5 s)
+//	fpa1lab panel -url U -jwt T   the phone simulator against a (lab) panel:
+//	                              POST /api/v1/phone-local/plan like the App,
+//	                              reports busy ports (port-busy), refreshes the
+//	                              plan every -refresh, serves its state on
+//	                              -state 127.0.0.1:P (GET /state, POST /sleep
+//	                              /wake /net /warm?on=0|1)
 package main
 
 import (
@@ -64,6 +70,8 @@ func main() {
 		serve(os.Args[2:])
 	case "phone":
 		phone(os.Args[2:])
+	case "panel":
+		panelPhone(os.Args[2:])
 	default:
 		os.Exit(2)
 	}
