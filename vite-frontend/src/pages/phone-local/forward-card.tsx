@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { subLinkURL } from "@/api/sub-link";
 import { copyToClipboard } from "@/pages/landing/link-card";
 import { Button } from "@/shadcn-bridge/heroui/button";
+import { PhoneLocalWarmSwitch } from "@/pages/phone-local/warm-switch";
 import { appStateCall, isAppMode } from "@/utils/app-bridge";
 import {
   bootPhoneLocal,
@@ -76,10 +77,6 @@ function PhoneLocalForwardCardInner() {
   }, [plan, local]);
 
   if (!plan) return null;
-  const entries = local?.entries ?? [];
-  const connected = entries.filter((e) => e.connected).length;
-  const pool = entries.reduce((a, e) => a + (e.pool || 0), 0);
-  const lastErr = entries.find((e) => e.lastError)?.lastError;
   const n = plan.forwards?.length ?? 0;
 
   const makeSub = async () => {
@@ -109,22 +106,14 @@ function PhoneLocalForwardCardInner() {
         <span className="text-xs text-default-500">
           {n} 条转发走本机 127.0.0.1
         </span>
-        <span
-          className={`rounded-lg px-2 py-px text-[11px] font-semibold ${
-            local?.on === false
-              ? "bg-slate-500/10 text-slate-500"
-              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-          }`}
-        >
-          转发预热 {local?.on === false ? "关" : "开"}
-        </span>
       </div>
-      <p className="mt-1 text-xs text-default-500">
-        {local
-          ? `已连入口 ${connected}/${entries.length} · 预热 ${pool} 条`
-          : "手机本地转发还没启动"}
-        {lastErr ? ` · 最近错误：${lastErr}` : ""}
-      </p>
+      {local ? (
+        <div className="mt-2">
+          <PhoneLocalWarmSwitch compact />
+        </div>
+      ) : (
+        <p className="mt-1 text-xs text-default-500">手机本地转发还没启动</p>
+      )}
       {busyMsg ? (
         <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
           {busyMsg}

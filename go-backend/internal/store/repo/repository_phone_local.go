@@ -1,7 +1,9 @@
 package repo
 
 import (
+	"database/sql"
 	"errors"
+	"net"
 	"sort"
 	"strings"
 	"time"
@@ -229,10 +231,41 @@ func (r *Repository) PhoneLocalNodes(ids []int64) (map[int64]model.Node, error) 
 	if err := r.db.Select("id", "name", "server_ip", "server_ip_v4", "server_ip_v6", "is_remote", "status", "port").Where("id IN ?", ids).Find(&nodes).Error; err != nil {
 		return nil, err
 	}
+	var named []int64
 	for _, n := range nodes {
 		out[n.ID] = n
+		if !phoneLocalHasIP(n) {
+			named = append(named, n.ID)
+		}
+	}
+	// A node known by a name (DDNS, e.g. Dmit Nathan / Echo): the IP the
+	// panel's own DDNS record holds — the phone never resolves a name.
+	if len(named) > 0 {
+		var recs []model.NodeDDNSRecord
+		if err := r.db.Select("node_id", "record_type", "current_ip").Where("node_id IN ? AND current_ip <> ''", named).Order("id ASC").Find(&recs).Error; err == nil {
+			for _, rec := range recs {
+				n := out[rec.NodeID]
+				ip := net.ParseIP(strings.TrimSpace(rec.CurrentIP))
+				switch {
+				case ip == nil:
+				case ip.To4() != nil && strings.EqualFold(rec.RecordType, "A") && !phoneLocalIsIP(n.ServerIPV4.String):
+					n.ServerIPV4 = sql.NullString{String: ip.String(), Valid: true}
+				case ip.To4() == nil && strings.EqualFold(rec.RecordType, "AAAA") && !phoneLocalIsIP(n.ServerIPV6.String):
+					n.ServerIPV6 = sql.NullString{String: ip.String(), Valid: true}
+				}
+				out[rec.NodeID] = n
+			}
+		}
 	}
 	return out, nil
+}
+
+func phoneLocalIsIP(s string) bool {
+	return net.ParseIP(strings.Trim(strings.TrimSpace(s), "[]")) != nil
+}
+
+func phoneLocalHasIP(n model.Node) bool {
+	return phoneLocalIsIP(n.ServerIPV4.String) || phoneLocalIsIP(n.ServerIP) || phoneLocalIsIP(n.ServerIPV6.String)
 }
 
 // PhoneLocalAdminIDs: users with role 0.

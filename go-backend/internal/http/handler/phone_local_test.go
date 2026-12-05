@@ -432,3 +432,22 @@ func TestPhoneLocalPortTakenByForwardMoves(t *testing.T) {
 		t.Fatalf("not moved: %+v (was %d)", en2, en.Port)
 	}
 }
+
+// An entry known only by a name (DDNS, like Dmit Nathan / Echo): the phone
+// dials the IP of the panel's own DDNS record — no name is ever resolved.
+func TestPhoneLocalEntryHostFromDDNS(t *testing.T) {
+	e, _ := plEnv(t)
+	plSet(e, "phone_local_enabled", "true")
+	plSet(e, plKeyUsers, "all")
+	e.exec("UPDATE node SET server_ip = 'sh.example.net', server_ip_v4 = 'sh.example.net' WHERE id = 602")
+	if err := e.r.DB().Create(&model.NodeDDNSRecord{NodeID: 602, Domain: "sh-ddns.example.net", RecordType: "A", CurrentIP: "198.51.100.77"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	plCall(t, e.h, "plan", map[string]any{"deviceId": "dev-0123456789abcdef"}, 2, 1)
+	e.h.phoneLocalReconcile()
+	plan := dataMap(t, plCall(t, e.h, "plan", map[string]any{"deviceId": "dev-0123456789abcdef"}, 2, 1))
+	entries, _ := plan["entries"].([]any)
+	if len(entries) != 1 || entries[0].(map[string]any)["host"] != "198.51.100.77" {
+		t.Fatalf("entries %v", plan["entries"])
+	}
+}

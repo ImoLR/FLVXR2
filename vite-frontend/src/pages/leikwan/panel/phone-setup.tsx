@@ -22,6 +22,7 @@ import {
 } from "@/pages/leikwan/panel/phone-entry";
 import { dropLeiKwan } from "@/pages/leikwan/panel/rule-actions";
 import { LabeledSwitch, fmtBytes } from "@/pages/leikwan/panel/shared";
+import { PhoneLocalWarmSwitch } from "@/pages/phone-local/warm-switch";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
   Modal,
@@ -656,6 +657,8 @@ export function PhoneGearSheet({
             </span>
           )}
         </div>
+        {/* Plan 396: FLVX 转发的手机预热（只在手机本地模块开着时显示） */}
+        <PhoneLocalWarmSwitch />
         <div className="space-y-2 py-3" data-phone-gear-log="">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm text-foreground">运行日志</span>
