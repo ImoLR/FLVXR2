@@ -64,6 +64,8 @@ type nodeSession struct {
 	ipKey           int    // handshake capability; >0 = counts a client IPv6 /64 as one IP, keys sharedIps itself (plan 231)
 	dnsCache        int    // handshake capability; >0 = reports dns_cache, runs DNSCacheEnsure (plan 240)
 	warmPool        int    // handshake capability; >0 = takes SetWarmPools, reports warm_pool (plan 244)
+	phoneAccess     int    // handshake capability; >0 = takes SetPhoneAccess (plan 396 手机本地)
+	phoneAccessOn   bool   // handshake pa=1: its phone-access listener runs now (plan 396)
 	monitorPort     int    // handshake capability; >0 = takes MonitorPort (检测端口) + TcpPing errorKind (plan 255)
 	entryRateTc     int    // handshake capability; >0 = entry speed limits via SetEntryRates in the kernel (plan 168)
 	entryRateTcErr  string // the agent's kernel cannot run the shaper (probe reason) → gost / nft fallback
@@ -566,6 +568,10 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request, nodeID int64
 	}
 	if v, err := strconv.Atoi(r.URL.Query().Get("warmPool")); err == nil && v > 0 {
 		ns.warmPool = v
+	}
+	if v, err := strconv.Atoi(r.URL.Query().Get("phoneAccess")); err == nil && v > 0 { // plan 396
+		ns.phoneAccess = v
+		ns.phoneAccessOn = r.URL.Query().Get("pa") == "1"
 	}
 	if v, err := strconv.Atoi(r.URL.Query().Get("monitorPort")); err == nil && v > 0 {
 		ns.monitorPort = v

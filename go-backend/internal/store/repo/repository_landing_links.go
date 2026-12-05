@@ -566,7 +566,8 @@ func landingPortsOnNode(tx *gorm.DB, nodeID int64) ([]int, error) {
 	// Dual-installed machines (plan 121): an mmwx-shared landing at the same
 	// address owns its node ports on this machine as well.
 	shared, err := sharedLandingPortsOnNodeHost(tx, nodeID)
-	return append(ports, shared...), err
+	// Plan 396 hook (a): the 手机本地 phone-access port (none while the module is off).
+	return append(append(ports, shared...), phoneLocalReservedPortsTx(tx, nodeID)...), err
 }
 
 // LandingClientConfigAt: the plan-121 client configs (Clash / Surge) of a

@@ -23,6 +23,7 @@ func (h *Handler) registerLanding(mux *http.ServeMux) {
 	h.registerLandingEgress(mux)
 	h.registerLandingExternal(mux)
 	h.registerSubLink(mux)
+	h.registerPhoneLocal(mux) // plan 396 手机本地 module
 	h.registerLandingScan(mux)
 	h.registerLandingReality(mux)
 	h.registerLandingRegion(mux)

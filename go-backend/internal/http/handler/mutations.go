@@ -3507,7 +3507,7 @@ func (h *Handler) forwardCreateWithReq(w http.ResponseWriter, r *http.Request, r
 	// retired); the user's 速率 on the entry server is the only entry limit.
 	port := asInt(req["inPort"], 0)
 	if port <= 0 {
-		port = h.pickTunnelPort(tunnelID, entryNodes)
+		port = h.phoneLocalPickForwardPort(userID, tunnelID, entryNodes) // plan 396 hook (a); off = pickTunnelPort
 	}
 	if port <= 0 {
 		port = 10000
@@ -6440,6 +6440,12 @@ func (h *Handler) pickTunnelPort(tunnelID int64, allowed ...[]int64) int {
 	if err != nil || len(entryNodes) == 0 {
 		return 10000
 	}
+	return h.pickTunnelPortAvoid(entryNodes, nil)
+}
+
+// pickTunnelPortAvoid: a random port free on every entry node and not in
+// avoid (plan 396: the owner's 手机本地 ports; nil = pickTunnelPort as before).
+func (h *Handler) pickTunnelPortAvoid(entryNodes []int64, avoid map[int]bool) int {
 
 	var commonAvailable []int
 	firstNode := true
@@ -6465,7 +6471,7 @@ func (h *Handler) pickTunnelPort(tunnelID int64, allowed ...[]int64) int {
 
 		var available []int
 		for _, p := range nodePorts {
-			if !used[p] {
+			if !used[p] && !avoid[p] {
 				available = append(available, p)
 			}
 		}

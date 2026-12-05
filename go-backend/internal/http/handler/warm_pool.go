@@ -221,6 +221,7 @@ func (h *Handler) runWarmPoolLoop(ctx context.Context) {
 		}
 		h.reconcileWarmPools()
 		m.prune()
+		h.phoneLocalReconcile() // plan 396 hook (c): SetPhoneAccess (off = nothing sent)
 	}
 }
 

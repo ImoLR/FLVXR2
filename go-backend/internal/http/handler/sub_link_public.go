@@ -210,6 +210,7 @@ func (h *Handler) subRenderFor(ctx context.Context, s *model.UserSubscription, f
 		return nil, err
 	}
 	nodes, _ := d.withNames(s).resolve(refs, model.MaxSubscriptionNodes)
+	nodes = h.phoneLocalSubNodes(s, nodes) // plan 396 hook (b): 手机本地 FLVX nodes on 127.0.0.1 (off = unchanged)
 	sublink.FinalizeNames(nodes)
 	if entryDomains {
 		nodes = sublink.UseEntryDomains(nodes)
