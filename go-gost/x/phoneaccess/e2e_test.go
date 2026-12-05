@@ -191,6 +191,8 @@ func TestPhoneStreamReachesForwardService(t *testing.T) {
 	if streams < 4 || refused != 0 || fails != 0 {
 		t.Fatalf("server counters %d %d %d", streams, refused, fails)
 	}
+	// Finished streams leave phoneaccess's books (the service closed them).
+	waitFor(t, "active streams released", func() bool { return l.m.Status().Active == 0 })
 	// The service saw the phone's address (the TCP peer of the phone-access
 	// conn — here loopback), never the phone-access listener itself.
 	l.fwd.h.mu.Lock()

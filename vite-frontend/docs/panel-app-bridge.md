@@ -290,3 +290,41 @@ readings, else 「预热中 · 数据不足」), `vite-frontend/src/pages/leikwa
 the streams they carry (WarmRelay for 预热池, LogSwitchRelay's primary path for 日志快切; the 备线 path is not
 counted); 现连 samples come from the core statuses the plane already receives. Fixed size per forward (12 × 5 min +
 32 readings), no timer, no thread, no connection; nothing in 重仓利群 / 利群原版 (no tally there).
+
+## 1.0.13-panel (versionCode 7, FLVX plan 396): 手机本地 for FLVX forwards (module `phone_local_enabled`)
+
+`AppInfo.features` + `"phonelocal"`, `AppInfo.device.id` (random 32-hex install id, stable). Wire protocol FPA1 and the
+pool rules: FLVX `go-gost/x/phoneaccess/protocol.go` + the Go reference engine `go-gost/x/phoneaccess/client` (the App
+ports it 1:1; the lab simulator `fpa1lab panel` runs the Go one).
+
+```ts
+interface PhoneLocalPlan {      // POST /api/v1/phone-local/plan {deviceId, deviceName} (the page fetches, then setLocalPlan)
+  v: 1; enabled: boolean; updatedAt: number; token: string;          // token = this device's FPA1 credential
+  params: { floor: 2; ceil: 8; idleSleepS: 300; ageMinS: 90; ageMaxS: 110; maxDials: 4 };   // panel-pushed
+  entries: { nodeId: number; name: string; host: string /* IP literal */; port: number /* phone-access */; pin: string /* sha256 of the cert DER */ }[];
+  forwards: { forwardId: number; name: string; nodeId: number; entryPort: number; localPort: number; remapped: boolean; udp: boolean }[];
+  reserved: number[];           // 利群 ports of this user (the 利群 engine binds them; never bound here)
+}
+interface LocalState {          // getState().local (absent without a plan)
+  on: boolean;                  // the device switch 「转发预热」 (gear page, default on)
+  running: boolean;
+  entries: { nodeId; name; connected: boolean; pool: number; dialing: number; want: number; sleep: boolean; coldMs?: number; lastError?: string }[];
+  forwards: { forwardId; localPort; state: "ready" | "failed" | "off"; busy?: boolean; reason?: string; streams: number; warmStats?: WarmStats }[];
+}
+```
+
+| method | params | result |
+|---|---|---|
+| `setLocalPlan` | `PhoneLocalPlan` | `{applied, unchanged, forwards, refused}`; same content as the stored plan → `unchanged: true` (the page sends it on every App start / 转发 page); `enabled: false` → stop + clear |
+| `setLocalWarm` | `{on}` | `LocalState` |
+
+- Per forward a TCP listener on `127.0.0.1:<localPort>` (+ UDP straight to `host:entryPort`); per entry one pool of FPA1
+  conns (TLS, pinned, token; a stream names the forward). Miss / 转发预热 off / no phone-access port → direct TCP to
+  `host:entryPort` = today's path. A pooled conn with no ack in clamp(3 × cold, 0.8–3 s) → replay on a direct dial.
+- Pools wake on a stream, sleep after `idleSleepS` without streams and at screen-off (0 conns, no timer), flush on a
+  network change; no keepalive / probe connection ever.
+- `busy: true` (another app holds the port) → the page calls `POST /api/v1/phone-local/port-busy {deviceId, forwardId,
+  port}` → next free port of 42000–42999 → new plan → `setLocalPlan` → 「请在代理客户端里刷新订阅」.
+- `warmStats` = the plan 395 object (cold = TCP connect of refill / direct dials, median of the hour); the 转发 page
+  (App nav gains 「转发」 while the module is on for the user) shows 「📱 预热 −N ms」 with the phone hop first.
+- Destinations: exactly the plan's `host:port` (pool) and `host:entryPort` (direct TCP / UDP), IP literals only.
