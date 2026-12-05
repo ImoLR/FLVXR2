@@ -18,6 +18,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -136,7 +137,73 @@ type LKForward struct {
 	// (端内 = rttUdp − seg on the panel). nil = no UDP selection / its
 	// ingress is unknown.
 	Seg *LKEntrySeg `json:"seg,omitempty"`
+	// Plan 395: the front's warm pool saving of this forward over the last
+	// hour (front build -warmms, its stats file); nil = no pool here / older
+	// front / stale file.
+	Warm *LKWarmMs `json:"warm,omitempty"`
 }
+
+// LKWarmMs (plan 395) mirrors one forward of the front's warm-ms.json:
+// warm streams (take + lost time of dead pooled streams), misses, and 现连 =
+// median of the LeiKwan client's own latest_tcp readings in the window.
+type LKWarmMs struct {
+	Size    int     `json:"size"`
+	WarmN   int64   `json:"warmN"`
+	MissN   int64   `json:"missN"`
+	DeadN   int64   `json:"deadN"`
+	TakeMs  float64 `json:"takeMs"`
+	LostMs  float64 `json:"lostMs"`
+	ColdN   int     `json:"coldN"`
+	ColdMs  float64 `json:"coldMs"`
+	WindowS int     `json:"windowS"`
+}
+
+// lkWarmMsFile is the front's stats file (v1).
+type lkWarmMsFile struct {
+	V        int                 `json:"v"`
+	At       int64               `json:"at"`
+	Forwards map[string]LKWarmMs `json:"forwards"`
+}
+
+// lkWarmMsVersion (LKHostState.WarmMs, plan 395): 1 = this agent passes the
+// front's warm-ms stats on (0 = older agent: the panel keeps 「预热 N」).
+const lkWarmMsVersion = 1
+
+// lkWarmMsDefault: where the -warmms front writes its stats (unless the
+// unit sets LEIKWAN_FRONT_WARM_MS_FILE); older than lkWarmMsFresh = ignored.
+const (
+	lkWarmMsDefault = "/run/leikwan-front-test/warm-ms.json"
+	lkWarmMsFresh   = 3 * time.Minute
+)
+
+// lkWarmMsOf parses the front's stats file into per-forward values (sane
+// numbers only); nil when it is not v1 or not fresh.
+func lkWarmMsOf(raw []byte, now time.Time) map[int64]*LKWarmMs {
+	var f lkWarmMsFile
+	if json.Unmarshal(raw, &f) != nil || f.V != 1 || f.At <= 0 {
+		return nil
+	}
+	at := time.Unix(f.At, 0)
+	if now.Sub(at) > lkWarmMsFresh || at.Sub(now) > time.Minute {
+		return nil
+	}
+	out := map[int64]*LKWarmMs{}
+	for k, v := range f.Forwards {
+		id, err := strconv.ParseInt(k, 10, 64)
+		if err != nil || id <= 0 || len(out) >= 64 {
+			continue
+		}
+		if v.WarmN < 0 || v.MissN < 0 || v.DeadN < 0 || v.DeadN > v.WarmN || v.ColdN < 0 || v.Size < 0 ||
+			!lkFiniteNonNeg(v.TakeMs) || !lkFiniteNonNeg(v.LostMs) || !lkFiniteNonNeg(v.ColdMs) || v.ColdMs > 2000 {
+			continue
+		}
+		c := v
+		out[id] = &c
+	}
+	return out
+}
+
+func lkFiniteNonNeg(v float64) bool { return v >= 0 && !math.IsInf(v, 0) && !math.IsNaN(v) }
 
 // LKEntrySeg (plan 310 r3): 入口段 = the kernel's smoothed rtt (tcp_info,
 // sock_diag) of the TCP connections this host already has to that ingress —
@@ -178,6 +245,9 @@ type LKHostState struct {
 	// Plan 376: lkHostDrainVersion when the agent understands the sync's
 	// drain / watch lists (0 = older agent: the panel blocks instead).
 	Drain int `json:"drain,omitempty"`
+	// Plan 395: lkWarmMsVersion when the agent passes the front's warm-ms
+	// stats on (forwards[].warm).
+	WarmMs int `json:"warmMs,omitempty"`
 }
 
 // lkHostDrainVersion (LKHostState.Drain, plan 376): 1 = drain / watch ports,
@@ -890,6 +960,7 @@ func lkReportKey(r *LeiKwanHostReport) string {
 		copy(fw, c.State.Forwards)
 		for i := range fw {
 			fw[i].RttTCP, fw[i].RttUDP, fw[i].Seg = nil, nil, nil // r3: 入口段 too
+			fw[i].Warm = nil                                      // plan 395: rides along too
 		}
 		c.State.Forwards = fw
 	}

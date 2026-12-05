@@ -231,9 +231,18 @@ func (m *lkHostManager) read() (LKFiles, LKHostState) {
 		state.Host = strings.TrimSpace(string(raw))
 	}
 	// front
+	warmMsPath := ""
 	if unit := m.frontUnit(); unit != "" {
 		texts := m.unitTexts(unit)
 		env := lkUnitEnv(texts)
+		// Plan 395: the -warmms front's stats file (older fronts have none).
+		warmMsPath = env["LEIKWAN_FRONT_WARM_MS_FILE"]
+		if warmMsPath == "" {
+			warmMsPath = lkWarmMsDefault
+		}
+		if warmMsPath == "off" {
+			warmMsPath = ""
+		}
 		if strings.Contains(unit, "-test") {
 			state.FrontChannel = "test"
 			if mm := lkBuildRe.FindStringSubmatch(lkUnitDescription(strings.Join(texts, "\n"))); mm != nil {
@@ -410,6 +419,17 @@ func (m *lkHostManager) read() (LKFiles, LKHostState) {
 	}
 	sort.Slice(state.Forwards, func(i, j int) bool { return state.Forwards[i].ForwardID < state.Forwards[j].ForwardID })
 	m.fillEntrySegs(state.Forwards)
+	// Plan 395: the front's warm pool saving per forward (one small file).
+	state.WarmMs = lkWarmMsVersion
+	if warmMsPath != "" {
+		if raw, ok := m.readSmall(strings.TrimPrefix(warmMsPath, "/")); ok {
+			if by := lkWarmMsOf(raw, now); by != nil {
+				for i := range state.Forwards {
+					state.Forwards[i].Warm = by[state.Forwards[i].ForwardID]
+				}
+			}
+		}
+	}
 	switch {
 	case udp == 0:
 	case native == udp:
