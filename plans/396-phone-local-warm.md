@@ -24,17 +24,21 @@ connection setup. Shown as 395's tag `📱 预热 −N ms` with the phone hop fi
     `utils/phone-local.ts`, `pages/phone-local/*`.
 - **Exactly three guarded hook points** into existing code (each a one-line call into the module, returning its input
   unchanged while the switch is off — tests compare with the hook bypassed):
-  - **(a) ports** — `phoneLocalReservedPortsTx(tx, node)` inside the two line-monitor reservation readers (the
-    reservation every port allocator and conflict check already consults, plan 255), and
+  - **(a) ports** — `phoneLocalReservedPortsTx(tx, node)` appended in `landingPortsOnNode` (the "other listeners
+    on this node" collector that `pickNodePortTx`, `GetUsedPortsOnNodeAsMap` (forward AUTO pick), the 检测端口
+    picker and `HasOtherForwardOnNodePort[Tx]` (manual forward ports) all read), and
     `h.phoneLocalPickForwardPort(user, tunnel, entries)` at the new-forward AUTO pick (also avoids this user's ports on
     OTHER entries, FLVX + 利群). Off → reserved = none, pick = `pickTunnelPort` (same call, same randomness).
+    Behaviour-neutral refactors for it: `landingPortsOnNodeBase` (the old body), `pickTunnelPortAvoid(entries, nil)`.
   - **(b) subscription** — `nodes = h.phoneLocalSubNodes(s, nodes)` in `subRenderFor` for `entry_mode = local` subs:
     FLVX forward nodes of an allowed user on an enabled entry → `127.0.0.1:<phone port>`. Off → same slice.
   - **(c) agent push** — `h.phoneLocalReconcile()` in the warm-pool loop (already kicked by every forward / tunnel /
     pause mutation and every agent reconnect). Off → nothing sent (except ONE empty push to an agent that still
     listens, so a switch-off closes listeners at once).
-- Plumbing that is not behaviour: route registration line, WS handshake capability `phoneAccess=1` (+ `pa=1` while
-  listening), agent command `SetPhoneAccess`, the agent's tcp listener wrapper (below).
+- Plumbing that is not behaviour: route registration line (`landing.go`), AutoMigrate list line, WS handshake
+  capability `phoneAccess=1` (+ `pa=1` while listening, `ws/server.go` 2 fields + parse, `ws/phone_access.go`), agent
+  command `SetPhoneAccess` + query part (`socket/phone_access.go`, 2 lines in `websocket_reporter.go`), the agent's tcp
+  listener wrapper (1 line in `listener/tcp`), frontend nav lines (App mode only) and 3 `forwardId` props.
 - Remove the module later = delete those files + the three hook lines + the plumbing lines + `DROP TABLE` the three
   tables + delete `phone_local_*` vite_config keys.
 
@@ -101,14 +105,61 @@ connection setup. Shown as 395's tag `📱 预热 −N ms` with the phone hop fi
 
 ## Checklist
 
-- [ ] Step 0 env check → `runs/phone-local-warm-396/env-check.md`
-- [ ] Agent: `phoneaccess/inject` + tcp listener wrap, `phoneaccess` server (FPA1, caps, rate, fail2ban-like), `SetPhoneAccess`, handshake `phoneAccess=1`, tests incl. race
-- [ ] Go reference client + phone simulator (pool, adaptive, local listeners, stats)
-- [ ] Backend: model + migration, repo, switch/settings, port book, hook (a), hook (b), hook (c) + capability, APIs, switch-off identity tests
-- [ ] Frontend: 系统设置 switch + admin card, App-mode 转发 page + 📱 tag + 手机端口 hint + 手机本地订阅, bridge types
-- [ ] App 1.0.13-panel: Local* engine, bridge, gear 「转发预热」 + status, tests, APK
-- [ ] Lab e2e (prod DB copy panel + entry/landing agents in netns + phone simulator + netem 40 ms) with numbers
-- [ ] Resource numbers (agent RSS / fd / goroutines off vs on, idle + 1 phone × 10 forwards)
-- [ ] Gallery `/root/mmwx-preview/phone-local-warm-396/`
-- [ ] Gates: go test (touched + contract, PG -timeout 60m), x race, tsc, eslint, build, App tests + assemble; push; CI green
-- [ ] Summary (runs/phone-local-warm-396/summary.md), lab copies removed
+- [x] Step 0 env check → `runs/phone-local-warm-396/env-check.md` (prod DB copy + read-only SSH, 12-05 ~22:10 TW):
+      20 users / 63 forwards / 9 entries confirmed, no same-user or 利群 port clash, no watch-list port; agents
+      fork.184–188 (all 9 need an OTA); nodes 2 / 23 not reachable by SSH; the other panel's `flux_agent` holds ports
+      inside our range on AWS HK 47 (10015–10018, 10021 → real candidate 10019; range only 10015–10051) and
+      Datawave HK 2 15 (10000–10001 → 10002) → host check + bind-failure re-pick are needed (built).
+- [x] Agent: `phoneaccess/inject` + tcp listener wrap, `phoneaccess` server (FPA1, caps, rate, fail2ban-like),
+      `SetPhoneAccess`, handshake `phoneAccess=1` / `pa=1`, tests incl. race (c0b65b0f, 5366b8e1)
+- [x] Go reference client + phone simulator (`phoneaccess/client`, `cmd/fpa1lab` serve / phone / panel) (420d0f41)
+- [x] Backend: model + migration, repo, switch / settings, port book, hook (a), hook (b), hook (c) + capability,
+      APIs, switch-off identity tests (e6412135, cbc1f19e, 5e01041e — DDNS IP for name-only entries such as Dmit
+      Nathan / Echo, found by the admin card on the prod copy)
+- [x] Frontend: 系统设置 switch + admin card, App-mode 转发 page + 📱 tag + 手机端口 hint + 手机本地订阅 + 「转发预热」
+      switch (App gear sheet 手机本地设置 + 转发 card: the App's native settings page is not reachable in the panel
+      App), bridge types + doc (f4f478a7, cbc1f19e, 5e01041e, 0c9a8fde)
+- [x] App 1.0.13-panel (vc7): Local* engine (port of the Go client), bridge `setLocalPlan` / `setLocalWarm` /
+      `getState().local`, foreground service, tests, APK — LeiKwan repo `feature/panel-app-1.0.13` 0072094; panel
+      suite 527 tests, 14 fail = the same 14 as untouched 1.0.12 (AppIconTest 10, BridgeNotificationTest 4); interop
+      with the Go server (JDK TLS + Conscrypt) 30 rounds each, 0 miss / 0 dead; APK sha256 15045b96…5252a, cert =
+      1.0.12's (`runs/phone-local-warm-396/apk/`)
+- [x] Lab e2e — `unshare -n -m` hub + netns E (entry agent) / X (exit agent) / P (phone simulator), tmpfs /run,
+      overlays on /etc + /usr/local, fake systemctl; prod DB copy + lab user 9201 「lab396」, 10 forwards on E
+      (tunnel E→X tls, server warm pool on); netem +40 ms on the phone leg. Results (`lab/out-e2e-run1/e2e.json`,
+      `lab/out/recheck.json`):
+      - switch off (396) vs the prod fork.205 binary on the same DB: subscriptions (local + main, Shadowrocket /
+        clash-verge / sing-box) byte-identical, agent E / X configs after a full redeploy identical; no SetPhoneAccess
+      - on, default 仅管理员: the lab user gets `enabled:false`, nothing pushed; 「所有用户」 → plan + SetPhoneAccess,
+        phone-access port 30000 (first free) on E
+      - bind clash (127.0.0.1:30001 held on the phone) → port-busy → forward 9401 remapped to 42000 → 手机本地 sub
+        `127.0.0.1:42000`, other forwards `127.0.0.1:<entry port>`; main sub unchanged (10.96.0.2)
+      - first-byte median: direct (today) 83.2 ms vs phone warm 43.4 ms (30 streams; wake stream 89.7 ms); tag
+        −40.3 ms (现连 40.3 → 预热 0, hit 100 %, 33 warm); gallery run −42 ms incl. server hop −2 ms
+      - idle pool: 2 conns on the phone-access port, forward services 0 conns; during a phone stream the forward's
+        service has 1 conn and `forward/client-ips` = 10.96.0.9 (the phone); 120 MB counted on forward 9402
+      - 速率 2 Mbps (tc node): 4 MB phone path 15.06 s, direct 15.24 s
+      - switch off again: one empty push then none, phone-access port closed, phone falls back to direct
+- [x] Resource numbers (entry agent E): off 105 goroutines / 54.7 MB RSS / 38 fds; listener + idle pool 112 / 57.0 /
+      45; 1 phone streaming 118 / 56.8 / 51; 1 phone × 10 forwards used 120 / 57.0 / 53; off again 115 / 57.4 / 48
+      (+10 = the tunnel's server warm pool woken by the test traffic, sleeps after 2 h). Goroutines in phoneaccess
+      (stack grep, lab-only build tag): off 10 (= the 10 forward accept loops passing through the inject wrapper,
+      no module goroutine), on idle 13 (+ accept loop + 2 idle conns), streaming 21, after off 10 → module back to 0
+- [x] Gallery `/root/mmwx-preview/phone-local-warm-396/` → http://104.145.236.29:8791/phone-local-warm-396/ (DSF 1
+      + 1.25, light / dark, desktop 1440; browser 转发 page fork.205 vs 396-off desktop pixel-identical, phone differs
+      only in the animated hint ring frame; config page only in the version label)
+- [x] Gates (12-06): go-gost `x/phoneaccess/...` + `listener/tcp` with `-race` ok; full `go-gost/x` 31/31 packages ok
+      (`x/landing` needs a TMPDIR short enough for its unix sockets — failed with the lab's long TMPDIR, 108-byte limit,
+      ok with a short one); `go-gost` build + vet ok. Backend: vet ok, `go test ./...` SQLite 30/30 ok; PostgreSQL
+      (`-timeout 60m`) handler 622 s / repo 901 s / tests/contract 1029 s all ok. Frontend: tsc 0, eslint 0 on the new
+      / changed files (forward.tsx / config.tsx keep their 16 / 0 errors and 720 / 2 warnings of the base), build ok.
+      App: see above. FLVX CI green (47536763416 on 0c9a8fde); App branch pushed
+- [x] Summary (`runs/phone-local-warm-396/summary.md`), lab report (`runs/phone-local-warm-396/lab-report.md`); lab
+      DB copies, the copied fork.205 binary / dist and lab scratch removed
+
+## Later (not in this task)
+
+panel release with 395 (fork.206+; DB: 3 new tables only, switch default off → nothing changes until an admin turns
+it on) → OTA of the entry agents that should offer it (02–06 TW window; the 9 entries run fork.184–188) → App
+1.0.13-panel private prerelease (with 395's 1.0.12 changes). Any order works: an old agent never advertises
+`phoneAccess`, an old App never gets a plan, an old panel never sends one.
