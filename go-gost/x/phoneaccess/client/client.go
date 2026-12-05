@@ -105,11 +105,11 @@ const (
 
 // Client runs the listeners and pools of one plan.
 type Client struct {
-	opts Options
-	mu   sync.Mutex
-	plan Plan
-	p    Params
-	warm bool
+	opts     Options
+	mu       sync.Mutex
+	plan     Plan
+	p        Params
+	warm     bool
 	pools    map[int64]*entryPool
 	fwds     map[int64]*fwdRun
 	tickStop chan struct{}

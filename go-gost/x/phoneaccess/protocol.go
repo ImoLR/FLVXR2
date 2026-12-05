@@ -22,11 +22,11 @@ import (
 //     client's bytes; server → StreamAck, then the forward's bytes. A refused
 //     stream (not the user's forward / not running) is closed without the ack.
 const (
-	Magic     = "FPA1"
-	ALPN      = "fpa1"
-	AuthOK    = byte(0x01)
+	Magic      = "FPA1"
+	ALPN       = "fpa1"
+	AuthOK     = byte(0x01)
 	StreamOpen = byte(0x02)
-	StreamAck = byte(0x00)
+	StreamAck  = byte(0x00)
 
 	MaxTokenLen      = 64
 	HandshakeTimeout = 10 * time.Second
