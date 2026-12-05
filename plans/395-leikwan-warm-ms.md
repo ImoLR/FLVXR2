@@ -97,14 +97,17 @@ Front file: `{"v":1,"build":"…","at":<unix s>,"windowS":3600,"forwards":{"263"
 
 - [x] Plan number checked (origin branches / briefs / ledger: 395 free), worktree + branch from fork.205
 - [x] Measurement analysed (front loopback dial, real-stream wait confound, latest_tcp samples) and fixed above
-- [ ] Front: counters + 现连 sampler + stats file (`warm_ms.go`), hooks in relay / main, unit tests, staged binary
-      + sha256 + install / rollback notes (run dir), lab RSS before / after
-- [ ] Agent: read stats file → `LKForward.Warm`, `state.warmMs`, report key ignores it, tests
-- [ ] Backend: `leikwan_warm_ms.go` view + `warmState` on admin 利群 rule rows, tests
-- [ ] Frontend: WarmPoolTag `phone` / `poolSize` / hop fields; `warm-ms.ts`; WarmChip / PhoneWarmChip use it with
-      fallback; `PhoneForward.warmStats` type; tsc 0, eslint 0 (changed files), build ok
-- [ ] App 1.0.12-panel (vc6): WarmMs tally, hooks, PanelPlane samples, PanelState `warmStats`, feature `warmms`,
-      `docs/panel-app-bridge.md`, unit tests, assemble APK (sha256)
+- [x] Front: counters + 现连 sampler + stats file (`warm_ms.go`), hooks in relay / main, unit tests, staged binary
+      + sha256 + install / rollback notes (run dir), lab RSS before / after — LeiKwan `feat/warm-ms-stats` aea5d6e,
+      binary f829c27c (base ab4b7795 rebuilds bit-identical), `go test` ok (+ race subset), netns run with the built
+      binary ok (263 warmN 8 / missN 3 / deadN 1 / 现连 41.5), kit `runs/leikwan-warm-ms-395/stage/front-warmms/`
+- [x] Agent: read stats file → `LKForward.Warm`, `state.warmMs`, report key ignores it, tests (d3dda673; socket pkg ok)
+- [x] Backend: `leikwan_warm_ms.go` view + `warmState` on admin 利群 rule rows, tests (fd976c01)
+- [x] Frontend: WarmPoolTag `phone` / `poolSize` / hop fields; `warm-ms.ts`; WarmChip / PhoneWarmChip use it with
+      fallback; `PhoneForward.warmStats` type; tsc 0, eslint 0 (changed files), build ok (485a92b0)
+- [x] App 1.0.12-panel (vc6): WarmMs tally, hooks, PanelPlane samples, PanelState `warmStats`, feature `warmms`,
+      `docs/panel-app-bridge.md`, unit tests, assemble APK (sha256) — `feature/panel-app-1.0.12` 676d1c3; panel unit
+      tests 495, 14 fail = the same 14 as untouched 1.0.11 (AppIconTest, BridgeNotificationTest); APK sha 0bc25d72…
 - [ ] Lab: prod DB copy panel + fake vendor client + staged front + lab agent → real counters end to end; mock bridge
       for App rows; shots (390×844 DSF 1 + 1.25, light + dark, desktop 1440) before / after; FLVX tags pixel-identical
 - [ ] Gallery `/root/mmwx-preview/leikwan-warm-ms-395/` (captions 简体中文)
