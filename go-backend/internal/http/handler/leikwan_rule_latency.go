@@ -73,6 +73,7 @@ type lkHostRtt struct {
 	fresh      time.Duration
 	rtt        int
 	forwards   map[int64]*lkForwardView
+	warmMs     int // plan 395: agent passes the front's warm-ms window on
 }
 
 // leiKwanHostRtts parses the latest report of the given entry nodes (one
@@ -94,7 +95,7 @@ func (h *Handler) leiKwanHostRtts(nodes map[int64]bool) map[int64]*lkHostRtt {
 		if json.Unmarshal([]byte(hs.Report), &rep) != nil {
 			continue
 		}
-		hr := &lkHostRtt{reportedAt: hs.ReportedAt, fresh: lkLatencyFreshIdle, rtt: rep.State.Rtt, forwards: map[int64]*lkForwardView{}}
+		hr := &lkHostRtt{reportedAt: hs.ReportedAt, fresh: lkLatencyFreshIdle, rtt: rep.State.Rtt, forwards: map[int64]*lkForwardView{}, warmMs: rep.State.WarmMs}
 		if hs.Traffic == 1 {
 			hr.fresh = lkLatencyFreshTraffic
 		}

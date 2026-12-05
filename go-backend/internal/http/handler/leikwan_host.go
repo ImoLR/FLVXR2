@@ -119,6 +119,9 @@ type lkForwardView struct {
 	// Plan 310 r3 (agent state.rtt ≥ 2): 入口段 of the UDP selection's ingress
 	// (kernel srtt of the client's connections to it; conns 0 = none now).
 	Seg *lkAgentSeg `json:"seg,omitempty"`
+	// Plan 395 (agent state.warmMs ≥ 1, front -warmms): the warm pool's
+	// saving of this forward over the last hour (leikwan_warm_ms.go).
+	Warm *lkAgentWarmMs `json:"warm,omitempty"`
 }
 
 // lkAgentSeg mirrors the agent's LKEntrySeg.
@@ -153,6 +156,8 @@ type lkStateView struct {
 	Rtt int `json:"rtt,omitempty"`
 	// Plan 376: 1 = the agent drains (sync drain / watch, new / live counts).
 	Drain int `json:"drain,omitempty"`
+	// Plan 395: 1 = the forwards carry the front's warm-ms window.
+	WarmMs int `json:"warmMs,omitempty"`
 }
 type lkManageView struct {
 	Manage  bool              `json:"manage"`

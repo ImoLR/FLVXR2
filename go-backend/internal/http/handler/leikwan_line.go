@@ -1586,6 +1586,13 @@ func (h *Handler) leiKwanRuleView(x model.LeiKwanRule, c *leiKwanRuleCtx, admin 
 		eff["returnCheck"] = *over.ReturnCheck
 	}
 	v["accel"], v["accelOverride"] = eff, over
+	// Plan 395: the 预热 chip's saving (入口机 → 利群专线, the shown entry's
+	// front); absent = today's 「预热 N」 chip.
+	if pool, _ := eff["warmMain"].(int); pool > 0 {
+		if ws := lkRuleWarmState(e, hr, x.ForwardID, pool, line.Name, time.Now()); ws != nil {
+			v["warmState"] = ws
+		}
+	}
 	if x.BackupForwardID > 0 {
 		b := map[string]interface{}{"forwardId": x.BackupForwardID, "mode": x.BackupMode}
 		if bv, ok := c.backups[x.BackupForwardID]; ok {
