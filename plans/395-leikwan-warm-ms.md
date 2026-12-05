@@ -108,12 +108,22 @@ Front file: `{"v":1,"build":"…","at":<unix s>,"windowS":3600,"forwards":{"263"
 - [x] App 1.0.12-panel (vc6): WarmMs tally, hooks, PanelPlane samples, PanelState `warmStats`, feature `warmms`,
       `docs/panel-app-bridge.md`, unit tests, assemble APK (sha256) — `feature/panel-app-1.0.12` 676d1c3; panel unit
       tests 495, 14 fail = the same 14 as untouched 1.0.11 (AppIconTest, BridgeNotificationTest); APK sha 0bc25d72…
-- [ ] Lab: prod DB copy panel + fake vendor client + staged front + lab agent → real counters end to end; mock bridge
+- [x] Lab: prod DB copy panel + fake vendor client + staged front + lab agent → real counters end to end; mock bridge
       for App rows; shots (390×844 DSF 1 + 1.25, light + dark, desktop 1440) before / after; FLVX tags pixel-identical
-- [ ] Gallery `/root/mmwx-preview/leikwan-warm-ms-395/` (captions 简体中文)
-- [ ] Gates: go test (handler / contract touching leikwan + warm), go-gost x socket tests, tsc, eslint, build, gradle
-- [ ] Push FLVX + front + App branches, FLVX CI green; lab DB copies removed
-- [ ] Summary (runs/leikwan-warm-ms-395/summary.md, 简体中文)
+      — `unshare -n -m`: real staged front + fake client (setup 38/90/45/52 ms) + client netns over veth, the agent's
+      real read() (warmmslab harness) → the panel's real ingest on a prod DB copy → paneld-new vs prod paneld-205.
+      百度云广州 rows: 广港 −40 ms (front waits p50 warm 31 / cold 72 ms), 福台 Hinet −55, 广台 Hinet +183 · 常被对方断开
+      (20 % dead pooled streams), 沪日 数据不足, 281 / 615 「预热 4」 (no pool on the front), 京德 不预热 (lab config);
+      主入口 阿里广州 (old agent) = fork.205 chips, 火山上海 = 入口不支持. FLVX tunnel / rule tags + dropdowns: 30 / 30
+      crops identical (3 full-page views differ only at the sidebar version label / a 2 px pager strip)
+- [x] Gallery `/root/mmwx-preview/leikwan-warm-ms-395/` (captions 简体中文) → http://104.145.236.29:8791/leikwan-warm-ms-395/
+- [x] Gates: go test (handler / contract touching leikwan + warm), go-gost x socket tests, tsc, eslint, build, gradle
+      — backend `go test ./...` (SQLite) 29/30 packages ok incl. tests/contract; handler: only
+      TestLandingRateTrackerMemoryFootprint (known heap-delta flake under load, 3/3 alone); vet 0; go-gost build + vet ok,
+      x/socket ok; tsc 0, eslint 0 (changed files), build ok; front go test + race subset + netns ok; App see above
+- [x] Push FLVX + front + App branches, FLVX CI green; lab DB copies removed — front RSS same traffic 8 min: base
+      10.5 MB / peak 12.1 / 10 threads / 32 fds vs -warmms 10.6 / 12.1 / 9 / 36; agent report 4,583 → 5,055 B (4 forwards)
+- [x] Summary (runs/leikwan-warm-ms-395/summary.md, 简体中文)
 
 ## Later deploy (not in this task)
 
