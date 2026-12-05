@@ -553,6 +553,13 @@ func (r *Repository) ValidateNodeLandingPortRange(nodeID int64, spec string) err
 	return nil
 }
 func landingPortsOnNode(tx *gorm.DB, nodeID int64) ([]int, error) {
+	ports, err := landingPortsOnNodeBase(tx, nodeID)
+	// Plan 396 hook (a): the 手机本地 phone-access port (none while the module is off).
+	return append(ports, phoneLocalReservedPortsTx(tx, nodeID)...), err
+}
+
+// landingPortsOnNodeBase: landingPortsOnNode without the plan-396 module.
+func landingPortsOnNodeBase(tx *gorm.DB, nodeID int64) ([]int, error) {
 	var ports []int
 	err := tx.Model(&model.LandingNode{}).Joins("JOIN landing_server ON landing_server.id = landing_node.landing_server_id").Where("landing_server.node_id = ?", nodeID).Pluck("landing_node.port", &ports).Error
 	if err != nil {
@@ -566,8 +573,7 @@ func landingPortsOnNode(tx *gorm.DB, nodeID int64) ([]int, error) {
 	// Dual-installed machines (plan 121): an mmwx-shared landing at the same
 	// address owns its node ports on this machine as well.
 	shared, err := sharedLandingPortsOnNodeHost(tx, nodeID)
-	// Plan 396 hook (a): the 手机本地 phone-access port (none while the module is off).
-	return append(append(ports, shared...), phoneLocalReservedPortsTx(tx, nodeID)...), err
+	return append(ports, shared...), err
 }
 
 // LandingClientConfigAt: the plan-121 client configs (Clash / Surge) of a

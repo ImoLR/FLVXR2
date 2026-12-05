@@ -42,10 +42,11 @@ function PhoneLocalForwardCardInner() {
     void phoneLocalSub(false).then((r) => setSub(r.sub));
   }, [plan]);
 
-  // The pool numbers / 预热 tags: a local bridge call every 15 s while this
-  // page is visible (the App pauses the WebView in the background).
+  // The pool numbers / 预热 tags: a local bridge call now and every 15 s
+  // while this page is visible (the App pauses the WebView in the background).
   useEffect(() => {
     if (!plan) return;
+    void appStateCall("getState").catch(() => {});
     const t = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void appStateCall("getState").catch(() => {});

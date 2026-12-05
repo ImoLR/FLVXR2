@@ -406,3 +406,29 @@ func TestPhoneLocalSubAPI(t *testing.T) {
 		t.Fatalf("state %v", st)
 	}
 }
+
+// A forward that took the phone-access port (e.g. made while the module was
+// off) moves the module's port, never the forward.
+func TestPhoneLocalPortTakenByForwardMoves(t *testing.T) {
+	e, _ := plEnv(t)
+	plSet(e, "phone_local_enabled", "true")
+	plSet(e, plKeyUsers, "all")
+	e.r.TouchPhoneLocalDevice(2, "dev-0123456789abcdef", "")
+	e.h.phoneLocalReconcile()
+	en, _ := e.r.GetPhoneLocalEntry(602)
+	if en == nil || en.Port == 0 {
+		t.Fatalf("entry %+v", en)
+	}
+	if e.r.PhoneLocalPortInUse(602, en.Port) {
+		t.Fatal("the module's own port counted as taken")
+	}
+	e.exec("UPDATE forward_port SET port = ? WHERE forward_id = 903", en.Port)
+	if !e.r.PhoneLocalPortInUse(602, en.Port) {
+		t.Fatal("forward on the phone-access port not seen")
+	}
+	e.h.phoneLocalReconcile()
+	en2, _ := e.r.GetPhoneLocalEntry(602)
+	if en2.Port == en.Port || en2.State != "ok" {
+		t.Fatalf("not moved: %+v (was %d)", en2, en.Port)
+	}
+}

@@ -122,27 +122,34 @@ func (r *Repository) PhoneLocalFreePort(nodeID int64, skip map[int]bool) (int, e
 	return 0, errors.New("节点端口已满，无可用端口")
 }
 
-// PhoneLocalPortInUse: someone else (forward, tunnel, landing, check port,
+// PhoneLocalPortInUse: something else (forward, tunnel, landing, check port,
 // 利群 client) holds port on the node now — the module then moves its port.
+// The module's own reservation is not part of this view.
 func (r *Repository) PhoneLocalPortInUse(nodeID int64, port int) bool {
 	if r == nil || r.db == nil || port <= 0 {
 		return false
 	}
-	var own []int
-	_ = r.db.Model(&model.PhoneLocalEntry{}).Where("node_id = ? AND port > 0", nodeID).Pluck("port", &own).Error
-	used, err := r.GetUsedPortsOnNodeAsMap(nodeID)
-	if err != nil {
-		return false
+	var n int64
+	if r.db.Model(&model.ForwardPort{}).Where("node_id = ? AND port = ?", nodeID, port).Count(&n); n > 0 {
+		return true
 	}
-	if PhoneLocalOnTx(r.db) {
-		// The module's own reservation is in `used` while on: drop it.
-		for _, p := range own {
+	if r.db.Model(&model.ChainTunnel{}).Where("node_id = ? AND port = ?", nodeID, port).Count(&n); n > 0 {
+		return true
+	}
+	if r.db.Model(&model.LineMonitorPort{}).Where("node_id = ? AND port = ?", nodeID, port).Count(&n); n > 0 {
+		return true
+	}
+	if ports, err := landingPortsOnNodeBase(r.db, nodeID); err == nil {
+		for _, p := range ports {
 			if p == port {
-				delete(used, p)
+				return true
 			}
 		}
 	}
-	return used[port]
+	if lk, err := leiKwanReservedPortsTx(r.db, nodeID); err == nil && lk[port] {
+		return true
+	}
+	return false
 }
 
 // ---- forwards ----------------------------------------------------------------

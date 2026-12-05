@@ -19,7 +19,7 @@ import {
   appCall,
   appHas,
   isAppMode,
-  usePhoneState,
+  onPhoneState,
   type AppInfo,
 } from "@/utils/app-bridge";
 
@@ -274,13 +274,35 @@ export interface PhoneLocalForwardView {
   view: WarmPoolState | null;
 }
 
+// One store for getState().local, fed by the App's state events and the
+// forward card's periodic getState (no bridge call per forward row).
+let localNow: LocalState | null = null;
+const localListeners = new Set<() => void>();
+let localWired = false;
+
+function wireLocal() {
+  if (localWired || !isAppMode()) return;
+  localWired = true;
+  onPhoneState((st) => {
+    const next = (st as { local?: LocalState }).local ?? null;
+
+    if (next === localNow) return;
+    localNow = next;
+    localListeners.forEach((fn) => fn());
+  });
+}
+
 /** The App's local state (getState().local), null in a browser. */
 export function useLocalState(): LocalState | null {
-  const st = usePhoneState() as
-    | (ReturnType<typeof usePhoneState> & { local?: LocalState })
-    | null;
+  return useSyncExternalStore(
+    (fn) => {
+      wireLocal();
+      localListeners.add(fn);
 
-  return st?.local ?? null;
+      return () => localListeners.delete(fn);
+    },
+    () => localNow,
+  );
 }
 
 /** This forward on the phone (null: browser / module off / not in the plan). */
