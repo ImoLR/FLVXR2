@@ -179,6 +179,7 @@ version (`v: 1`); new calls are announced in `AppInfo.features` (1.0.9-panel has
 ```ts
 interface AppInfo { …; features?: string[] }   // 1.0.10-panel: ["warm","logswitch","triggers","backup","plan","diag","tcpPing"]
                                                 // 1.0.11-panel: + "keep" (plan 344: setEntry("server") keeps 手机本地 connected)
+                                                // 1.0.12-panel: + "warmms" (plan 395: forwards[].warmStats, below)
 
 interface PhonePlan {
   v: 1;
@@ -264,3 +265,28 @@ Names are refused (never resolved). The vendor host, lease entries and loopback 
 The panel pushes the plan (`POST leikwan/phone/plan`, admin) whenever 利群汇聚 opens in the App and when it changes.
 Without a plan the App runs 预热池 only (as 1.0.9-panel). 首包过滤 is not a phone module and is never shown
 (plan 301: hidden everywhere in the UI; on the phone only this phone's own apps reach the ports, so `eof1s` acts).
+
+## 1.0.12-panel (versionCode 6, FLVX plan 395): the 预热池 saving per forward
+
+`AppInfo.features` + `"warmms"`. `getState().forwards[i].warmStats` — only while connected and with the 预热池 on for
+that forward (`warm: true`); absent otherwise and in older Apps (the page then keeps its 「预热」 / 「不预热」 chip):
+
+```ts
+interface WarmStats {          // the same object as the 利群 front's warm-ms.json per forward (FLVX plan 395)
+  size: number;                // pool size now (0 = none)
+  warmN: number;               // streams that took a pooled connection (last hour)
+  missN: number;               // streams with first bytes that found none (empty / resting / paused)
+  deadN: number;               // of warmN: the pooled connection was dead (no reply, ended within 3 s, client waiting)
+  takeMs: number;              // sum: first bytes → pooled connection handed over
+  lostMs: number;              // sum over deadN: first byte → that end
+  coldN: number;               // 现连 readings in the hour (one per new TCP selection of the core)
+  coldMs: number;              // their median: the core's latest_tcp.rtt_ms (> 2000 / ≤ 0 dropped)
+  windowS: 3600;
+}
+```
+
+The page shows 「📱 预热 −N ms」 (saved = coldMs − (takeMs + lostMs + deadN × coldMs) / warmN, ≥ 10 warm and ≥ 3
+readings, else 「预热中 · 数据不足」), `vite-frontend/src/pages/leikwan/panel/warm-ms.ts`. Counted by both engines on
+the streams they carry (WarmRelay for 预热池, LogSwitchRelay's primary path for 日志快切; the 备线 path is not
+counted); 现连 samples come from the core statuses the plane already receives. Fixed size per forward (12 × 5 min +
+32 readings), no timer, no thread, no connection; nothing in 重仓利群 / 利群原版 (no tally there).
