@@ -16,6 +16,7 @@ import (
 	limiter_wrapper "github.com/go-gost/x/limiter/traffic/wrapper"
 	metrics "github.com/go-gost/x/metrics/wrapper"
 	stats "github.com/go-gost/x/observer/stats/wrapper"
+	"github.com/go-gost/x/phoneaccess/inject"
 	"github.com/go-gost/x/registry"
 )
 
@@ -60,6 +61,8 @@ func (l *tcpListener) Init(md md.Metadata) (err error) {
 	if err != nil {
 		return
 	}
+	// Plan 396 (手机本地): phone streams can be handed to this service.
+	ln = inject.Wrap(l.options.Service, ln)
 
 	l.logger.Debugf("pp: %d", l.options.ProxyProtocol)
 

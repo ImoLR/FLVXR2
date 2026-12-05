@@ -536,7 +536,7 @@ func (w *WebSocketReporter) connect() error {
 		return err
 	}
 	target := parsePanelTarget(w.addr)
-	query := buildWebSocketQuery(w.secret, w.version, cfg.Http, cfg.Tls, cfg.Socks, cfg.BlockOther) + entryRateQuery(w.nodeID)
+	query := buildWebSocketQuery(w.secret, w.version, cfg.Http, cfg.Tls, cfg.Socks, cfg.BlockOther) + entryRateQuery(w.nodeID) + phoneAccessQuery()
 
 	// The dial runs without connMutex: writers of the previous session fail
 	// fast ("连接未建立") instead of waiting for a slow round, and Stop()
@@ -1615,6 +1615,9 @@ func (w *WebSocketReporter) routeCommand(cmd CommandMessage) {
 	case "SetWarmPools":
 		response.Data, err = handleSetWarmPools(cmd.Data)
 		response.Type = "SetWarmPoolsResponse"
+	case "SetPhoneAccess": // plan 396 手机本地
+		response.Data, err = handleSetPhoneAccess(cmd.Data)
+		response.Type = "SetPhoneAccessResponse"
 	case "MonitorPort": // plan 255 检测端口 (accept-and-close listeners)
 		response.Data, err = w.handleMonitorPort(cmd.Data)
 		response.Type = "MonitorPortResponse"
