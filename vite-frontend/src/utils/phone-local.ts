@@ -375,9 +375,12 @@ export function mergePhoneWarm(
   if (!server || !server.hops || server.hops.length === 0) {
     return { ...phone, hops: [hop] };
   }
+  // Summary = the hops with enough data (a hop still 「样本不足」 shows only
+  // in its own row).
   const parts = [phone, server].filter(enough);
-  const savedMs =
-    Math.round(parts.reduce((a, s) => a + (s.savedMs ?? 0), 0) * 10) / 10;
+  const sum = (f: (s: WarmPoolState) => number | undefined) =>
+    Math.round(parts.reduce((a, s) => a + (f(s) ?? 0), 0) * 10) / 10;
+  const savedMs = sum((s) => s.savedMs);
   const status: WarmPoolState["status"] =
     parts.length === 0 ? "warming" : savedMs >= 0 ? "faster" : "slower";
 
@@ -386,10 +389,12 @@ export function mergePhoneWarm(
     status,
     savedMs,
     reason: status === "slower" ? (server.reason ?? phone.reason) : undefined,
-    hitPct: Math.min(phone.hitPct ?? 100, server.hitPct ?? 100),
-    coldMs: Math.round(((phone.coldMs ?? 0) + (server.coldMs ?? 0)) * 10) / 10,
-    extraMs:
-      Math.round(((phone.extraMs ?? 0) + (server.extraMs ?? 0)) * 10) / 10,
+    hitPct:
+      parts.length > 0
+        ? Math.min(...parts.map((s) => s.hitPct ?? 100))
+        : server.hitPct,
+    coldMs: parts.length > 0 ? sum((s) => s.coldMs) : server.coldMs,
+    extraMs: parts.length > 0 ? sum((s) => s.extraMs) : server.extraMs,
     warmN: (phone.warmN ?? 0) + (server.warmN ?? 0),
     streams: (phone.streams ?? 0) + (server.streams ?? 0),
     hops: [hop, ...server.hops],
