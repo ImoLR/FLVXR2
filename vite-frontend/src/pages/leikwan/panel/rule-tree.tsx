@@ -9,6 +9,7 @@ import { AlertTriangle, Copy, Plus } from "lucide-react";
 import { HelpTip } from "@/components/help-tip";
 import { EntryLabelPills } from "@/components/entry-label";
 import { Pill } from "@/pages/landing/pill";
+import { WarmPoolTag } from "@/pages/tunnel/warm-pool-tag";
 import { BackupRebuildButton } from "@/pages/leikwan/panel/backup-tunnel";
 import {
   EntryLimitPills,
@@ -100,6 +101,11 @@ export function WarmChip({ rule }: { rule: LeiKwanRule }) {
         预热 · 入口不支持
       </Pill>
     );
+
+  // Plan 395: the saving (「预热 −24 ms ▾」, tap → 预热条数 · 命中 · 现连 →
+  // 预热) when the entry's agent + front report it; else 「预热 N」 as before.
+  if (rule.accel.warmMain > 0 && rule.warmState)
+    return <WarmPoolTag state={rule.warmState} />;
 
   // Plan 350: 预热 on = a feature that is on (green); 不预热 = grey.
   return rule.accel.warmMain > 0 ? (

@@ -1,3 +1,4 @@
+import type { LkWarmStats } from "@/pages/leikwan/panel/warm-ms";
 // Plan 294 / 297: the im.gamer Android App bridge (contract:
 // docs/panel-app-bridge.md, the same file lives in the Android repo).
 //
@@ -50,6 +51,14 @@ export interface PhoneForward {
    * 本机 → 落地 = this (UDP) + the panel's 专线出口 → 落地; absent → no tag.
    */
   total?: { source: "udp" | "tcp"; rttMs: number; ageS: number; loss?: number };
+  /**
+   * Plan 395 (1.0.12-panel, feature "warmms"): this forward's 预热池 window
+   * of the last hour, kept by the App's engine (warm / miss / dead streams,
+   * 现连 = median of the core's own latest_tcp readings) — same object as the
+   * 利群 front's warm-ms.json; the page turns it into 「📱 预热 −N ms」
+   * (pages/leikwan/panel/warm-ms.ts). Absent = older App or no pool.
+   */
+  warmStats?: LkWarmStats;
 }
 
 export interface PhoneState {

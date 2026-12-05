@@ -13,6 +13,8 @@ import { Copy, Smartphone } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { Pill } from "@/pages/landing/pill";
+import { lkWarmView } from "@/pages/leikwan/panel/warm-ms";
+import { WarmPoolTag, type WarmPoolState } from "@/pages/tunnel/warm-pool-tag";
 import { CapPills } from "@/pages/leikwan/panel/entry-state";
 import { LkDot, LkExpandCard } from "@/pages/leikwan/panel/layout-parts";
 import { type LkAccItem } from "@/utils/lk-accordion";
@@ -233,6 +235,8 @@ export interface PhoneRuleView {
   } | null;
   limits: LeiKwanEntryLimit[];
   warm: { on: boolean; title: string };
+  /** Plan 395: 「📱 预热 −N ms」 from the App's window (null = older App / none). */
+  warmState: WarmPoolState | null;
 }
 
 export const phoneForwardOf = (s: PhoneState | null, r: LeiKwanRule) =>
@@ -275,6 +279,13 @@ export function usePhoneRule(r: LeiKwanRule): PhoneRuleView | null {
     forward: f,
     status,
     limits: r.phoneLimits || [],
+    warmState: warmOn
+      ? lkWarmView(f?.warmStats, {
+          from: PHONE_NAME,
+          to: r.lineName,
+          phone: true,
+        })
+      : null,
     warm: {
       on: warmOn,
       title: warmOn
@@ -288,6 +299,10 @@ export function usePhoneRule(r: LeiKwanRule): PhoneRuleView | null {
 
 /** The 预热 chip of a row on 手机本地 (replaces the host's 预热 N). */
 export function PhoneWarmChip({ view }: { view: PhoneRuleView }) {
+  // Plan 395: the phone's own saving, the shared tag with the phone icon.
+  if (view.warm.on && view.warmState)
+    return <WarmPoolTag phone state={view.warmState} />;
+
   // Plan 350: 预热 on = a feature that is on (green, like the host rows).
   return view.warm.on ? (
     <Pill title={view.warm.title} tone={LK.ok}>

@@ -1,3 +1,4 @@
+import type { WarmPoolState } from "@/pages/tunnel/warm-pool-tag";
 import type { PhonePlan } from "@/utils/app-bridge";
 
 import Network from "@/api/network";
@@ -503,6 +504,9 @@ export interface LeiKwanRule {
     returnCheck: boolean;
   };
   accelOverride?: LeiKwanRuleAccelOverride;
+  // Plan 395 (admin): the shown entry's 预热 saving (WarmPoolState, kind
+  // "leikwan"); absent = older agent / front or no fresh report → 「预热 N」.
+  warmState?: WarmPoolState;
   backup?: LeiKwanRuleBackup;
   landingHint?: string;
   hostValues?: LeiKwanHostValue[];
