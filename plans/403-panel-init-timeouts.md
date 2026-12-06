@@ -1,6 +1,6 @@
 # 403 — panel follow-up to plan 399: reap orphans in the container + bound outbound calls
 
-From the plan-399 backend audit (12-06). Branch `fix/3.0.27-399b-panel-init-timeouts` from tag 3.0.27-fork.207. Backend only, no schema change, no agent change.
+From the plan-399 backend audit (12-06). Branch `fix/3.0.27-403-panel-init-timeouts` from tag 3.0.27-fork.207. Backend only, no schema change, no agent change.
 Rides the next panel release (fork.208).
 
 ## Why
