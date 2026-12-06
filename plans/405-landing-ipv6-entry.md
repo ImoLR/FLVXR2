@@ -55,7 +55,13 @@ choice only at creation (no edit field — to switch, delete and recreate); no s
       asis 96/96 renders SAME, API 71/71 SAME (only new key: admin `ipv6Entry` on Bestvm DE 9929); with the 马年 AAAA
       simulated: 96/96 SAME, 71/71 SAME (new keys only on servers 14 / 20). Node-62 edit payload captured from the UI
       and replayed on the copy: only `updated_time` changes
-- [ ] Release: wait for no other release/OTA worker, rebase on prod fork, tag next fork, CI + assets
+- [x] Release order: fork.208 went live 21:04 TW, then release-406-flag shipped plan 406 as fork.209 (21:44 TW). 405 merged
+      onto `maintenance/3.0.27-fork.209-landing-flag` @ 50ef872e → branch `maintenance/3.0.27-fork.210-landing-ipv6-entry`
+      (clean merge; code tree = the gated 405+406 merge). Gates on that tree: tsc 0, eslint 0, build ok, vet 0, PG handler /
+      repo / contract ok; SQLite 29/30 — handler `TestLandingRateTrackerMemoryFootprint` + `TestScanBlockNoticeNeverLost`
+      (known flakes, both pass 3/3 alone). Prod-copy fork.209 vs fork.210: 96/96 sub renders + 71/71 API answers SAME (asis
+      and with the 马年 AAAA simulated)
+- [ ] Tag 3.0.27-fork.210, CI + Images, release assets
 - [ ] Prod: backup + prune, swap, health, subs identical, node state
 - [ ] 马年 DDNS AAAA `boilhinet2-v6.imgamer.top` (extra, source auto) → synced, resolves to live v6
 - [x] ~~Real v6 node + E2E~~ — coordinator note 12-06: the user creates the IPv6 node himself; no landing node
