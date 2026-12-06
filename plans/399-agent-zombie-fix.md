@@ -27,7 +27,8 @@ Leikwanhost 沪台IPLC and vmsilo 沪港, owned by the 救命版 `flux_agent` (o
       merged into one rerun, ≤ 1 start / 5 s per port, ≤ 32 at once on the host, idle ports pruned
 - [x] `startAgentScript` (OTA / rollback `systemd-run`): Start + background Wait (was Start only)
 - [x] Audit agent (`go-gost/x`) + backend for the same class (exec, goroutines, fds, maps) — findings below
-- [x] Fixes from the audit (agent): AddService batch that fails part-way closes the listeners it parsed;
+- [x] Fixes from the audit (agent): AddService batch that fails part-way closes the listeners it parsed, and
+      ParseService closes its bound listener on every later error (unknown handler, TLS, forwarder, handler init);
       landing systemctl / useradd with deadlines (reconcile holds m.mu with a never-ending ctx); timeouts on
       sing-box check / systemctl / wireguard ip,wg,nft,ping / startup daemon-reload; sing-box release query
       30 s; dnscache bash fallback WaitDelay; RoutineLogger keys bounded (4096, idle 24 h); dead public-IP
@@ -40,9 +41,14 @@ Leikwanhost 沪台IPLC and vmsilo 沪港, owned by the 救命版 `flux_agent` (o
       「已恢复」; deleted node → 「已不再提醒（节点已删除）」)
 - [x] Tests: port (zombie counter proves the old leak, 120 passes → 0 zombies, merge + rate limit, global cap,
       missing binary, prune), socket (proc health counts a real zombie, startReaped, cgroup v1/v2 parsing,
-      report gating, failed batch frees ports — fails on the old code), logsafe bound, ws thresholds + states,
+      report gating, failed batch / handler error frees ports — both fail on the old code), logsafe bound, ws
+      thresholds + states,
       handler TG pass end-to-end, captcha bound
-- [ ] Gates (vet, SQLite ./..., PG handler/repo/contract -timeout 60m, x race on touched pkgs, tsc/eslint/build)
+- [x] Gates: backend vet 0, SQLite `./...` 30/30 ok, PG (-timeout 60m) handler 941 s / repo 1486 s / contract 1565 s ok;
+      x race: port, logsafe, dnscache, socket, landing, config/parsing/service ok (+ port ×3), service / config ok,
+      agent build ok; frontend tsc 0, eslint 0 on new files (node.tsx 7 errors = same 7 on fork.206), build ok.
+      Note: landing tests need a short TMPDIR (unix socket path ≤ 108 bytes) — a long run-dir TMPDIR fails 13 tests
+      with `bind: invalid argument`, not a code issue.
 - [ ] Release fork.207 (plan 400), panel swap, fleet OTA (idle-first), night list
 
 ## Audit findings not changed (and why)

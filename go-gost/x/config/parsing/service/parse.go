@@ -294,6 +294,15 @@ func ParseService(cfg *config.ServiceConfig) (service.Service, error) {
 		listenerLogger.Error("init: ", err)
 		return nil, err
 	}
+	// Plan 399: the listener is bound now — every later error closes it (it
+	// kept the port bound until the agent restarted; retries then failed with
+	// "address already in use").
+	built := false
+	defer func() {
+		if !built {
+			_ = ln.Close()
+		}
+	}()
 
 	handlerLogger := serviceLogger.WithFields(map[string]any{
 		"kind": "handler",
@@ -428,6 +437,7 @@ func ParseService(cfg *config.ServiceConfig) (service.Service, error) {
 	applyQuotaMetadata(s, cfg.Metadata)
 
 	serviceLogger.Infof("listening on %s/%s", s.Addr().String(), s.Addr().Network())
+	built = true
 	return s, nil
 }
 

@@ -78,3 +78,22 @@ func TestCreateServicesFailedBatchFreesPorts(t *testing.T) {
 	}
 	_ = ln.Close()
 }
+
+// Plan 399: ParseService errors after the listener is bound (here: unknown
+// handler) close the listener.
+func TestCreateServicesHandlerErrorFreesPort(t *testing.T) {
+	if corelogger.Default() == nil {
+		corelogger.SetDefault(xlogger.NewLogger(xlogger.LevelOption(corelogger.ErrorLevel), xlogger.OutputOption(io.Discard)))
+	}
+	addr := "127.0.0.1:" + strconv.Itoa(freeTCPPort(t))
+	bad := []config.ServiceConfig{{Name: "399_4_1_tcp", Addr: addr, Handler: &config.HandlerConfig{Type: "no-such-handler-399"},
+		Listener: &config.ListenerConfig{Type: "tcp"}}}
+	if err := createServices(createServicesRequest{Data: bad}); err == nil {
+		t.Fatal("want unknown handler error")
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatalf("port still bound after a handler error: %v", err)
+	}
+	_ = ln.Close()
+}
