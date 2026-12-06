@@ -125,6 +125,7 @@ func (c *Checker) runChecks(ctx context.Context) {
 		log.Printf("service monitor scheduler failed op=list_enabled err=%v", err)
 		return
 	}
+	c.forgetGone(monitors)
 	if len(monitors) == 0 {
 		return
 	}
@@ -399,4 +400,34 @@ func (c *Checker) checkTCP(target string, timeout time.Duration, result *model.S
 	}
 	_ = conn.Close()
 	result.Success = 1
+}
+
+// forgetGone (plan 399b) drops the in-memory state of monitors that were
+// deleted or disabled: the maps never shrank and GetLatestCached kept
+// serving their last result. In-flight checks are left to finish.
+func (c *Checker) forgetGone(monitors []model.ServiceMonitor) {
+	keep := make(map[int64]bool, len(monitors))
+	for _, m := range monitors {
+		keep[m.ID] = true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for id := range c.latestResults {
+		if !keep[id] {
+			if _, busy := c.inFlight[id]; !busy {
+				delete(c.latestResults, id)
+			}
+		}
+	}
+	for id := range c.lastRun {
+		if _, busy := c.inFlight[id]; !keep[id] && !busy {
+			delete(c.lastRun, id)
+			delete(c.lastDBWrite, id)
+		}
+	}
+	for id := range c.lastDBWrite {
+		if _, busy := c.inFlight[id]; !keep[id] && !busy {
+			delete(c.lastDBWrite, id)
+		}
+	}
 }

@@ -475,3 +475,31 @@ func TestCheckerConcurrencyPreventsSlowMonitorBlockingOthers(t *testing.T) {
 	cancel()
 	checker.Stop()
 }
+
+// Plan 399b: state of deleted / disabled monitors is dropped; in-flight kept.
+func TestCheckerForgetsGoneMonitors(t *testing.T) {
+	c := NewChecker(nil, nil)
+	for _, id := range []int64{1, 2, 3} {
+		c.latestResults[id] = &model.ServiceMonitorResult{MonitorID: id}
+		c.lastRun[id] = 1
+		c.lastDBWrite[id] = 1
+	}
+	c.inFlight[3] = struct{}{}
+	c.forgetGone([]model.ServiceMonitor{{ID: 1}})
+	if _, ok := c.latestResults[1]; !ok {
+		t.Fatal("enabled monitor dropped")
+	}
+	if _, ok := c.latestResults[2]; ok {
+		t.Fatal("deleted monitor kept")
+	}
+	if _, ok := c.latestResults[3]; !ok {
+		t.Fatal("in-flight monitor dropped")
+	}
+	if len(c.lastRun) != 2 || len(c.lastDBWrite) != 2 {
+		t.Fatalf("lastRun %d lastDBWrite %d, want 2/2", len(c.lastRun), len(c.lastDBWrite))
+	}
+	c.forgetGone(nil)
+	if len(c.latestResults) != 1 { // only the in-flight one
+		t.Fatalf("after all gone: %d", len(c.latestResults))
+	}
+}

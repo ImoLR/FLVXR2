@@ -143,7 +143,7 @@ func (e *systemUpgradeExecutor) capability(ctx context.Context) systemUpgradeCap
 	if err := validateBackendContainerName(e.backendContainer); err != nil {
 		reasons = append(reasons, err.Error())
 	}
-	if out, err := exec.CommandContext(ctx, "docker", "--version").CombinedOutput(); err != nil {
+	if out, err := dockerOutput(ctx, 20*time.Second, "--version"); err != nil {
 		reasons = append(reasons, fmt.Sprintf("docker CLI 不可用：%v: %s", err, strings.TrimSpace(string(out))))
 	}
 	if info, err := os.Stat(dockerSocketPath); err != nil {
@@ -161,7 +161,7 @@ func (e *systemUpgradeExecutor) capability(ctx context.Context) systemUpgradeCap
 	} else if info.IsDir() {
 		reasons = append(reasons, "部署.env 不是文件")
 	}
-	if out, err := exec.CommandContext(ctx, "docker", "compose", "version").CombinedOutput(); err != nil {
+	if out, err := dockerOutput(ctx, 20*time.Second, "compose", "version"); err != nil {
 		reasons = append(reasons, fmt.Sprintf("docker compose 不可用：%v: %s", err, strings.TrimSpace(string(out))))
 	}
 	if _, err := e.currentBackendImage(ctx); err != nil {
@@ -330,7 +330,7 @@ func (e *systemUpgradeExecutor) currentBackendImage(ctx context.Context) (string
 	if err := validateBackendContainerName(e.backendContainer); err != nil {
 		return "", err
 	}
-	out, err := exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.Image}}", e.backendContainer).CombinedOutput()
+	out, err := dockerOutput(ctx, 20*time.Second, "inspect", "-f", "{{.Image}}", e.backendContainer)
 	if err != nil {
 		return "", fmt.Errorf("inspect backend image failed: %v: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -346,7 +346,7 @@ func (e *systemUpgradeExecutor) startHelper(ctx context.Context, imageID, helper
 	if err != nil {
 		return "", err
 	}
-	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+	out, err := dockerOutput(ctx, 60*time.Second, args...)
 	if err != nil {
 		return "", fmt.Errorf("start helper failed: %v: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -580,4 +580,16 @@ func (h *Handler) systemUpgrade(w http.ResponseWriter, r *http.Request) {
 		BackendImageID:  imageID,
 		Message:         systemUpgradeMessage,
 	}))
+}
+
+// dockerOutput runs the docker CLI with its own deadline (plan 399b): the
+// request context alone ended only when the browser gave up, and a docker
+// plugin child still holding the output pipe could keep CombinedOutput
+// waiting — WaitDelay stops that.
+func dockerOutput(ctx context.Context, d time.Duration, args ...string) ([]byte, error) {
+	c, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	cmd := exec.CommandContext(c, "docker", args...)
+	cmd.WaitDelay = 2 * time.Second
+	return cmd.CombinedOutput()
 }
