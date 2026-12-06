@@ -296,7 +296,10 @@ type LandingScanEvent struct {
 	UnblockedAt     int64  `gorm:"not null;default:0" json:"unblockedAt"`
 	UnblockedBy     string `gorm:"type:varchar(64);not null;default:''" json:"unblockedBy"`
 	// Observe (plan 330): a 单目标洪水 notice in 仅告警 mode (nothing disabled).
-	Observe     bool  `gorm:"not null;default:false" json:"observe"`
+	Observe bool `gorm:"not null;default:false" json:"observe"`
+	// NoticeAt (plan 402): when the admin Telegram notice of a block went
+	// out; 0 = not told yet (retried until sent, see landing_scan_notice.go).
+	NoticeAt    int64 `gorm:"not null;default:0" json:"-"`
 	CreatedTime int64 `gorm:"not null;index" json:"createdTime"`
 }
 
