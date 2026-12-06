@@ -19,7 +19,8 @@ Rides the next panel release (fork.208).
 - [x] Payment gateways (gmpay, nowpayments): client with 20 s timeout
 - [x] System-upgrade docker CLI: own deadline (20 s / 60 s for `docker run -d`) + WaitDelay 2 s
 - [x] Health checker forgets deleted / disabled monitors (in-flight checks finish first) + test
-- [ ] Gates (vet, SQLite ./..., PG handler/repo/contract) — then ledger row 待发布 → fork.208
+- [x] Gates: vet 0, SQLite ./... 30/30 ok, PG handler 944 s / repo 1446 s / contract 1495 s ok (12-06 ~17:15 TW);
+      ledger row 待发布 (next panel release)
 - [ ] After the fork.208 swap: `docker top flvx-svc-backend` shows tini as PID 1 with paneld as its child
 
 ## Not changed (recorded)
