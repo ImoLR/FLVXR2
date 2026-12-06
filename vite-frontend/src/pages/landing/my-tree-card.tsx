@@ -339,9 +339,11 @@ export function serverWarnings({
         key: `attention-${reason.key}`,
         level: reason.level,
         text: reason.text,
-        // 升级节点程序 / a node's VPS 厂商 are fixed on the 服务器 page.
+        // 升级节点程序 / a node's VPS 厂商 / its IPv6 address (plan 405) are
+        // fixed on the 服务器 page.
         action:
           reason.key === "agent" ||
+          reason.key.startsWith("ipv6-") ||
           (reason.key.startsWith("vendor") && server.vendorFromNode)
             ? "server"
             : "settings",

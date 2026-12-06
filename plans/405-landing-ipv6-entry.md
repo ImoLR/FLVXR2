@@ -41,10 +41,10 @@ choice only at creation (no edit field — to switch, delete and recreate); no s
   (CNAME → boilhinet2-v6) by the plan-305 rule; their existing links / subs stay identical.
 
 ## Checklist
-- [ ] Plan doc + worktree `wt-405`, branch `feature/3.0.27-405-landing-ipv6-entry` from fork.208
-- [ ] Backend: model column + `LandingIPv6EntryOf` + create option + links + subs + views + ⚠ data
-- [ ] Frontend: create dialog choice (desktop + H5), v6 tag on node rows, ⚠ reasons, types
-- [ ] Backend tests: no-v6 server unchanged, v6 link host (literal / AAAA domain / 专属域名), fallback,
+- [x] Plan doc + worktree `wt-405`, branch `feature/3.0.27-405-landing-ipv6-entry` from fork.208
+- [x] Backend: model column + `LandingIPv6EntryOf` + create option + links + subs + views + ⚠ data
+- [x] Frontend: create dialog choice (desktop + H5), v6 tag on node rows, ⚠ reasons, types
+- [x] Backend tests: no-v6 server unchanged, v6 link host (literal / AAAA domain / 专属域名), fallback,
       sub AAAAOnly + EntryDomain, create refused without IPv6, API keys absent for v4
 - [ ] Gates: vet 0, SQLite full, PG handler/repo/contract (-timeout 60m), tsc 0, eslint 0, build ok
 - [ ] Lab panel on a prod-DB copy: screenshots desktop + 390 px (create with / without v6, link dialog)
@@ -52,5 +52,6 @@ choice only at creation (no edit field — to switch, delete and recreate); no s
 - [ ] Release: wait for no other release/OTA worker, rebase on prod fork, tag next fork, CI + assets
 - [ ] Prod: backup + prune, swap, health, subs identical, node state
 - [ ] 马年 DDNS AAAA `boilhinet2-v6.imgamer.top` (extra, source auto) → synced, resolves to live v6
-- [ ] Real v6 node from `runs/landing-ipv6-entry-405/target.txt` + E2E (or stop if missing)
+- [x] ~~Real v6 node + E2E~~ — coordinator note 12-06: the user creates the IPv6 node himself; no landing node
+      is created on 马年 by this task (ops = release + AAAA DDNS + existing 马年 links / subs unchanged)
 - [ ] RELEASE-LEDGER, memory, plan complete
