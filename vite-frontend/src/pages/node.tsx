@@ -63,6 +63,11 @@ import {
   nodeGroupAttention,
   type NodeAttention,
 } from "./node/node-group-attention";
+import {
+  NodeProcHealthAlert,
+  hasProcHealthAttention,
+  type NodeProcHealthView,
+} from "./node/proc-health-badge";
 import { NodeDeployModal } from "./node/node-deploy-modal";
 import { NodeIPv6RABadge } from "./node/ipv6-ra-badge";
 import {
@@ -269,6 +274,7 @@ interface Node extends LeiKwanNodeDetection {
   ipv6RaDetail?: string;
   ipv6RaCheckedAt?: number;
   dnsCache?: NodeDNSCacheView | null; // plan 240
+  procHealth?: NodeProcHealthView | null; // plan 399
   port: string;
   tcpListenAddr?: string;
   udpListenAddr?: string;
@@ -2696,6 +2702,7 @@ export default function NodePage() {
                 compact={
                   ["ok", "warn", "error"].includes(node.ipv6RaStatus || "") ||
                   hasDNSCacheAttention(node) ||
+                  hasProcHealthAttention(node) ||
                   node.leikwanStatus === "running" ||
                   node.leikwanStatus === "present" ||
                   Boolean(node.ddns?.enabled && node.ddns.status) ||
@@ -2720,6 +2727,7 @@ export default function NodePage() {
               </span>
               <NodeIPv6RABadge node={node} />
               <NodeDNSCacheAlert node={node} />
+              <NodeProcHealthAlert node={node} />
               <NodeLeiKwanBadge node={node} />
               <NodeDDNSBadge ddns={node.ddns} />
               <NodeUserSubdomainPill ddns={node.ddns} nodeId={node.id} nodeName={node.name} />

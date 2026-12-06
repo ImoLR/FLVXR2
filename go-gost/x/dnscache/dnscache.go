@@ -135,7 +135,11 @@ func Ensure(ctx context.Context, zones []string) (string, error) {
 		}
 		return res, nil
 	}
-	out, err := exec.CommandContext(ctx, "/bin/bash", args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "/bin/bash", args...)
+	// Plan 399: when ctx kills bash, its apt/dpkg children may still hold the
+	// output pipe; stop waiting for them after a short grace.
+	cmd.WaitDelay = 10 * time.Second
+	out, err := cmd.CombinedOutput()
 	if err != nil && !isExit(err) {
 		return tail(string(out)), err
 	}

@@ -32,8 +32,11 @@ var (
 	agentExecutable = os.Executable
 	// startAgentScript runs the restart script in its own transient unit, so
 	// `systemctl stop` of the agent's cgroup does not kill the script itself.
+	// Plan 399: systemd-run returns as soon as the unit is queued; it is
+	// reaped in the background (Start without Wait left a zombie per OTA /
+	// rollback call until the agent restarted — a failed OTA kept it).
 	startAgentScript = func(script string) error {
-		return exec.Command("systemd-run", "--quiet", "/bin/sh", "-c", script).Start()
+		return startReaped(exec.Command("systemd-run", "--quiet", "/bin/sh", "-c", script))
 	}
 )
 

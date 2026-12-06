@@ -424,6 +424,20 @@ func (r *Repository) ListUserSubdomainToggleNodes() (map[int64]bool, error) {
 	return out, nil
 }
 
+// AllNodeNames maps every node id to its name (plan 399 alert pass: one
+// small query per 5-minute pass).
+func (r *Repository) AllNodeNames() (map[int64]string, error) {
+	var rows []model.Node
+	if err := r.db.Select("id", "name").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(rows))
+	for _, n := range rows {
+		out[n.ID] = n.Name
+	}
+	return out, nil
+}
+
 // NodeNames maps node ids to names.
 func (r *Repository) NodeNames(ids []int64) (map[int64]string, error) {
 	out := map[int64]string{}

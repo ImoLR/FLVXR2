@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -573,7 +572,7 @@ func (m *Manager) restartCore(ctx context.Context, old coreSnapshot) (coreSnapsh
 		if err := m.start(ctx); err != nil {
 			return old, err
 		}
-	} else if err := exec.CommandContext(ctx, "systemctl", "restart", unitName).Run(); err != nil {
+	} else if err := cmdWithin(ctx, 60*time.Second, "systemctl", "restart", unitName); err != nil {
 		return old, err
 	}
 	deadline := time.Now().Add(20 * time.Second)

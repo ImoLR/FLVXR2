@@ -8,8 +8,18 @@ import (
 
 const routineLogInterval = 10 * time.Minute
 
+// Plan 399: a key that never succeeds again (a target no longer probed, a
+// forward-ID list that changed) used to stay forever. At routineMaxKeys the
+// entries idle past routineIdle are dropped (no timer); if none is, the
+// oldest goes.
+const (
+	routineMaxKeys = 4096
+	routineIdle    = 24 * time.Hour
+)
+
 type routineFailure struct {
 	last    time.Time
+	seen    time.Time // last failure
 	count   uint64
 	pending uint64
 }
@@ -55,15 +65,37 @@ func (l *RoutineLogger) Record(command, target, failure string) {
 		if l.entries == nil {
 			l.entries = make(map[[2]string]*routineFailure)
 		}
-		l.entries[key] = &routineFailure{last: now, count: 1}
+		if len(l.entries) >= routineMaxKeys {
+			l.pruneLocked(now)
+		}
+		l.entries[key] = &routineFailure{last: now, seen: now, count: 1}
 		emit(fmt.Sprintf("❌ %s target=%q 首次失败: %q", command, Text(target), Text(failure)))
 		return
 	}
 	entry.count++
 	entry.pending++
+	entry.seen = now
 	if now.Sub(entry.last) >= routineLogInterval {
 		emit(fmt.Sprintf("❌ %s target=%q 失败汇总: %d 次（累计 %d 次），最近错误: %q", command, Text(target), entry.pending, entry.count, Text(failure)))
 		entry.last = now
 		entry.pending = 0
+	}
+}
+
+// pruneLocked drops idle entries, or the oldest one when none is idle.
+func (l *RoutineLogger) pruneLocked(now time.Time) {
+	var oldestKey [2]string
+	var oldest time.Time
+	for k, e := range l.entries {
+		if now.Sub(e.seen) > routineIdle {
+			delete(l.entries, k)
+			continue
+		}
+		if oldest.IsZero() || e.seen.Before(oldest) {
+			oldest, oldestKey = e.seen, k
+		}
+	}
+	if len(l.entries) >= routineMaxKeys {
+		delete(l.entries, oldestKey)
 	}
 }

@@ -78,9 +78,17 @@ func (m *Manager) runSystemctl(ctx context.Context, args ...string) error {
 	if m.systemctl != nil {
 		return m.systemctl(ctx, args...)
 	}
-	child, cancel := context.WithTimeout(ctx, 20*time.Second)
+	return cmdWithin(ctx, 20*time.Second, "systemctl", args...)
+}
+
+// cmdWithin runs a helper command with its own deadline (plan 399): the
+// reconcile loop's ctx never ends and holds m.mu, so a wedged systemctl /
+// useradd must not block Apply / Status forever. Killing the systemctl
+// client does not cancel the systemd job itself.
+func cmdWithin(ctx context.Context, d time.Duration, name string, args ...string) error {
+	child, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
-	return exec.CommandContext(child, "systemctl", args...).Run()
+	return exec.CommandContext(child, name, args...).Run()
 }
 
 // lockWithin takes m.mu, giving up after d (or when ctx ends).

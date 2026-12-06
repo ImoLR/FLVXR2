@@ -26,21 +26,35 @@ func createServices(req createServicesRequest) error {
 		config  config.ServiceConfig
 		service service.Service
 	}
+	// Plan 399: parsing binds the listener, so a batch that fails part-way
+	// (bad item, port in use, duplicate AddService) must close what it parsed
+	// but did not register — the old code kept those ports bound (fd leak,
+	// every retry then failed with "address already in use" until restart).
+	closeParsed := func(from int) {
+		for _, ps := range parsedServices[from:] {
+			if ps.service != nil {
+				_ = ps.service.Close()
+			}
+		}
+	}
 
 	for _, serviceConfig := range req.Data {
 		name := strings.TrimSpace(serviceConfig.Name)
 		if name == "" {
+			closeParsed(0)
 			return errors.New("service name is required")
 		}
 		serviceConfig.Name = name
 
 		if registry.ServiceRegistry().IsRegistered(name) {
+			closeParsed(0)
 			return errors.New("service " + name + " already exists")
 		}
 
 		// Plan 236: a paused rule is registered closed.
 		svc, err := parser.ParseServiceOrPaused(&serviceConfig)
 		if err != nil {
+			closeParsed(0)
 			return errors.New("create service " + name + " failed: " + err.Error())
 		}
 
@@ -52,7 +66,7 @@ func createServices(req createServicesRequest) error {
 
 	// 第二阶段：注册所有服务
 	var registeredServices []string
-	for _, ps := range parsedServices {
+	for i, ps := range parsedServices {
 		if err := registry.ServiceRegistry().Register(ps.config.Name, ps.service); err != nil {
 			// 如果注册失败，回滚已注册的服务
 			for _, regName := range registeredServices {
@@ -61,6 +75,7 @@ func createServices(req createServicesRequest) error {
 					svc.Close()
 				}
 			}
+			closeParsed(i) // this one and the rest were never registered
 			return errors.New("service " + ps.config.Name + " already exists")
 		}
 		registeredServices = append(registeredServices, ps.config.Name)

@@ -1000,6 +1000,10 @@ func (h *Handler) nodeList(w http.ResponseWriter, r *http.Request) {
 			if v := h.wsServer.DNSCache(id); v != nil {
 				item["dnsCache"] = v
 			}
+			// Plan 399: agent process health of the live session (fork.207+ agents).
+			if v, state := h.wsServer.ProcHealth(id); v != nil && state == ws.ProcHealthFresh {
+				item["procHealth"] = v
+			}
 		}
 	}
 	if role != 0 {
@@ -1488,7 +1492,9 @@ func (h *Handler) captchaVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	id := strings.TrimSpace(req.ID)
 	data := strings.TrimSpace(req.Data)
-	if id == "" || data == "" {
+	// Plan 399: the route needs no login — an id is kept 5 min in memory, so
+	// its size is bounded (a token id is a short random string).
+	if id == "" || data == "" || len(id) > captchaTokenMaxLen {
 		h.writeCaptchaVerifyResult(w, false, "")
 		return
 	}
@@ -2087,8 +2093,22 @@ func (h *Handler) markCaptchaToken(token string) {
 			delete(h.captchaTokens, k)
 		}
 	}
+	// Plan 399: bounded — a flood of unauthenticated verifies evicts random
+	// older ids instead of growing the map.
+	for k := range h.captchaTokens {
+		if len(h.captchaTokens) < captchaTokensMax {
+			break
+		}
+		delete(h.captchaTokens, k)
+	}
 	h.captchaTokens[token] = exp
 }
+
+// Plan 399: limits of the unauthenticated captcha token map.
+const (
+	captchaTokenMaxLen = 512
+	captchaTokensMax   = 10000
+)
 
 func (h *Handler) consumeCaptchaToken(token string) bool {
 	if h == nil {

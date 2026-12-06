@@ -178,6 +178,7 @@ type Server struct {
 	nodeOfflineTime       map[int64]int64 // nodeID -> offline timestamp (seconds)
 	machineMu             sync.RWMutex
 	machineStats          map[int64]*MachineSample // nodeID -> latest machine sample (memory only)
+	procHealth            sync.Map                 // nodeID -> *procEntry, agent process health (plan 399, memory only)
 	sessionLog            nodeSessionLogger        // node session close lines (plan 138)
 	commandsSent          sync.Map                 // nodeID -> *atomic.Int64 commands written (reconnect cost)
 	// Plan 248: node.status writes of one node are serialised (see node_status.go).
@@ -228,6 +229,7 @@ type SystemInfo struct {
 	EntryRate              *EntryRateReport  `json:"entry_rate,omitempty"`      // only when changed (plan 168)
 	ProtocolBlocks         *ProtocolBlocks   `json:"protocol_blocks,omitempty"` // session start + on change (plan 182)
 	DNSCache               *DNSCacheReport   `json:"dns_cache,omitempty"`       // plan 240, checked ≤ 1 / 10 min on the node
+	Procs                  *ProcHealth       `json:"procs,omitempty"`           // plan 399, read ≤ 1 / min, session start + on change
 	NetInSpeed             int64             `json:"net_in_speed"`
 	NetOutSpeed            int64             `json:"net_out_speed"`
 	ServiceName            string            `json:"service_name,omitempty"`
@@ -687,6 +689,7 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request, nodeID int64
 						s.recordEntryRate(ns, sysInfo.EntryRate)
 						s.recordProtocolBlocks(ns, sysInfo.ProtocolBlocks)
 						s.recordDNSCache(ns, sysInfo.DNSCache)
+						s.recordProcHealth(ns, sysInfo.Procs)
 						_ = s.repo.SetNodeLandingCapabilities(nodeID, sysInfo.LandingCapable, sysInfo.LandingEgress, sysInfo.LandingChain, sysInfo.LandingGuard, sysInfo.LandingConnMode, sysInfo.LandingUserLimits, sysInfo.LandingScanGuard, sysInfo.LandingReality, sysInfo.LandingVLESSEnc, sysInfo.LandingAnyTLS, sysInfo.LandingSnell, sysInfo.LandingMieru)
 						s.recordLandingScan(ns, nodeID, sysInfo.LandingScanSeq)
 						// 缓存服务连接数

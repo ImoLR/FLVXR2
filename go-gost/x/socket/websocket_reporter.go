@@ -100,6 +100,7 @@ type SystemInfo struct {
 	ForwardMetrics         []ForwardMetric           `json:"forward_metrics,omitempty"` // 转发规则指标
 	QuotaGroups            []service.QuotaGroupUsage `json:"quotaGroups,omitempty"`
 	WarmPool               *warmpool.Report          `json:"warm_pool,omitempty"` // 预热池计数，每分钟一次（plan 244）
+	Procs                  *ProcHealth               `json:"procs,omitempty"`     // 进程健康（僵尸子进程 / 任务数），≤ 1 次/分，会话首条 + 变化时（plan 399）
 }
 
 // ProtocolBlockReport (plan 182): connections the protocol filter closed since
@@ -292,6 +293,9 @@ type WebSocketReporter struct {
 	entryRateSentSeq   uint64                    // last entry rate status sent on this connection (plan 168)
 	blocksSent         *ProtocolBlockReport      // last protocol-filter counters sent on this connection (plan 182)
 	warmReportAt       time.Time                 // last warm_pool counters sent (plan 244)
+	procsAt            time.Time                 // last process-health reading (plan 399)
+	procsLast          *ProcHealth               // that reading
+	procsSent          *ProcHealth               // last process health sent on this connection
 	publicIPOnce       sync.Once
 	publicIP           *publicIPChecker // plan 334: periodic public-IP check (public_ip_check.go)
 }
@@ -567,6 +571,7 @@ func (w *WebSocketReporter) connect() error {
 	w.addrsSentSeq = 0   // ... and the current address report
 	w.entryRateSentSeq = 0
 	w.blocksSent = nil
+	w.procsSent = nil
 	w.session = panelSessionInfo{target: target, scheme: res.scheme, ip: res.ip, startedAt: time.Now()}
 	// Plan 334: the previous session's last panel frame tells whether its last
 	// public-IP report can have arrived (read before the reset below).
@@ -800,120 +805,9 @@ func (w *WebSocketReporter) fetchAndSaveNodeID() {
 	}
 }
 
-// getPublicIPv4 获取 IPv4 公网地址
-func getPublicIPv4() string {
-	// 优先：curl -4 -s ip.sb
-	cmd := exec.Command("curl", "-4", "-s", "--connect-timeout", "3", "--max-time", "5", "ip.sb")
-	out, err := cmd.Output()
-	if err == nil {
-		ip := strings.TrimSpace(string(out))
-		if net.ParseIP(ip) != nil && strings.Contains(ip, ".") {
-			fmt.Printf("🌐 获取到 IPv4 公网 IP (curl): %s\n", ip)
-			return ip
-		}
-	}
-
-	// 备选：Go HTTP client
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get("https://api4.ipify.org?format=text")
-	if err == nil && resp.StatusCode == 200 {
-		defer resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
-		ip := strings.TrimSpace(string(body))
-		if net.ParseIP(ip) != nil {
-			fmt.Printf("🌐 获取到 IPv4 公网 IP (HTTP): %s\n", ip)
-			return ip
-		}
-	}
-
-	// 回退：本地默认路由 IPv4
-	conn, err := net.Dial("udp", "8.8.8.8:80")
-	if err == nil {
-		defer conn.Close()
-		localAddr := conn.LocalAddr().(*net.UDPAddr)
-		if localAddr.IP != nil {
-			ip := localAddr.IP.String()
-			fmt.Printf("🌐 使用本地 IPv4 地址： %s\n", ip)
-			return ip
-		}
-	}
-
-	return ""
-}
-
-// getPublicIPv6 获取 IPv6 公网地址
-func getPublicIPv6() string {
-	// 优先：curl -6 -s ip.sb
-	cmd := exec.Command("curl", "-6", "-s", "--connect-timeout", "3", "--max-time", "5", "ip.sb")
-	out, err := cmd.Output()
-	if err == nil {
-		ip := strings.TrimSpace(string(out))
-		if net.ParseIP(ip) != nil && strings.Contains(ip, ":") {
-			fmt.Printf("🌐 获取到 IPv6 公网 IP (curl): %s\n", ip)
-			return ip
-		}
-	}
-
-	// 备选：Go HTTP client
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get("https://api6.ipify.org?format=text")
-	if err == nil && resp.StatusCode == 200 {
-		defer resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
-		ip := strings.TrimSpace(string(body))
-		if net.ParseIP(ip) != nil {
-			fmt.Printf("🌐 获取到 IPv6 公网 IP (HTTP): %s\n", ip)
-			return ip
-		}
-	}
-
-	// 回退：本地默认路由 IPv6
-	conn, err := net.Dial("udp6", "[2001:4860:4860::8888]:80")
-	if err == nil {
-		defer conn.Close()
-		localAddr := conn.LocalAddr().(*net.UDPAddr)
-		if localAddr.IP != nil && localAddr.IP.To4() == nil {
-			ip := localAddr.IP.String()
-			fmt.Printf("🌐 使用本地 IPv6 地址： %s\n", ip)
-			return ip
-		}
-	}
-
-	return ""
-}
-
-// getPublicIP 获取服务器公网 IP（优先 IPv6）
-// Deprecated: 使用 getPublicIPv4() 和 getPublicIPv6() 替代
-func getPublicIP() string {
-	ipv6 := getPublicIPv6()
-	if ipv6 != "" {
-		return ipv6
-	}
-	return getPublicIPv4()
-}
-
-// getDefaultRouteIP 获取默认路由的网卡 IP
-func getDefaultRouteIP() string {
-	// 尝试 IPv6
-	conn, err := net.Dial("udp6", "[2001:4860:4860::8888]:80")
-	if err == nil {
-		defer conn.Close()
-		localAddr := conn.LocalAddr().(*net.UDPAddr)
-		if localAddr.IP != nil && localAddr.IP.To4() == nil {
-			return localAddr.IP.String()
-		}
-	}
-
-	// 尝试 IPv4
-	conn, err = net.Dial("udp", "8.8.8.8:80")
-	if err == nil {
-		defer conn.Close()
-		localAddr := conn.LocalAddr().(*net.UDPAddr)
-		return localAddr.IP.String()
-	}
-
-	return ""
-}
+// Plan 399: getPublicIPv4 / getPublicIPv6 / getPublicIP / getDefaultRouteIP
+// were removed — no callers since plan 334 (publicIPFallback), and their
+// ipify fallback never closed a non-200 response body.
 
 // buildWebSocketQuery is the handshake path + query (capabilities included).
 func buildWebSocketQuery(secret string, version string, http int, tls int, socks int, blockOther int) string {
@@ -1287,6 +1181,7 @@ func (w *WebSocketReporter) collectSystemInfo() SystemInfo {
 		ForwardMetrics:         collectForwardMetrics(),
 		QuotaGroups:            quotaGroupUsages(),
 		WarmPool:               w.warmPoolReport(),
+		Procs:                  w.procHealthReport(),
 	}
 }
 
@@ -2043,7 +1938,7 @@ func validateCoreConfig(coreType, path string) error {
 		if err := ensureSingBoxInstalled(); err != nil {
 			return err
 		}
-		if _, err := exec.Command("sing-box", "check", "-c", path).CombinedOutput(); err != nil {
+		if _, err := cmdOutputWithin(60*time.Second, "sing-box", "check", "-c", path); err != nil {
 			return fmt.Errorf("sing-box config check failed: %v (diagnostic output redacted)", err)
 		}
 	}
@@ -2074,7 +1969,11 @@ func installSingBoxFromGitHub() error {
 		return fmt.Errorf("unsupported sing-box architecture: %s", arch)
 	}
 	apiURL := "https://api.github.com/repos/SagerNet/sing-box/releases/latest"
-	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	// Plan 399: bounded (http.DefaultClient has no timeout; a stalled GitHub
+	// kept the command goroutine forever).
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
 		return err
 	}
@@ -2200,7 +2099,7 @@ func restartCore(coreType, path string) error {
 	if err := ensureCoreSystemdService(serviceName, normalizedCore, execPath, path); err != nil {
 		return err
 	}
-	if out, err := exec.Command("systemctl", "restart", serviceName).CombinedOutput(); err != nil {
+	if out, err := cmdOutputWithin(90*time.Second, "systemctl", "restart", serviceName); err != nil {
 		return fmt.Errorf("restart %s failed: %v: %s", serviceName, err, strings.TrimSpace(string(out)))
 	}
 	return nil
@@ -2229,10 +2128,10 @@ WantedBy=multi-user.target
 	if err := atomicfile.WriteFile(unitPath, []byte(unit), 0644); err != nil {
 		return fmt.Errorf("write %s failed: %v", unitPath, err)
 	}
-	if out, err := exec.Command("systemctl", "daemon-reload").CombinedOutput(); err != nil {
+	if out, err := cmdOutputWithin(30*time.Second, "systemctl", "daemon-reload"); err != nil {
 		return fmt.Errorf("systemd daemon-reload failed: %v: %s", err, strings.TrimSpace(string(out)))
 	}
-	if out, err := exec.Command("systemctl", "enable", serviceName).CombinedOutput(); err != nil {
+	if out, err := cmdOutputWithin(30*time.Second, "systemctl", "enable", serviceName); err != nil {
 		return fmt.Errorf("enable %s failed: %v: %s", serviceName, err, strings.TrimSpace(string(out)))
 	}
 	return nil
@@ -3130,7 +3029,7 @@ func fixServiceFile(serviceName string) {
 		return
 	}
 	fmt.Println("🔧 已加固 service 日志配置 (journal + rate limit)")
-	exec.Command("systemctl", "daemon-reload").Run()
+	_, _ = cmdOutputWithin(30*time.Second, "systemctl", "daemon-reload")
 }
 
 // StartWebSocketReporterWithConfig 使用配置字段启动WebSocket报告器

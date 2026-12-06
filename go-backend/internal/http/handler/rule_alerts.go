@@ -63,6 +63,10 @@ type ruleAlert struct {
 	// Detail: what it means (+ who is affected); Fix: what to do.
 	Detail string
 	Fix    string
+	// Keep (plan 399): the state is unknown this pass (node offline / not
+	// reported yet) — an alert already on record stays as it is (no recovery,
+	// no new notice); nothing new is created.
+	Keep bool
 }
 
 // ruleAlertItem is one queued Telegram item.
@@ -208,6 +212,9 @@ func planRuleAlerts(cur map[string]ruleAlert, subjects map[string]bool, rows []m
 	for _, key := range keys {
 		a := cur[key]
 		row, known := byKey[key]
+		if a.Keep {
+			continue
+		}
 		changed := false
 		if !known {
 			row = model.RuleAlertState{AlertKey: key, Subject: a.Subject, State: ruleAlertPending, FirstSeenAt: nowMs, LastSeenAt: nowMs}
@@ -291,6 +298,8 @@ func ruleAlertRecoveryLine(row model.RuleAlertState, subjects map[string]bool) s
 		what := "服务器"
 		if strings.HasPrefix(row.Subject, "fw:") {
 			what = "转发"
+		} else if strings.HasPrefix(row.Subject, "nd:") {
+			what = "节点"
 		}
 		return fmt.Sprintf("✅ 已不再提醒（%s已删除）：%s", what, label)
 	}
@@ -456,6 +465,9 @@ func (h *Handler) collectRuleAlerts() (map[string]ruleAlert, map[string]bool, er
 		return nil, nil, err
 	}
 	if err := h.collectForwardRuleAlerts(out, subjects); err != nil {
+		return nil, nil, err
+	}
+	if err := h.collectNodeProcAlerts(out, subjects); err != nil {
 		return nil, nil, err
 	}
 	return out, subjects, nil

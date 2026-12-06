@@ -6,6 +6,10 @@ import { ipv6RaBadgeState } from "./ipv6-ra-badge";
 import { dnsCacheState } from "./dns-cache-badge";
 import { nodeVendorAttention } from "./vendor-field";
 import {
+  procHealthAttention,
+  type NodeProcHealthView,
+} from "./proc-health-badge";
+import {
   NODE_EXPIRING_SOON_DAYS,
   getNodeRenewalSnapshot,
   isNodeExpiryReminderDismissed,
@@ -33,6 +37,7 @@ export interface NodeAttentionInput {
   ddns?: NodeDDNSView | null;
   ipv6RaStatus?: string;
   dnsCache?: NodeDNSCacheView | null;
+  procHealth?: NodeProcHealthView | null;
   vendors?: string[];
   vendorOther?: string;
   expiryTime?: number;
@@ -71,6 +76,8 @@ const RULES: Rule[] = [
       ? { level: "warning", text: `DNS 缓存${s.label}` }
       : null;
   },
+  // 🟡/🔴 agent 进程数异常 (plan 399: zombies > 100 or tasks > 50 % / 80 % of TasksMax).
+  (n) => procHealthAttention(n),
   // 🟡 VPS 厂商 未设置 / 不在列表.
   (n) => {
     const a = nodeVendorAttention(n);

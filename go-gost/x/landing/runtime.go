@@ -485,7 +485,7 @@ func (m *Manager) setup(ctx context.Context) error {
 	}
 	account, err := user.Lookup("flvx-landing")
 	if err != nil {
-		if err := exec.CommandContext(ctx, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", m.dir, "--shell", "/usr/sbin/nologin", "flvx-landing").Run(); err != nil {
+		if err := cmdWithin(ctx, 20*time.Second, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", m.dir, "--shell", "/usr/sbin/nologin", "flvx-landing"); err != nil {
 			return fmt.Errorf("create landing service account: %w", err)
 		}
 		account, err = user.Lookup("flvx-landing")
@@ -523,7 +523,7 @@ func (m *Manager) setup(ctx context.Context) error {
 		if err := atomicfile.WriteFile(path, []byte(unit), 0644); err != nil {
 			return err
 		}
-		if err := exec.CommandContext(ctx, "systemctl", "daemon-reload").Run(); err != nil {
+		if err := cmdWithin(ctx, 30*time.Second, "systemctl", "daemon-reload"); err != nil {
 			return fmt.Errorf("reload landing unit: %w", err)
 		}
 	}
@@ -541,7 +541,7 @@ func (m *Manager) applyResourceLimits(ctx context.Context) error {
 	}
 	args := []string{"set-property", unitName, fmt.Sprintf("MemoryMax=%dM", limits[0]), fmt.Sprintf("CPUQuota=%d%%", limits[1])}
 	run := func(ctx context.Context, args ...string) error {
-		return exec.CommandContext(ctx, "systemctl", args...).Run()
+		return cmdWithin(ctx, 30*time.Second, "systemctl", args...)
 	}
 	if m.systemctl != nil {
 		run = m.systemctl
@@ -601,7 +601,7 @@ func (m *Manager) start(ctx context.Context) error {
 		m.proc = cmd.Process
 		go func() { _ = cmd.Wait() }()
 	} else {
-		if err := exec.CommandContext(ctx, "systemctl", "enable", "--now", unitName).Run(); err != nil {
+		if err := cmdWithin(ctx, 60*time.Second, "systemctl", "enable", "--now", unitName); err != nil {
 			return fmt.Errorf("start landing Core: %w", err)
 		}
 	}

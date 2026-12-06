@@ -63,3 +63,24 @@ func TestRoutineLoggerConcurrentTargetsAndRedaction(t *testing.T) {
 		t.Fatal(messages)
 	}
 }
+
+// Plan 399: keys that never recover do not grow the map without bound.
+func TestRoutineLoggerBoundedKeys(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	l := &RoutineLogger{now: func() time.Time { return now }, emit: func(string) {}}
+	for i := 0; i < routineMaxKeys; i++ {
+		l.Record("TcpPing", fmt.Sprintf("10.0.%d.%d:80", i/256, i%256), "timeout")
+	}
+	if len(l.entries) != routineMaxKeys {
+		t.Fatalf("entries %d", len(l.entries))
+	}
+	l.Record("TcpPing", "new-1", "timeout") // full, nothing idle: oldest dropped
+	if len(l.entries) != routineMaxKeys {
+		t.Fatalf("at cap: %d", len(l.entries))
+	}
+	now = now.Add(routineIdle + time.Hour)
+	l.Record("TcpPing", "new-2", "timeout") // all others idle > 24 h
+	if len(l.entries) != 1 {
+		t.Fatalf("after idle prune: %d", len(l.entries))
+	}
+}

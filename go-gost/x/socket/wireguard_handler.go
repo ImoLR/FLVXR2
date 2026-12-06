@@ -396,7 +396,7 @@ func commandExists(name string) bool {
 }
 
 func runCommand(name string, args ...string) error {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	out, err := cmdOutputWithin(30*time.Second, name, args...)
 	if err != nil {
 		return fmt.Errorf("%s %s failed: %s: %w", name, strings.Join(args, " "), strings.TrimSpace(string(out)), err)
 	}
@@ -404,7 +404,7 @@ func runCommand(name string, args ...string) error {
 }
 
 func commandOutput(name string, args ...string) (string, error) {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	out, err := cmdOutputWithin(30*time.Second, name, args...)
 	if err != nil {
 		return strings.TrimSpace(string(out)), fmt.Errorf("%s %s failed: %w", name, strings.Join(args, " "), err)
 	}
@@ -412,7 +412,7 @@ func commandOutput(name string, args ...string) (string, error) {
 }
 
 func runShell(script string) error {
-	out, err := exec.Command("sh", "-lc", script).CombinedOutput()
+	out, err := cmdOutputWithin(60*time.Second, "sh", "-lc", script)
 	if err != nil {
 		return fmt.Errorf("shell command failed: %s: %w", strings.TrimSpace(string(out)), err)
 	}
