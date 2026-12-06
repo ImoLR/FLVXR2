@@ -24,10 +24,26 @@ Task `scan-flood-enforce-402` (Claude high, coordinator a7fe4029). User 2026-12-
 
 ## Checklist
 - [x] Code check of the 直接禁用 path (above)
-- [ ] Fix + unit tests (fail → retry → sent once; restart-safe; old / observe / lifted rows never sent)
-- [ ] Gates: go vet, handler/repo/contract SQLite + PG
-- [ ] Hand-off to fork.207 (runs/scan-flood-enforce-402/for-207.md + runs/agent-zombie-fix-399/steer-402.md)
-- [ ] TG channel check on prod (same bot / chat as the flood notice)
-- [ ] Prod settings: 300 / 10 s now; 直接禁用 only when the fix is live
-- [ ] E2E on an admin test landing node (TG → disabled → ⚠ → event → 解除禁用), cleanup
-- [ ] Memory + MEMORY.md
+- [x] Fix + unit tests (fail → retry → sent once; restart-safe; old / observe / lifted rows never sent) — 418f7947
+- [x] Gates: go vet, full SQLite, handler/repo/contract PG — on the 206 tree (418f7947) and again on the
+      fork.207-based merge `feature/3.0.27-402-on-207` (runs/scan-flood-enforce-402/gates/207-backend-{sqlite,pg}.log)
+- [x] Hand-off result: fork.207 was tagged first (22250b6e, plan 399 only) → 402 rides **fork.208**
+      (branch `feature/3.0.27-402-on-207` = tag 3.0.27-fork.207 + merge of 418f7947; ledger 待发布 row)
+- [x] TG channel check on prod (panel `config/tgbot/test`, same bot / chat / send code as the block notice): sent=1
+- [x] Prod settings: 12-06 ~16:00 TW flood 200 → **300 / 10 s**, mode stays **仅告警** (observe) until fork.208 is live
+- [ ] After the fork.208 swap: `docker logs flvx-svc-backend 2>&1 | grep -c "landing-scan\] WARN"` → 0; floodMode → 直接禁用
+- [ ] E2E on an admin test landing node on Fachost seednet 黑五 (runs/scan-flood-enforce-402/work/e2e.py:
+      TG → disabled → ⚠ → event → 解除禁用), cleanup
+- [x] Memory + MEMORY.md
+
+## Data-plane gap (measured from code, not changed)
+- The landing Core blocks the node the moment the count reaches 300 (forwarding stops at once, Core = mmwx).
+- The agent reads the Core (`GET /v1/scan`) once per landing reconcile, ticker **10 s** (go-gost/x/landing/runtime.go
+  → control.go `readScan`); the new seq rides the next system-info frame (every **1 s**, websocket_reporter.go);
+  the panel hook syncs the server (agent RPC, ~1 s), records the block, then sends TG (**≤ 5 s** timeout) before
+  pausing forwards.
+- Result: **转发在落地 Core 上立即停，TG 通常约 2–12 秒后到，最坏约 16 秒**（10 + 1 + ~1 + 5 = Core 读间隔 + 上报 + 同步 + 发送超时）.
+- Open question for the user (not done here): cheapest close = agent reads `/v1/scan` on its own 1–2 s ticker
+  (agent-only change + OTA to the native landing nodes, no Core / panel change) → worst ≈ 8–9 s. Alternative: accept
+  the gap (the flood is already stopped by the Core; TG still comes before any panel-side action).
+
