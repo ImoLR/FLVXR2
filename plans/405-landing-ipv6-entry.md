@@ -61,8 +61,14 @@ choice only at creation (no edit field — to switch, delete and recreate); no s
       repo / contract ok; SQLite 29/30 — handler `TestLandingRateTrackerMemoryFootprint` + `TestScanBlockNoticeNeverLost`
       (known flakes, both pass 3/3 alone). Prod-copy fork.209 vs fork.210: 96/96 sub renders + 71/71 API answers SAME (asis
       and with the 马年 AAAA simulated)
-- [ ] Tag 3.0.27-fork.210, CI + Images, release assets
-- [ ] Prod: backup + prune, swap, health, subs identical, node state
+- [x] Tag 3.0.27-fork.210 → d3fa874e; CI Build Check 47657797138 + Build and Push Images 47657799626 green first try;
+      release Latest, 10 assets = fork.209 set, PINNED_VERSION / REPO ok, compose images fork.210, gost sha256 ok
+- [x] Prod swap 22:14:10–22:14:18 TW (`work/deploy-405.sh`, FORKN 209 → 210), rollback
+      `/opt/flvx-svc/rollback/pre-fork210-20261206T141410Z/rollback.sh` (→ fork.209) + pre-fork209-*; prune kept 2.
+      After: schema diff = `landing_node.entry_family` only (41 rows v4), 0 panic, 32 redeploys failed=0, nodes / landings /
+      forwards identical (Tcscloud Seednet revision +2 = startup re-push), 利群 only report tables, subs via CF 156/156
+      byte-identical (last_pull restored on 12), 18 forwards diag same as before (#659 0/3 before and after), admin
+      server list: only Bestvm DE 9929 gets `ipv6Entry` (bestvm-de-v6), no node view has a new key
 - [ ] 马年 DDNS AAAA `boilhinet2-v6.imgamer.top` (extra, source auto) → synced, resolves to live v6
 - [x] ~~Real v6 node + E2E~~ — coordinator note 12-06: the user creates the IPv6 node himself; no landing node
       is created on 马年 by this task (ops = release + AAAA DDNS + existing 马年 links / subs unchanged)
