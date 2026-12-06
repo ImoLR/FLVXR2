@@ -337,6 +337,8 @@ export interface LandingServer {
    * (override, else regionAuto), regionAuto = native node region or GeoIP of
    * publicHost ('' = unknown), regionOverride = 「显示地区」 ('' = 自动).
    */
+  /** plan 406: what 「自动」 国旗 means for nodes here ('' = no region). */
+  nameFlagAuto?: string;
   region?: string;
   regionAuto?: string;
   regionOverride?: string;
@@ -435,6 +437,14 @@ export interface LandingNode {
   inboundKnown?: boolean;
   nodeTotalPending?: boolean;
   /** plan 177 「链式代理」: the owner's external node (0 = 直连). */
+  /**
+   * plan 406 「国旗」: 'off' | 'auto' | ISO code; nameFlagAuto = the server's
+   * region for 自动; nameFlagRegion = the flag the links / subscriptions
+   * really show ('' = none).
+   */
+  nameFlag?: string;
+  nameFlagAuto?: string;
+  nameFlagRegion?: string;
   chainExternalId?: number;
   chain?: LandingNodeChain;
   chainSupport?: { supported: boolean; reason: string; shared: boolean };
@@ -690,6 +700,8 @@ export const landingNodes = () =>
   Network.post<LandingNode[]>("/landing/node/list", {});
 export const createLandingNode = (data: {
   landingServerId: number;
+  /** plan 406: 'off' (default when absent) | 'auto' | ISO code. */
+  nameFlag?: string;
   name: string;
   protocol: LandingProtocol;
   userId?: number;
@@ -889,6 +901,9 @@ export const deleteLandingNode = (id: number) =>
   Network.post<{ pending?: boolean }>("/landing/node/delete", { id });
 export const landingLinks = (id: number) =>
   Network.post<LandingLink[]>("/landing/node/links", { id });
+// Plan 406: the node's 国旗 ('off' | 'auto' | ISO code), owner or admin.
+export const setLandingNodeFlag = (id: number, nameFlag: string) =>
+  Network.post<LandingNode>("/landing/node/flag", { id, nameFlag });
 export const getLandingUser = (userId: number) =>
   Network.post<LandingUserSetting>("/landing/user/get", { userId });
 export const saveLandingUser = (

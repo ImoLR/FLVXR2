@@ -186,6 +186,9 @@ func (c *landingRegionCache) warm(host string) { _, _ = c.get(host) }
 // landingServerRegionView is the admin view's region trio.
 type landingServerRegionView struct {
 	Region, Auto, Override string
+	// FlagAuto (plan 406): what 「自动」 国旗 means for nodes on the server
+	// (native: override, else node.region; never the IP lookup).
+	FlagAuto string
 }
 
 // landingServerRegionsFor resolves the regions of a list of servers with
@@ -219,13 +222,14 @@ func (h *Handler) landingServerRegionsFor(ss []model.LandingServer, wait time.Du
 		if override != "" {
 			region = override
 		}
-		out[s.ID] = landingServerRegionView{Region: region, Auto: auto, Override: override}
+		out[s.ID] = landingServerRegionView{Region: region, Auto: auto, Override: override, FlagAuto: repo.LandingFlagAutoRegion(&s, nodeRegions[s.NodeID])}
 	}
 	return out
 }
 
 func (rv landingServerRegionView) apply(v map[string]interface{}) {
 	v["region"], v["regionAuto"], v["regionOverride"] = rv.Region, rv.Auto, rv.Override
+	v["nameFlagAuto"] = rv.FlagAuto // plan 406
 }
 
 func (h *Handler) registerLandingRegion(mux *http.ServeMux) {

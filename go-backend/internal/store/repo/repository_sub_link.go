@@ -334,6 +334,15 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 			servers[rows[i].ID] = &rows[i]
 		}
 	}
+	// Plan 406: a node's 国旗 goes before its 直连 name (the name is only
+	// used for output here) and before the names of the rules landing on it.
+	flags, err := r.LandingNameFlagRegions(landings, servers)
+	if err != nil {
+		return nil, err
+	}
+	for i := range landings {
+		landings[i].Name = LandingFlagName(landings[i].Name, flags[landings[i].ID])
+	}
 
 	// Rules: own landing node or an active chain.
 	var chains []model.ForwardChain
@@ -483,7 +492,10 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 				link.Node = node
 			} else {
 				n := landingByID[f.LandingNodeID]
-				node, ok := subLandingNode(*n, servers[n.LandingServerID], host, e.Port, f.Name+" · "+e.NodeName)
+				// Plan 406: the rule carries its landing node's 国旗 (also in
+				// the 固定节点名 mode, which names it from BaseName).
+				link.BaseName = LandingFlagName(f.Name, flags[n.ID])
+				node, ok := subLandingNode(*n, servers[n.LandingServerID], host, e.Port, link.BaseName+" · "+e.NodeName)
 				if !ok {
 					continue
 				}

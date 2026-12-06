@@ -29,6 +29,7 @@ import {
 } from "@/shadcn-bridge/heroui/modal";
 import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
 import { isAdmin } from "@/utils/auth";
+import { NAME_FLAG_AUTO, NameFlagField } from "@/pages/landing/name-flag";
 
 // The panel stores up to 100 bytes (about 33 Chinese characters).
 export const LANDING_NAME_TOO_LONG = "名称太长：最多 100 字节（约 33 个汉字）";
@@ -102,6 +103,8 @@ export function CreateLandingNodeDialog({
   const firstServer = initialServer || availableServers[0];
   const [serverId, setServerId] = useState(firstServer?.id);
   const [name, setName] = useState("");
+  // Plan 406: new nodes get their server's 国旗 unless unticked.
+  const [nameFlag, setNameFlag] = useState(NAME_FLAG_AUTO);
   const [protocol, setProtocol] = useState<LandingProtocol>(
     firstProtocol(firstServer),
   );
@@ -152,6 +155,7 @@ export function CreateLandingNodeDialog({
     try {
       const res = await createLandingNode({
         landingServerId: server.id,
+        nameFlag,
         name: name.trim(),
         protocol,
         ...(admin && userId > 0 ? { userId } : {}),
@@ -214,16 +218,17 @@ export function CreateLandingNodeDialog({
                 : "暂无可创建节点的服务器"}
             </p>
           )}
-          <Input
+          <NameFlagField
+            auto={server?.nameFlagAuto}
             errorMessage={
               landingNameTooLong(name) ? LANDING_NAME_TOO_LONG : undefined
             }
             isInvalid={landingNameTooLong(name)}
-            label="节点名称"
+            mode={nameFlag}
+            name={name}
             placeholder="起个你认得出的名字，如 台湾家宽-游戏"
-            value={name}
-            variant="bordered"
-            onChange={(event) => setName(event.target.value)}
+            onModeChange={setNameFlag}
+            onNameChange={setName}
           />
           {admin &&
             (ownerId !== undefined ? (

@@ -28,6 +28,7 @@ func (h *Handler) registerLanding(mux *http.ServeMux) {
 	h.registerLandingReality(mux)
 	h.registerLandingRegion(mux)
 	h.registerLandingSharedDelete(mux)
+	h.registerLandingNameFlag(mux) // plan 406 国旗
 	for path, fn := range map[string]http.HandlerFunc{"integration/get": h.landingIntegrationGet, "integration/save": h.landingIntegrationSave, "integration/test": h.landingIntegrationTest, "integration/sync": h.landingIntegrationSync, "server/enable": h.landingServerEnable, "server/list": h.landingServerList, "server/save": h.landingServerSave, "node/list": h.landingNodeList, "node/create": h.limitMutation(mutationLanding, h.landingNodeCreate), "node/update": h.limitMutation(mutationLanding, h.landingNodeUpdate), "node/delete": h.limitMutation(mutationLanding, h.landingNodeDelete), "node/links": h.landingNodeLinks, "user/get": h.landingUserGet, "user/save": h.landingUserSave, "settings/get": h.landingSettingsGet, "settings/save": h.landingSettingsSave, "node/transfer": h.limitMutation(mutationLanding, h.landingNodeTransfer), "monitor": h.landingMonitor, "monitor/ips": h.landingMonitorIPs, "node/rules/get": h.landingNodeRulesGet, "node/rules/save": h.limitMutation(mutationLanding, h.landingNodeRulesSave), "preset/list": h.landingPresetList} {
 		mux.HandleFunc("/api/v1/landing/"+path, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
@@ -387,17 +388,20 @@ func (h *Handler) landingNodeView(n model.LandingNode, catalogs ...landingEgress
 		syncText, _ = h.sharedSyncDisplay(s, integrationError, time.Now())
 	}
 	supported, totalSupported := false, false
+	flagAuto := "" // plan 406: what 「自动」 国旗 means on the node's server
 	if s != nil {
 		agent := 0
 		if s.Source == "native" {
 			if node, err := h.repo.GetNodeByID(s.NodeID); err == nil && node != nil {
 				agent = node.LandingConnMode
+				flagAuto = repo.LandingFlagAutoRegion(s, node.Region)
 			}
 		}
 		supported = repo.LandingConnModeSupported(s, agent)
 		totalSupported = repo.LandingNodeTotalSupported(s, agent)
 	}
 	view := landingNodeViewData(n, s, u, catalog, syncText, supported, totalSupported)
+	landingNodeFlagView(view, n, flagAuto)
 	if s != nil {
 		h.landingChainViews([]map[string]interface{}{view}, []model.LandingNode{n}, map[int64]*model.LandingServer{s.ID: s}, catalog)
 	}
@@ -614,6 +618,7 @@ func (h *Handler) landingServerList(w http.ResponseWriter, r *http.Request) {
 			if scanBlock != nil {
 				v["scanCreateBlocked"] = scanBlock.CreateMessage()
 			}
+			v["nameFlagAuto"] = regions[s.ID].FlagAuto // plan 406 「自动」 国旗
 			out = append(out, v)
 		}
 	}
@@ -826,6 +831,7 @@ func (h *Handler) landingNodeList(w http.ResponseWriter, r *http.Request) {
 		}
 		view := landingNodeViewData(n, s, data.Users[n.UserID], catalog, syncText, data.ConnSupport.Supported(s), data.ConnSupport.TotalSupported(s))
 		view["forwardCount"] = data.ForwardCounts[n.ID]
+		landingNodeFlagView(view, n, data.FlagAutos[n.LandingServerID]) // plan 406
 		view["serverAvailable"] = data.Allowed[n.ID] && s != nil && !s.ChainOnly && s.Status == "active" && (s.AvailableUntil == nil || *s.AvailableUntil > time.Now().UnixMilli()) && repo.SharedLandingAvailable(s)
 		if role != 0 {
 			hideLandingNodeEgressInternals(view)
@@ -841,6 +847,7 @@ func (h *Handler) landingNodeList(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) landingNodeCreate(w http.ResponseWriter, r *http.Request) {
 	uid, role, _ := userRoleFromRequest(r)
 	var req struct {
+		NameFlag        string `json:"nameFlag"` // plan 406: off (absent) / auto / code
 		LandingServerID int64  `json:"landingServerId"`
 		UserID          int64  `json:"userId"`
 		Name            string `json:"name"`
@@ -853,12 +860,25 @@ func (h *Handler) landingNodeCreate(w http.ResponseWriter, r *http.Request) {
 	if role == 0 && req.UserID > 0 {
 		uid = req.UserID
 	}
+	nameFlag, err := repo.NormalizeLandingNameFlag(req.NameFlag)
+	if err != nil {
+		landingError(w, err)
+		return
+	}
 	// Plan 304: skip ports another program on the machine listens on.
 	h.probeLandingCreate(uid, req.LandingServerID, role == 0)
 	n, err := h.repo.CreateLandingNode(uid, req.LandingServerID, req.Name, req.Protocol, role == 0)
 	if err != nil {
 		landingError(w, err)
 		return
+	}
+	if nameFlag != "" {
+		// Plan 406: the flag only names links (never sent to a Core).
+		if err := h.repo.SetLandingNodeNameFlag(n.ID, nameFlag); err != nil {
+			landingError(w, err)
+			return
+		}
+		n.NameFlag = nameFlag
 	}
 	h.reconcileLandingPolicy(time.Now())
 	h.syncLandingServer(n.LandingServerID)

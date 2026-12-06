@@ -14,10 +14,13 @@ type LandingNodeListData struct {
 	IntegrationError string
 	// ConnSupport (plan 141): native agents' 仅入站 capability per server.
 	ConnSupport LandingConnSupport
+	// FlagAutos (plan 406): server id → what 「自动」 国旗 means there
+	// (LandingFlagAutoRegion; absent = no flag). Rides on the server query.
+	FlagAutos map[int64]string
 }
 
 func (r *Repository) LandingNodeListData(nodes []model.LandingNode) (*LandingNodeListData, error) {
-	out := &LandingNodeListData{Servers: map[int64]*model.LandingServer{}, Users: map[int64]*model.User{}, Allowed: map[int64]bool{}, ForwardCounts: map[int64]int64{}}
+	out := &LandingNodeListData{Servers: map[int64]*model.LandingServer{}, Users: map[int64]*model.User{}, Allowed: map[int64]bool{}, ForwardCounts: map[int64]int64{}, FlagAutos: map[int64]string{}}
 	if len(nodes) == 0 {
 		return out, nil
 	}
@@ -39,8 +42,9 @@ func (r *Repository) LandingNodeListData(nodes []model.LandingNode) (*LandingNod
 	var rows []struct {
 		model.LandingServer
 		AgentConnMode int
+		NodeRegion    string
 	}
-	if err := r.db.Model(&model.LandingServer{}).Select("landing_server.*, COALESCE(node.landing_conn_mode, 0) AS agent_conn_mode").
+	if err := r.db.Model(&model.LandingServer{}).Select("landing_server.*, COALESCE(node.landing_conn_mode, 0) AS agent_conn_mode, COALESCE(node.region, '') AS node_region").
 		Joins("LEFT JOIN node ON node.id = landing_server.node_id AND landing_server.source = ?", "native").
 		Where("landing_server.id IN ?", serverIDs).Scan(&rows).Error; err != nil {
 		return nil, err
@@ -54,6 +58,9 @@ func (r *Repository) LandingNodeListData(nodes []model.LandingNode) (*LandingNod
 		shared = shared || servers[i].Source == "shared"
 		if servers[i].Source == "native" {
 			out.ConnSupport[servers[i].ID] = rows[i].AgentConnMode
+		}
+		if code := LandingFlagAutoRegion(&servers[i], rows[i].NodeRegion); code != "" {
+			out.FlagAutos[servers[i].ID] = code
 		}
 	}
 	var users []model.User

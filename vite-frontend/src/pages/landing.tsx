@@ -147,6 +147,7 @@ import {
 import { ServerSettings } from "@/pages/landing/server-settings";
 import { SubExternalsDialog } from "@/pages/sub-link/externals";
 import { serverAdminAttention } from "@/pages/landing/admin-attention";
+import { NodeFlagDialog, flaggedName } from "@/pages/landing/name-flag";
 
 // Plan 211: the node's live 入站 / 总 and (admins) its 节点总连接数, e.g.
 // 「入站 12 · 总 87/400」; amber from 80 % of the cap, red at the cap.
@@ -522,6 +523,8 @@ export default function LandingPage() {
   const [saving, setSaving] = useState(false);
   const [rulesFor, setRulesFor] = useState<LandingNode | null>(null);
   const [chainFor, setChainFor] = useState<LandingNode | null>(null);
+  // Plan 406: the node whose 「节点国旗」 dialog is open.
+  const [flagFor, setFlagFor] = useState<LandingNode | null>(null);
   const [externalsOpen, setExternalsOpen] = useState(false);
   // Plan 338: the shared server whose 「删除」 confirm is open.
   const [sharedDeleting, setSharedDeleting] = useState<LandingServer | null>(
@@ -1234,6 +1237,21 @@ export default function LandingPage() {
       >
         直连链接 / 二维码
       </Button>
+      {/* Plan 406: the node's 国旗 (before its name in links / subscriptions). */}
+      {!node.deletePending && (
+        <Button
+          data-node-flag-button
+          className={BTN}
+          size="sm"
+          title="链接和订阅里节点名前的国旗"
+          variant="flat"
+          onPress={() => setFlagFor(node)}
+        >
+          {node.nameFlagRegion
+            ? `国旗 ${regionFlag(node.nameFlagRegion)}`
+            : "国旗"}
+        </Button>
+      )}
       {admin && !node.deletePending && (
         <Button
           className={BTN}
@@ -1411,9 +1429,9 @@ export default function LandingPage() {
           <div className="flex min-w-0 items-center gap-2">
             <h3
               className="min-w-0 truncate text-[15px] font-bold leading-6"
-              title={node.name}
+              title={flaggedName(node)}
             >
-              {node.name}
+              {flaggedName(node)}
             </h3>
             <Pill title={protocolTitle} tone="pink">
               {landingProtocolLabel(node.protocol)}
@@ -1548,9 +1566,9 @@ export default function LandingPage() {
           <NodeStatusDot node={node} />
           <span
             className="min-w-0 flex-1 truncate text-sm font-medium"
-            title={node.name}
+            title={flaggedName(node)}
           >
-            {node.name}
+            {flaggedName(node)}
           </span>
           <Pill title={landingProtocolLabel(node.protocol)} tone="pink">
             {landingProtocolShortLabel(node.protocol)}
@@ -2645,6 +2663,14 @@ export default function LandingPage() {
             node={details}
             server={servers.find((item) => item.id === details.landingServerId)}
             onClose={() => setDetails(null)}
+            onSaved={() => void load()}
+          />
+        )}
+        {flagFor && (
+          <NodeFlagDialog
+            key={flagFor.id}
+            node={flagFor}
+            onClose={() => setFlagFor(null)}
             onSaved={() => void load()}
           />
         )}

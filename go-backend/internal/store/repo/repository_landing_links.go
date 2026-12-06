@@ -79,6 +79,11 @@ func (r *Repository) LandingNodeLinks(n model.LandingNode) ([]LandingLink, error
 	if s == nil {
 		return nil, errors.New("落地服务器不存在")
 	}
+	// Plan 406: every link of the node (URI #name, Clash / Surge) carries its
+	// 国旗; the name is all that changes.
+	if n, err = r.withLandingNameFlag(n, s); err != nil {
+		return nil, err
+	}
 	udp := landingProtocolUDP(s, n)
 	link := func(name, kind, host string, port int) LandingLink {
 		l := LandingLink{Name: name, URL: LandingURL(n, host, port), Kind: kind}

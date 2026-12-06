@@ -262,6 +262,11 @@ type LandingNode struct {
 	// leaves through (0 = 直连 / the normal outbound layers). Block rules still
 	// apply first; no fallback to direct when the external node fails.
 	ChainExternalID int64 `gorm:"not null;default:0;index" json:"chainExternalId"`
+	// Plan 406 「国旗」 before the name in the node's links and subscriptions:
+	// "" = off (every node made before plan 406), "auto" = its server's
+	// region, or an ISO 3166-1 alpha-2 code. Out of the JSON: views add
+	// nameFlag / nameFlagRegion (repo.LandingNameFlagMode).
+	NameFlag string `gorm:"column:name_flag;type:varchar(8);not null;default:''" json:"-"`
 	// Plan 202 「禁止端口扫描」: > 0 = disabled because its landing Core caught a
 	// port scan (unix ms of the record); the node keeps status "disabled"
 	// (manual), its port, credentials and links; only an admin lifts it.
