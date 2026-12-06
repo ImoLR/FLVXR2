@@ -152,8 +152,8 @@ type Handler struct {
 	landingWarpAt    time.Time
 	egressSyncWG     sync.WaitGroup  // background syncs after egress edits (tests wait)
 	layerApply       layerApplyState // debounced push after global rule saves (plan 134)
-	// Plan 202: rate limit of the 禁止端口扫描 admin Telegram notices.
-	landingScanNote landingScanNotifier
+	// Plan 402: 禁止端口扫描 / 单目标洪水 block notices (outbox + retry).
+	scanBlockNote scanBlockNotifier
 	// Plan 330: 单目标洪水 仅告警 notices (≤ 1 per node per hour, ≤ 1
 	// message per minute) and the last written daily peak per node.
 	landingFloodNote  landingScanNotifier

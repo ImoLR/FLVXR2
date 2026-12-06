@@ -11,6 +11,8 @@ import (
 	"go-backend/internal/landingegress"
 	"go-backend/internal/store/model"
 	"go-backend/internal/store/repo"
+	"go-backend/internal/tgbot"
+	"go-backend/internal/tgbot/tgtest"
 	"go-backend/internal/ws"
 )
 
@@ -27,6 +29,10 @@ func TestLandingScanFloodFlow(t *testing.T) {
 	if err := e.r.DB().Create(&model.LandingServerUser{LandingServerID: 1, UserID: 2}).Error; err != nil {
 		t.Fatal(err)
 	}
+	// Plan 402: fake Telegram (no token until the 直接禁用 step).
+	fake := tgtest.New("7012345678:AAContractTokenForFloodFlow00000000000")
+	defer fake.Close()
+	e.h.SetTelegramBotOptions(func(o *tgbot.Options) { o.APIBase, o.SendGap = fake.URL(), -1 })
 	const seq = int64(1795877484312097)
 	var mu sync.Mutex
 	var payloads []map[string]interface{}
@@ -247,6 +253,12 @@ func TestLandingScanFloodFlow(t *testing.T) {
 	if u := nodeRulesScan(2, 1, 4); u["floodMode"] != "block" || u["flood"].(float64) != 300 || u["floodState"] != "on" || u["floodLabel"] != "生效中（直接禁用）" {
 		t.Fatalf("user view in 直接禁用 %v", u)
 	}
+	if err := e.r.UpsertConfig(tgbot.KeyToken, "7012345678:AAContractTokenForFloodFlow00000000000", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.r.TGBotAddChat(model.TGBotChat{ChatID: -100999, Kind: "supergroup", Title: "运维群"}, 5); err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	hits = []map[string]any{{"id": 4, "inbound_tag": "flvxl-4", "type": "flood", "count": 300, "port": 8443, "host": "198.51.100.20", "window_s": 20, "at": time.Now().UTC().Format(time.RFC3339), "seq": seq + 7}}
 	mu.Unlock()
@@ -254,6 +266,27 @@ func TestLandingScanFloodFlow(t *testing.T) {
 	n, _ := e.r.GetLandingNode(4)
 	if n.Status != "disabled" || n.ScanBlockedAt == 0 {
 		t.Fatalf("flood block did not disable %+v", n)
+	}
+	// Plan 402: the admin notice went out inside the sync (no waiting), once.
+	told := 0
+	for _, c := range fake.Calls("sendMessage") {
+		if text := c.Str("text"); strings.HasPrefix(text, "⚠️ 落地节点因「禁止端口扫描」规则已被禁用\n· ") {
+			told++
+			if !strings.Contains(text, "同一目标 198.51.100.20:8443 在 20 秒内被连接了 300 次") || !strings.Contains(text, "点「解除禁用」可恢复") {
+				t.Fatalf("block notice text: %s", text)
+			}
+		}
+	}
+	if told != 1 {
+		t.Fatalf("block notices sent during the sync = %d, want 1", told)
+	}
+	if ev, _, _ := e.r.ListLandingScanEvents(4, 1); len(ev) != 1 {
+		t.Fatal("no event")
+	}
+	var unmarked int64
+	e.r.DB().Model(&model.LandingScanEvent{}).Where("blocked = ? AND notice_at = 0", true).Count(&unmarked)
+	if unmarked != 0 {
+		t.Fatalf("%d block events not marked as told", unmarked)
 	}
 	var list []map[string]any
 	raw, _ := json.Marshal(layerCall(t, e.h, "/api/v1/landing/node/list", map[string]any{}, 2, 1).Data)

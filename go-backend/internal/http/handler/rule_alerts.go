@@ -108,6 +108,9 @@ func (h *Handler) evaluateRuleAlerts(now time.Time) {
 	if h == nil || h.repo == nil {
 		return
 	}
+	// Plan 402: block notices not sent yet (send failed, panel restarted,
+	// bot bound later) are retried with every pass.
+	h.notifyScanBlocks()
 	started := time.Now()
 	cur, subjects, err := h.collectRuleAlerts()
 	if err != nil {
