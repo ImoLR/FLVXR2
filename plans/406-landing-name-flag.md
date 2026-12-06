@@ -90,3 +90,6 @@ the protocol, `entryFamily`), `landing.go` create (406: `nameFlag` field first i
 changes the 直连 host block), `repository_landing_links.go` (406 flags the node right after loading the server; 405 the direct
 host), `model/landing.go` (406 field after `ChainExternalID`; 405 before `CreatedTime`). A release merging both: take both
 sides; the 405 IPv6 直连 and the 406 flag compose (flag is only the name).
+
+## Released
+fork.209 on 12-06 21:44 TW (release doc plan 407). ns-halifa 267 / 268 set to 自动 right after the swap.
