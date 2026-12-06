@@ -61,7 +61,7 @@ often copy a single node link instead of the subscription.
       button, flag before the name in 「我的节点」 (desktop card + H5 row)
 - [x] Gates: vet 0; SQLite + PG (-timeout 60m) handler / repo / contract; tsc 0; eslint 0; build ok
 - [x] Lab on a prod-DB copy + screenshots (desktop + 390 px, DSF 1) + gallery `/root/mmwx-preview/landing-flag-406/`
-- [ ] Merge check against 405 (`git merge-tree`), push branch, delete DB copy, summary
+- [x] Merge check against 405 (`git merge-tree`), push branch (CI Build Check 47649419534 green), delete DB copy, summary
 
 ## Results
 - Gates (run dir `/root/flvx-workers/runs/landing-name-flag-406/work`): tsc 0, eslint 0 (changed files), `npm run build` ok,
