@@ -746,7 +746,19 @@ func newLandingCredentials(n *model.LandingNode) error {
 	return nil
 }
 func (r *Repository) CreateLandingNode(userID, serverID int64, name, protocol string, admin bool) (*model.LandingNode, error) {
-	n, _, err := r.createLandingNode(userID, serverID, name, protocol, admin, false)
+	n, _, err := r.createLandingNode(userID, serverID, name, protocol, admin, false, "")
+	return n, err
+}
+
+// CreateLandingNodeEntry (plan 405) is CreateLandingNode with the 「入口」
+// choice: "" / "v4" = IPv4 as before, "v6" = the node's IPv6 entry (native
+// servers whose node has an IPv6 address only).
+func (r *Repository) CreateLandingNodeEntry(userID, serverID int64, name, protocol string, admin bool, entry string) (*model.LandingNode, error) {
+	family, err := normalizeLandingEntryFamily(entry)
+	if err != nil {
+		return nil, err
+	}
+	n, _, err := r.createLandingNode(userID, serverID, name, protocol, admin, false, family)
 	return n, err
 }
 
@@ -808,10 +820,10 @@ func freeLandingNodeName(tx *gorm.DB, userID int64, name string) (string, error)
 }
 
 func (r *Repository) ReuseOrCreateLandingNode(userID, serverID int64, name, protocol string, admin bool) (*model.LandingNode, bool, error) {
-	return r.createLandingNode(userID, serverID, name, protocol, admin, true)
+	return r.createLandingNode(userID, serverID, name, protocol, admin, true, "")
 }
 
-func (r *Repository) createLandingNode(userID, serverID int64, name, protocol string, admin, reuse bool) (*model.LandingNode, bool, error) {
+func (r *Repository) createLandingNode(userID, serverID int64, name, protocol string, admin, reuse bool, entry string) (*model.LandingNode, bool, error) {
 	name = strings.TrimSpace(name)
 	if err := landingNodeNameError(name); err != nil {
 		return nil, false, err
@@ -837,8 +849,8 @@ func (r *Repository) createLandingNode(userID, serverID int64, name, protocol st
 		}
 		agentVLESSEnc := 0
 		var agentCaps LandingAgentProtocols
+		var native model.Node
 		if s.Source == "native" {
-			var native model.Node
 			if err := tx.First(&native, s.NodeID).Error; err != nil {
 				return errors.New("落地服务器节点不存在")
 			}
@@ -888,6 +900,30 @@ func (r *Repository) createLandingNode(userID, serverID int64, name, protocol st
 		if isVLESSEnc(protocol) {
 			if err := checkVLESSEncCreate(&s, agentVLESSEnc); err != nil {
 				return err
+			}
+		}
+		// Plan 405: an IPv6 entry needs a native server whose node has an
+		// IPv6 address (LandingIPv6EntryOf).
+		if entry == model.LandingEntryV6 {
+			if s.Source != "native" || !landingIPv6Server(&s) {
+				return ErrLandingNoIPv6
+			}
+			var recs []model.NodeDDNSRecord
+			if err := tx.Find(&recs).Error; err != nil {
+				return err
+			}
+			hasA := map[string]bool{}
+			own := []model.NodeDDNSRecord{}
+			for _, rec := range recs {
+				if strings.EqualFold(rec.RecordType, "A") {
+					hasA[strings.ToLower(strings.TrimSpace(rec.Domain))] = true
+				}
+				if rec.NodeID == native.ID {
+					own = append(own, rec)
+				}
+			}
+			if !LandingIPv6EntryOf(native, own, hasA).Available() {
+				return ErrLandingNoIPv6
 			}
 		}
 		if reuse {
@@ -991,6 +1027,9 @@ func (r *Repository) createLandingNode(userID, serverID int64, name, protocol st
 			}
 		} else if err := newLandingCredentials(&n); err != nil {
 			return err
+		}
+		if entry == model.LandingEntryV6 {
+			n.EntryFamily = model.LandingEntryV6
 		}
 		if err := tx.Create(&n).Error; err != nil {
 			return err

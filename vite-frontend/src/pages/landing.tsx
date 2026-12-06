@@ -130,6 +130,7 @@ import {
   regionTone,
 } from "@/utils/region";
 import { CreateLandingNodeDialog } from "@/pages/landing/create-node";
+import { EntryV6Pill } from "@/pages/landing/entry-v6";
 import { NodeDetails } from "@/pages/landing/node-details";
 import {
   NODE_TOTAL_NAME,
@@ -1436,6 +1437,7 @@ export default function LandingPage() {
             <Pill title={protocolTitle} tone="pink">
               {landingProtocolLabel(node.protocol)}
             </Pill>
+            <EntryV6Pill node={node} />
             {admin && (
               <span className="shrink-0 text-xs tabular-nums text-default-500">
                 端口 {node.port}
@@ -1612,6 +1614,8 @@ export default function LandingPage() {
                   )}
                 </>,
               )}
+              {node.entryFamily === "v6" &&
+                nodeDetail("入口", <EntryV6Pill node={node} />)}
               {node.chain
                 ? nodeDetail(
                     "出口",

@@ -136,6 +136,8 @@ func (h *Handler) landingServerView(s model.LandingServer, catalogs ...landingEg
 	v := h.landingServerAdminView(s, catalog, landingServerStatsByID(all, map[int64]*model.LandingServer{s.ID: &s})[s.ID])
 	// Plan 286: cached region only (a changed public host starts its lookup).
 	h.landingServerRegionsFor([]model.LandingServer{s}, 0)[s.ID].apply(v)
+	// Plan 405: the IPv6 entry and its ⚠ counts.
+	h.landingServerIPv6(map[int64]map[string]interface{}{s.ID: v}, []model.LandingServer{s}, all, true, 0, nil)
 	return v
 }
 
@@ -509,6 +511,7 @@ func landingNodeViewData(n model.LandingNode, s *model.LandingServer, u *model.U
 		// Non-secret options only; credentials stay in the links endpoint.
 		v["protocolOpts"] = repo.LandingNodeOpts(&n)
 	}
+	landingNodeIPv6View(v, n) // plan 405
 	return v
 }
 func (h *Handler) landingServerEnable(w http.ResponseWriter, r *http.Request) {
@@ -581,11 +584,15 @@ func (h *Handler) landingServerList(w http.ResponseWriter, r *http.Request) {
 		// Plan 286: region groups — one node query, DNS never holds the list
 		// longer than landingRegionWait (only for never-resolved hosts).
 		regions := h.landingServerRegionsFor(ss, landingRegionWait)
+		views := make(map[int64]map[string]interface{}, len(ss))
 		for _, s := range ss {
 			v := h.landingServerAdminView(s, catalog, stats[s.ID])
 			regions[s.ID].apply(v)
+			views[s.ID] = v
 			out = append(out, v)
 		}
+		// Plan 405: IPv6 entries (create choice) and their ⚠ counts.
+		h.landingServerIPv6(views, ss, all, true, 0, nil)
 	} else {
 		counts, err := h.repo.LandingUserNodeCounts(uid)
 		if err != nil {
@@ -605,8 +612,10 @@ func (h *Handler) landingServerList(w http.ResponseWriter, r *http.Request) {
 		// Plan 303 round 3: a native server on a node with 用户专属域名 shows
 		// the user's own name (or nothing yet) — never the main domain.
 		names, _ := h.repo.LoadUserEntryNames([]int64{uid})
+		views := make(map[int64]map[string]interface{}, len(ss))
 		for _, s := range ss {
 			v := h.landingServerUserView(s, catalog, &counts)
+			views[s.ID] = v
 			v["region"] = regions[s.ID].Region
 			if s.NodeID > 0 && !names.Empty() {
 				if uh := names.Resolve(uid, s.NodeID, s.PublicHost); uh.Hidden {
@@ -621,6 +630,8 @@ func (h *Handler) landingServerList(w http.ResponseWriter, r *http.Request) {
 			v["nameFlagAuto"] = regions[s.ID].FlagAuto // plan 406 「自动」 国旗
 			out = append(out, v)
 		}
+		// Plan 405: the IPv6 entry choice (host = the user's own name).
+		h.landingServerIPv6(views, ss, nil, false, uid, names)
 	}
 	response.WriteJSON(w, response.OK(out))
 }
@@ -842,6 +853,9 @@ func (h *Handler) landingNodeList(w http.ResponseWriter, r *http.Request) {
 		out = append(out, view)
 	}
 	h.landingChainViews(out, nodes, data.Servers, catalog)
+	if role == 0 {
+		h.landingNodeIPv6Lost(out, nodes, data.Servers) // plan 405 ⚠
+	}
 	response.WriteJSON(w, response.OK(out))
 }
 func (h *Handler) landingNodeCreate(w http.ResponseWriter, r *http.Request) {
@@ -852,6 +866,8 @@ func (h *Handler) landingNodeCreate(w http.ResponseWriter, r *http.Request) {
 		UserID          int64  `json:"userId"`
 		Name            string `json:"name"`
 		Protocol        string `json:"protocol"`
+		// Plan 405 「入口」: "" / v4 (default) or v6.
+		EntryFamily string `json:"entryFamily"`
 	}
 	if err := landingDecode(r, &req); err != nil {
 		landingError(w, err)
@@ -867,7 +883,7 @@ func (h *Handler) landingNodeCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	// Plan 304: skip ports another program on the machine listens on.
 	h.probeLandingCreate(uid, req.LandingServerID, role == 0)
-	n, err := h.repo.CreateLandingNode(uid, req.LandingServerID, req.Name, req.Protocol, role == 0)
+	n, err := h.repo.CreateLandingNodeEntry(uid, req.LandingServerID, req.Name, req.Protocol, role == 0, req.EntryFamily)
 	if err != nil {
 		landingError(w, err)
 		return

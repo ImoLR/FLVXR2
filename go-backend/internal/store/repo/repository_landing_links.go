@@ -93,17 +93,28 @@ func (r *Repository) LandingNodeLinks(n model.LandingNode) ([]LandingLink, error
 		return l
 	}
 	direct := s.PublicHost
+	// Plan 405: an IPv6-entry node's 直连 uses its node's IPv6 entry (the
+	// IPv4 PublicHost again once the node has none).
+	v6Direct := false
+	if n.EntryIPv6() && landingIPv6Server(s) {
+		e, err := r.LandingIPv6EntryOfNode(s.NodeID)
+		if err != nil {
+			return nil, err
+		}
+		direct, v6Direct, _ = LandingDirectHost(n, s, e)
+	}
 	var withheld []UserEntryHost
 	out := []LandingLink{}
 	if s.NodeID > 0 {
 		// Plan 303: a native landing's 直连 uses the owner's 专属域名.
 		// Round 3: never the main domain — withheld while the name cannot
-		// be handed out.
+		// be handed out. Plan 405: for an IPv6 entry the name of its AAAA
+		// record.
 		names, err := r.LoadUserEntryNames([]int64{n.UserID})
 		if err != nil {
 			return nil, err
 		}
-		if uh := names.ResolveLanding(n.UserID, s.NodeID, n.ID, s.PublicHost); uh.Hidden {
+		if uh := names.ResolveLanding(n.UserID, s.NodeID, n.ID, direct); uh.Hidden {
 			withheld = append(withheld, uh)
 			direct = ""
 		} else if uh.Host != "" {
@@ -111,7 +122,11 @@ func (r *Repository) LandingNodeLinks(n model.LandingNode) ([]LandingLink, error
 		}
 	}
 	if direct != "" {
-		out = append(out, link("直连", "direct", direct, n.Port))
+		l := link("直连", "direct", direct, n.Port)
+		if v6Direct {
+			l.EntryLabel = &EntryLabel{IPv6: true}
+		}
+		out = append(out, l)
 	}
 	var forwards []model.Forward
 	if err := r.db.Where("landing_node_id = ? AND user_id = ?", n.ID, n.UserID).Find(&forwards).Error; err != nil {

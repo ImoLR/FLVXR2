@@ -204,6 +204,23 @@ export function serverAdminAttention(
       Array.from(new Set(old.map(([, section]) => section))),
     );
 
+  // Plan 405 「入口：IPv6」 (not a rule reason → no Telegram mirror): fixed on
+  // the 服务器 page (node IPv6 address / AAAA DDNS), no 设置 section.
+  if ((server.ipv6Lost ?? 0) > 0)
+    add(
+      "ipv6-lost",
+      "error",
+      `IPv6 入口已失效：${server.ipv6Lost} 个 IPv6 入口节点的服务器节点没有 IPv6 地址了，直连暂用 IPv4。请在「服务器」页给这台节点填 IPv6 地址或开 AAAA DDNS`,
+      [],
+    );
+  else if ((server.ipv6Nodes ?? 0) > 0 && server.ipv6Entry?.hasA)
+    add(
+      "ipv6-has-a",
+      "warn",
+      `IPv6 入口域名 ${server.ipv6Entry.host} 也有 IPv4（A）记录，${server.ipv6Nodes} 个 IPv6 入口节点的客户端可能不走 IPv6：请在「服务器」页把节点的 IPv6 地址改成只有 AAAA 记录的域名或 IPv6 地址`,
+      [],
+    );
+
   return pack(reasons);
 }
 

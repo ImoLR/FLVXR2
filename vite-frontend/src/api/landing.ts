@@ -342,6 +342,21 @@ export interface LandingServer {
   region?: string;
   regionAuto?: string;
   regionOverride?: string;
+  /**
+   * plan 405: the node's IPv6 entry (only present when it has one) — the
+   * create dialog offers 「入口：IPv4 / IPv6」. host: admin = the address,
+   * user = their own 专属域名 / address ('' = not ready yet). Admin also gets
+   * domain / aaaaOnly / hasA (⚠: the name also has an A record).
+   */
+  ipv6Entry?: {
+    host: string;
+    domain?: boolean;
+    aaaaOnly?: boolean;
+    hasA?: boolean;
+  };
+  /** plan 405 (admin): IPv6-entry nodes here / of those falling back to IPv4 (⚠). */
+  ipv6Nodes?: number;
+  ipv6Lost?: number;
 }
 /** plan 141: 仅入站 (client connections, like rule 连接数) / 入站+出站 */
 export type LandingConnMode = "total" | "inbound";
@@ -448,6 +463,10 @@ export interface LandingNode {
   chainExternalId?: number;
   chain?: LandingNodeChain;
   chainSupport?: { supported: boolean; reason: string; shared: boolean };
+  /** plan 405: 「入口」 chosen at creation; only IPv6-entry nodes carry it. */
+  entryFamily?: "v6";
+  /** plan 405 (admin): the node has no IPv6 any more → 直连 uses IPv4. */
+  ipv6EntryLost?: boolean;
 }
 export interface LandingNodeChain {
   externalId: number;
@@ -705,6 +724,8 @@ export const createLandingNode = (data: {
   name: string;
   protocol: LandingProtocol;
   userId?: number;
+  /** plan 405: only sent for an IPv6 entry. */
+  entryFamily?: "v6";
 }) => Network.post<LandingNode>("/landing/node/create", data);
 export const updateLandingNode = (node: LandingNode) => {
   const {
