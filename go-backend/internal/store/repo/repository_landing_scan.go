@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -424,6 +425,67 @@ func (r *Repository) GetLandingScanEvent(id int64) (*model.LandingScanEvent, err
 		return nil, err
 	}
 	return &ev, nil
+}
+
+// LandingScanPendingNotice (plan 402) is an open block whose admin Telegram
+// notice has not gone out yet.
+type LandingScanPendingNotice struct {
+	EventID     int64
+	CreatedTime int64
+	LandingScanNotice
+}
+
+// landingScanNoticeBatch bounds one notice pass (a message lists ≤ 10 nodes
+// and counts the rest; the rest is marked with it).
+const landingScanNoticeBatch = 200
+
+// PendingLandingScanNotices (plan 402): open (not lifted) block events
+// recorded since `since` whose notice_at is 0, oldest first.
+func (r *Repository) PendingLandingScanNotices(since time.Time) ([]LandingScanPendingNotice, error) {
+	var rows []model.LandingScanEvent
+	if err := r.db.Where(landingScanOpenBlock+" AND observe = ? AND notice_at = 0 AND created_time >= ?", true, false, since.UnixMilli()).
+		Order("id").Limit(landingScanNoticeBatch).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	ids := []int64{}
+	seen := map[int64]bool{}
+	for _, ev := range rows {
+		if !seen[ev.LandingServerID] {
+			seen[ev.LandingServerID] = true
+			ids = append(ids, ev.LandingServerID)
+		}
+	}
+	var servers []model.LandingServer
+	if err := r.db.Select("id", "name").Where("id IN ?", ids).Find(&servers).Error; err != nil {
+		return nil, err
+	}
+	names := map[int64]string{}
+	for _, s := range servers {
+		names[s.ID] = s.Name
+	}
+	out := make([]LandingScanPendingNotice, 0, len(rows))
+	for _, ev := range rows {
+		server := names[ev.LandingServerID]
+		if server == "" {
+			server = "#" + strconv.FormatInt(ev.LandingServerID, 10)
+		}
+		block := LandingScanBlock{Type: ev.Type, Count: ev.Count, Port: ev.Port, Host: ev.Host, WindowS: ev.WindowS, At: ev.HitAt, Seq: ev.Seq}
+		out = append(out, LandingScanPendingNotice{EventID: ev.ID, CreatedTime: ev.CreatedTime, LandingScanNotice: LandingScanNotice{
+			ServerID: ev.LandingServerID, ServerName: server, NodeID: ev.LandingNodeID, NodeName: ev.NodeName, UserID: ev.UserID, Block: block,
+		}})
+	}
+	return out, nil
+}
+
+// MarkLandingScanNoticed (plan 402) records that the admin was told.
+func (r *Repository) MarkLandingScanNoticed(ids []int64, at time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return r.db.Model(&model.LandingScanEvent{}).Where("id IN ? AND notice_at = 0", ids).Update("notice_at", at.UnixMilli()).Error
 }
 
 // LandingScanUserBlock (plan 205) is the scan block that keeps a user from

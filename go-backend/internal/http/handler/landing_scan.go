@@ -40,14 +40,12 @@ type landingScanReport struct {
 	FloodPeaks []repo.LandingFloodPeak `json:"flood_peaks"`
 }
 
-// landingScanNotifier rate-limits the admin Telegram notices: at most one
-// message per minute; disables arriving meanwhile go into the next message.
-// Plan 330: the 仅告警 notifier also keeps one line per node per hour
-// (lastNode) and counts flood blocks for the header (floods).
+// landingScanNotifier rate-limits the plan-330 仅告警 Telegram notices: at
+// most one message per minute, one line per node per hour (lastNode). Block
+// notices go through the plan-402 outbox instead (landing_scan_notice.go).
 type landingScanNotifier struct {
 	mu       sync.Mutex
 	pending  []string
-	floods   int
 	last     time.Time
 	timer    *time.Timer
 	lastNode map[int64]time.Time
@@ -166,13 +164,28 @@ func (h *Handler) recordNativeScan(s *model.LandingServer, rep *landingScanRepor
 		h.notifyLandingFlood(observed, now)
 	}
 	if len(notices) > 0 {
-		h.notifyLandingScan(notices)
-		// Forwards using a disabled node pause like for any disabled node
-		// (asynchronously: the policy pass syncs servers itself).
-		h.egressSyncWG.Add(1)
+		h.logLandingScanBlocks(notices)
+		// Plan 402 (user 2026-12-06 ~17:00 TW: handle first, then tell TG):
+		// the node is already disabled (RecordLandingScanReport) and the agent
+		// gets the seen mark with this sync; the forwards using it pause right
+		// now, and the admin Telegram notice follows once the pause pass is
+		// done (or after scanNoticePauseWait at most), through the outbox.
+		paused := make(chan struct{})
+		h.egressSyncWG.Add(2)
 		go func() {
 			defer h.egressSyncWG.Done()
+			defer close(paused)
 			h.reconcileLandingPolicy(time.Now())
+		}()
+		go func() {
+			defer h.egressSyncWG.Done()
+			t := time.NewTimer(scanNoticePauseWait)
+			defer t.Stop()
+			select {
+			case <-paused:
+			case <-t.C:
+			}
+			h.notifyScanBlocks()
 		}()
 	}
 	return advanced
@@ -195,30 +208,12 @@ func (h *Handler) onLandingScan(nodeID int64) {
 	}()
 }
 
-// notifyLandingScan logs one line per disabled node and queues the admin
-// Telegram notice (only when a bot token and a chat are set).
-func (h *Handler) notifyLandingScan(notices []repo.LandingScanNotice) {
-	userIDs := make([]int64, 0, len(notices))
+// logLandingScanBlocks logs one line per disabled node (the admin Telegram
+// notice goes through the plan-402 outbox, landing_scan_notice.go).
+func (h *Handler) logLandingScanBlocks(notices []repo.LandingScanNotice) {
 	for _, n := range notices {
-		userIDs = append(userIDs, n.UserID)
+		log.Printf("[landing-scan] node=%d server=%d user=%d disabled: %s", n.NodeID, n.ServerID, n.UserID, n.Block.Reason())
 	}
-	names, _ := h.repo.UserNamesByIDs(userIDs)
-	lines := []string{}
-	floods := 0
-	for _, n := range notices {
-		reason := n.Block.Reason()
-		log.Printf("[landing-scan] node=%d server=%d user=%d disabled: %s", n.NodeID, n.ServerID, n.UserID, reason)
-		if n.Block.Type == landingegress.ScanFlood {
-			floods++
-		}
-		lines = append(lines, landingScanNoticeLine(n, names))
-	}
-	st := &h.landingScanNote
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	st.pending = append(st.pending, lines...)
-	st.floods += floods
-	h.scheduleScanNotice(st, h.flushLandingScanNotice)
 }
 
 // landingScanNoticeLine: 「· 节点（用户 x，服务器 y）\n  原因，时间」.
@@ -242,22 +237,6 @@ func (h *Handler) scheduleScanNotice(st *landingScanNotifier, flush func()) {
 	}
 	// Not tracked by egressSyncWG: a waiting notice must not hold syncs up.
 	st.timer = time.AfterFunc(wait, flush)
-}
-
-func (h *Handler) flushLandingScanNotice() {
-	st := &h.landingScanNote
-	st.mu.Lock()
-	lines, floods := st.pending, st.floods
-	st.pending, st.floods, st.timer, st.last = nil, 0, nil, time.Now()
-	st.mu.Unlock()
-	if len(lines) == 0 {
-		return
-	}
-	text := landingScanNoticeText(lines)
-	if floods > 0 {
-		text = landingScanFloodBlockText(lines)
-	}
-	h.sendScanNotice(text)
 }
 
 // notifyLandingFlood (plan 330) logs each 仅告警 notice and queues one
