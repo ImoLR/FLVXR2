@@ -165,15 +165,27 @@ func (h *Handler) recordNativeScan(s *model.LandingServer, rep *landingScanRepor
 	}
 	if len(notices) > 0 {
 		h.logLandingScanBlocks(notices)
-		// Plan 402: the admin is told first (bounded, retried until sent),
-		// then the forwards pause and the agent gets the seen mark.
-		h.notifyScanBlocks()
-		// Forwards using a disabled node pause like for any disabled node
-		// (asynchronously: the policy pass syncs servers itself).
-		h.egressSyncWG.Add(1)
+		// Plan 402 (user 2026-12-06 ~17:00 TW: handle first, then tell TG):
+		// the node is already disabled (RecordLandingScanReport) and the agent
+		// gets the seen mark with this sync; the forwards using it pause right
+		// now, and the admin Telegram notice follows once the pause pass is
+		// done (or after scanNoticePauseWait at most), through the outbox.
+		paused := make(chan struct{})
+		h.egressSyncWG.Add(2)
 		go func() {
 			defer h.egressSyncWG.Done()
+			defer close(paused)
 			h.reconcileLandingPolicy(time.Now())
+		}()
+		go func() {
+			defer h.egressSyncWG.Done()
+			t := time.NewTimer(scanNoticePauseWait)
+			defer t.Stop()
+			select {
+			case <-paused:
+			case <-t.C:
+			}
+			h.notifyScanBlocks()
 		}()
 	}
 	return advanced

@@ -18,8 +18,11 @@ import (
 // the admin Telegram notice of a node disabled by 禁止端口扫描 / 单目标洪水 is
 // never lost. The block events are the outbox (landing_scan_event.notice_at
 // = 0 until the notice went out):
-//   - a new block is told at once, synchronously and bounded (before the
-//     forwards pause and before the agent gets the seen mark);
+//   - user correction 2026-12-06 ~17:00 TW 「优先处理了，然后后面要通知一下
+//     TG」: the block is handled first (node disabled, agent seen mark,
+//     forwards paused at once), then the notice is sent — right after the
+//     pause pass, or after scanNoticePauseWait if that pass is slow; the TG
+//     send never delays the block;
 //   - a failed send is logged at warn and retried (scanNoticeBackoff), and the
 //     5-minute rule-alert pass re-checks (panel restarts, a bot bound later);
 //   - only open blocks of the last day are (re)sent; a late one says 「补发」.
@@ -32,6 +35,10 @@ const (
 	// scanNoticeLate: a notice sent this long after the block says 「补发」.
 	scanNoticeLate = 2 * time.Minute
 )
+
+// scanNoticePauseWait: the longest a block notice waits for the forwards
+// pause pass (a slow or stuck agent push never holds the notice back).
+var scanNoticePauseWait = 10 * time.Second
 
 // scanNoticeBackoff: retry delays after a failed send (the last one repeats).
 var scanNoticeBackoff = []time.Duration{15 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
@@ -109,7 +116,7 @@ func (h *Handler) sendScanBlockNotices(now time.Time) error {
 	if err := h.repo.MarkLandingScanNoticed(ids, time.Now()); err != nil {
 		log.Printf("[landing-scan] WARN admin notice sent but not marked (may repeat): %v", err)
 	}
-	log.Printf("[landing-scan] admin Telegram notice sent: %d disabled node(s)", len(pending))
+	log.Printf("[landing-scan] admin Telegram notice sent: %d disabled node(s): %q", len(pending), text)
 	return nil
 }
 

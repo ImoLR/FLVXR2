@@ -262,12 +262,35 @@ func TestLandingScanFloodFlow(t *testing.T) {
 	mu.Lock()
 	hits = []map[string]any{{"id": 4, "inbound_tag": "flvxl-4", "type": "flood", "count": 300, "port": 8443, "host": "198.51.100.20", "window_s": 20, "at": time.Now().UTC().Format(time.RFC3339), "seq": seq + 7}}
 	mu.Unlock()
-	sync()
+	// Plan 402 order (user 12-06 ~17:00 TW): block first, TG after. The
+	// pause pass is held (another pass owns the policy lock): the node is
+	// disabled at once, the notice waits for the pause pass, and a stuck
+	// pass never holds it back longer than scanNoticePauseWait.
+	oldWait := scanNoticePauseWait
+	scanNoticePauseWait = 400 * time.Millisecond
+	e.h.landingPolicyMu.Lock()
+	if _, err := e.h.syncLandingServer(1); err != nil {
+		e.h.landingPolicyMu.Unlock()
+		t.Fatal(err)
+	}
 	n, _ := e.r.GetLandingNode(4)
 	if n.Status != "disabled" || n.ScanBlockedAt == 0 {
-		t.Fatalf("flood block did not disable %+v", n)
+		e.h.landingPolicyMu.Unlock()
+		t.Fatalf("flood block did not disable at once %+v", n)
 	}
-	// Plan 402: the admin notice went out inside the sync (no waiting), once.
+	if c := len(fake.Calls("sendMessage")); c != 0 {
+		e.h.landingPolicyMu.Unlock()
+		t.Fatalf("TG sent before the pause pass: %d", c)
+	}
+	if c := len(fake.WaitCalls("sendMessage", 1, 3*time.Second)); c != 1 {
+		e.h.landingPolicyMu.Unlock()
+		t.Fatalf("notice held back by a stuck pause pass: %d", c)
+	}
+	e.h.landingPolicyMu.Unlock()
+	e.h.egressSyncWG.Wait()
+	scanNoticePauseWait = oldWait
+	// Plan 402: the admin notice went out after the pause pass (sync waits
+	// for both), once.
 	told := 0
 	for _, c := range fake.Calls("sendMessage") {
 		if text := c.Str("text"); strings.HasPrefix(text, "⚠️ 落地节点因「禁止端口扫描」规则已被禁用\n· ") {
