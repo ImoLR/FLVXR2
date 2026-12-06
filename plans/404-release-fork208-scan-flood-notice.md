@@ -14,7 +14,9 @@ Schema: only +1 column `landing_scan_event.notice_at` (bigint, default 0, AutoMi
 - [x] Gates: go vet, SQLite `go test ./...`, PG handler / repo / contract `-timeout 60m`
       (12-06 17:45 TW: vet 0; SQLite 30/30 ok; PG handler 907 s / repo 1404 s / contract 1474 s ok — no flake;
       logs runs/release-fork208-402/gates/)
-- [ ] Tag + CI Build Check + Build and Push Images green; release Latest, 10 assets, PINNED_VERSION / REPO, gost sha256
+- [x] Tag + CI Build Check + Build and Push Images green; release Latest, 10 assets, PINNED_VERSION / REPO, gost sha256
+      (tag → 4150077a; CI 47634827035 + Images 47634828955 green first try 18:04 TW; Latest; 10 assets = fork.207 set;
+      PINNED 3.0.27-fork.208, REPO ImoLR/FLVXR2; gost amd64/arm64 sha256 ok)
 - [ ] Swap window: after `runs/agent-zombie-fix-399/final.md` exists and before 01:30 TW (else after the night OTA)
 - [ ] Pre-swap baseline (state, 利群 tables, schema, subs via CF, 5-forward diagnose)
 - [ ] Panel swap fork.207 → fork.208 (`runs/release-fork208-402/work/deploy-208.sh`), rollback dir pre-fork208-*,
