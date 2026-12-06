@@ -69,7 +69,14 @@ choice only at creation (no edit field — to switch, delete and recreate); no s
       forwards identical (Tcscloud Seednet revision +2 = startup re-push), 利群 only report tables, subs via CF 156/156
       byte-identical (last_pull restored on 12), 18 forwards diag same as before (#659 0/3 before and after), admin
       server list: only Bestvm DE 9929 gets `ipv6Entry` (bestvm-de-v6), no node view has a new key
-- [ ] 马年 DDNS AAAA `boilhinet2-v6.imgamer.top` (extra, source auto) → synced, resolves to live v6
+- [x] 马年 DDNS 22:23:20 TW (`work/ddns62.py`: node-edit payload captured from the prod UI with every write aborted,
+      + AAAA 附加入口 `boilhinet2-v6.imgamer.top`, source 自动): synced in 2 s, CF AAAA 2001:b011:9801:10b2:be24:11ff:fed1:2032
+      (TTL 120, unproxied, comment FLVX DDNS; no A record), authoritative + 1.1.1.1 + 8.8.8.8 answer the live v6. Node 62:
+      only extra_ips + updated_time changed (panel_ip_family prefer_ipv4, server_ip / v4 / v6 unchanged); A record only sync
+      timestamps. Existing names rm2yg3j / sttrdgn / pmvcg5f unchanged (→ boilhinet2); plan 305 added ztcqqvr (92),
+      tqufqxs (93), uidwxzs (94) → boilhinet2-v6, ready. Server 14 revision 121 → 121, Core PID 80245 + agent PID
+      unchanged, 10 ports listening, 12 马年 node links identical, subs via CF 156/156 identical, 12311 / 10018 / 30000
+      open over v4 and v6. Prod (read-only, user 94): create dialog offers IPv6 = uidwxzs.imgamer.top (shots in gallery)
 - [x] ~~Real v6 node + E2E~~ — coordinator note 12-06: the user creates the IPv6 node himself; no landing node
       is created on 马年 by this task (ops = release + AAAA DDNS + existing 马年 links / subs unchanged)
-- [ ] RELEASE-LEDGER, memory, plan complete
+- [x] RELEASE-LEDGER, memory, plan complete
