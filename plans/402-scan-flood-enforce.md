@@ -44,9 +44,14 @@ change (the agent's 10 s landing loop stays as is; the 1–2 s scan-read idea is
 - [x] TG channel check on prod (panel `config/tgbot/test`, same bot / chat / send code as the block notice): sent=1
 - [x] Prod settings: 12-06 ~16:00 TW flood 200 → **300 / 10 s**, mode stays **仅告警** (observe) until fork.208 is live
 - [x] Order reversed per user correction (block first, TG after the pause pass, ≤ 10 s cap) + test
-- [ ] After the fork.208 swap: `docker logs flvx-svc-backend 2>&1 | grep -c "landing-scan\] WARN"` → 0; floodMode → 直接禁用
-- [ ] E2E on an admin test landing node on Fachost seednet 黑五 (runs/scan-flood-enforce-402/work/e2e.py:
-      TG → disabled → ⚠ → event → 解除禁用), cleanup
+- [x] After the fork.208 swap: `docker logs flvx-svc-backend 2>&1 | grep -c "landing-scan\] WARN"` → 0; floodMode → 直接禁用
+      (fork.208 live 12-06 21:04:57 TW; WARN 0; floodMode observe → block 21:20:35 TW, 300 / 10 s unchanged;
+      snapshots runs/release-fork208-402/work/scan-before-flip.json / scan-after-flip.json)
+- [x] E2E on an admin test landing node on Fachost seednet 黑五 (runs/scan-flood-enforce-402/work/e2e.py:
+      TG → disabled → ⚠ → event → 解除禁用), cleanup — 12-06 21:21 TW (runs/release-fork208-402-r2/e2e/):
+      burst 400 dials → Core block 21:21:15.013 (count 300) → panel disabled 21:21:17.623 → TG sent 21:21:17.957
+      (+0.33 s after the block, +2.9 s after Core); red 「因单目标洪水已禁用」 + ⚠; event row notice_at set;
+      解除禁用 → dial works again after 1.61 s; test node / listener / xray removed
 - [x] Memory + MEMORY.md
 
 ## Data-plane gap (measured from code, not changed)
