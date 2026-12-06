@@ -46,9 +46,15 @@ choice only at creation (no edit field — to switch, delete and recreate); no s
 - [x] Frontend: create dialog choice (desktop + H5), v6 tag on node rows, ⚠ reasons, types
 - [x] Backend tests: no-v6 server unchanged, v6 link host (literal / AAAA domain / 专属域名), fallback,
       sub AAAAOnly + EntryDomain, create refused without IPv6, API keys absent for v4
-- [ ] Gates: vet 0, SQLite full, PG handler/repo/contract (-timeout 60m), tsc 0, eslint 0, build ok
-- [ ] Lab panel on a prod-DB copy: screenshots desktop + 390 px (create with / without v6, link dialog)
-      → :8791/landing-ipv6-405/; subs-identical check fork.208 vs 405 on the copy
+- [x] Gates (f1ff38b6 + 70221426): vet 0; SQLite `go test ./...` 30/30 ok; PG `-timeout 60m` repo 1395 s ok,
+      contract 1457 s ok, handler: all ok except `TestScanBlockNoticeNeverLost` (plan-402 TG test; DB mark races the
+      fake Telegram's call record under parallel load) — passes 5/5 alone on this branch AND on the unmodified fork.208
+      tree (pre-existing flake, code untouched here); tsc 0, eslint 0 (changed files), `npm run build` ok
+- [x] Lab panel on a prod-DB copy: screenshots desktop + 390 px (create with / without v6, link dialog)
+      → :8791/landing-ipv6-405/ (17 files); subs-identical check fork.208 vs 405 on the copy (`work/subcmp-inner.sh`):
+      asis 96/96 renders SAME, API 71/71 SAME (only new key: admin `ipv6Entry` on Bestvm DE 9929); with the 马年 AAAA
+      simulated: 96/96 SAME, 71/71 SAME (new keys only on servers 14 / 20). Node-62 edit payload captured from the UI
+      and replayed on the copy: only `updated_time` changes
 - [ ] Release: wait for no other release/OTA worker, rebase on prod fork, tag next fork, CI + assets
 - [ ] Prod: backup + prune, swap, health, subs identical, node state
 - [ ] 马年 DDNS AAAA `boilhinet2-v6.imgamer.top` (extra, source auto) → synced, resolves to live v6
