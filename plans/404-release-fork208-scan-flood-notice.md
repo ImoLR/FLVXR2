@@ -11,7 +11,9 @@ Schema: only +1 column `landing_scan_event.notice_at` (bigint, default 0, AutoMi
 ## Checklist
 
 - [x] Order fix on the 402 branch (block / pause first, TG after the pause pass, ≤ 10 s cap) + test
-- [ ] Gates: go vet, SQLite `go test ./...`, PG handler / repo / contract `-timeout 60m`
+- [x] Gates: go vet, SQLite `go test ./...`, PG handler / repo / contract `-timeout 60m`
+      (12-06 17:45 TW: vet 0; SQLite 30/30 ok; PG handler 907 s / repo 1404 s / contract 1474 s ok — no flake;
+      logs runs/release-fork208-402/gates/)
 - [ ] Tag + CI Build Check + Build and Push Images green; release Latest, 10 assets, PINNED_VERSION / REPO, gost sha256
 - [ ] Swap window: after `runs/agent-zombie-fix-399/final.md` exists and before 01:30 TW (else after the night OTA)
 - [ ] Pre-swap baseline (state, 利群 tables, schema, subs via CF, 5-forward diagnose)
