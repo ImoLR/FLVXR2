@@ -59,9 +59,34 @@ often copy a single node link instead of the subscription.
       forward_link inherits; invalid code rejected; other user's node rejected)
 - [x] Frontend: flag control component (checkbox + flag button + inline picker), create dialog, 「节点国旗」 edit dialog + action
       button, flag before the name in 「我的节点」 (desktop card + H5 row)
-- [ ] Gates: vet 0; SQLite + PG (-timeout 60m) handler / repo / contract; tsc 0; eslint 0; build ok
-- [ ] Lab on a prod-DB copy + screenshots (desktop + 390 px, DSF 1) + gallery `/root/mmwx-preview/landing-flag-406/`
+- [x] Gates: vet 0; SQLite + PG (-timeout 60m) handler / repo / contract; tsc 0; eslint 0; build ok
+- [x] Lab on a prod-DB copy + screenshots (desktop + 390 px, DSF 1) + gallery `/root/mmwx-preview/landing-flag-406/`
 - [ ] Merge check against 405 (`git merge-tree`), push branch, delete DB copy, summary
 
-## Merge points with 405 (feature/3.0.27-405-landing-ipv6-entry)
-(filled in after the merge check)
+## Results
+- Gates (run dir `/root/flvx-workers/runs/landing-name-flag-406/work`): tsc 0, eslint 0 (changed files), `npm run build` ok,
+  `go vet ./...` 0, SQLite `go test ./...` all ok after one fix (the plan 132 admin field-set contract
+  `TestLandingUserServerViewContract` lists every admin server-view key, so it needed `nameFlagAuto` — caused by this change,
+  not pre-existing; contract package rerun 268 s ok), PG `-timeout 60m`: handler ok (1021 s), repo ok (1541 s), contract — same
+  single field-set failure (compiled before the fix), rerun of it + the 406 / node-name contracts on SQLite + PG ok.
+- Prod-DB copy (lab, `unshare -n`, prod data 12-06 19:46 TW): fork.208 binary (6cdad2ef, built fresh) vs 406 with every flag off —
+  12 subs × 6 formats = 72 renders (all HTTP 200), 41 nodes' links, node / server lists (new keys stripped): **117/117
+  byte-identical**. Then ns-halifa set 267 / 268 to 自动 in the UI: only his sub 42 and those two nodes' links changed, and only by
+  「🇹🇼 」 before the names (Clash checked as YAML data: the emoji makes the encoder quote / escape the name); every other
+  user's sub unchanged. Sub 42 names: 「🇹🇼 沪台iplc转发 · Leikwanhost 沪台IPLC」, 「🇹🇼 Dmit 转发 · Dmit Nathan」,
+  「🇹🇼 Boil Hinet vless直连（直连）」.
+- Screenshots (DSF 1, desktop 1440×900 + phone 390×844, real accounts): http://104.145.236.29:8791/landing-flag-406/ — 改前,
+  existing nodes off, create default / picker / search / manual / unticked, server without region (shared 158, admin), edit
+  dialog, list with flags, link dialog (lab-made node, no real secrets), sub 42 before / after (credentials masked).
+- Round 2 of the UI: the theme styles every input as its own box, so the control moved from inside the input to its left.
+
+## Merge points with 405 (feature/3.0.27-405-landing-ipv6-entry @ 796f67d3)
+`git merge-tree` of this branch and 405: **no conflicts**. The merged tree (local only, not pushed) passes `go vet`, the 406 + 405
+tests (`NameFlag|LandingFlag|IPv6|…` incl. the list query-count and sub tests), tsc and eslint. Spots both branches touch, kept
+apart on purpose: `create-node.tsx` (406: name input → `NameFlagField`, `nameFlag` state / request field; 405: 入口 select after
+the protocol, `entryFamily`), `landing.go` create (406: `nameFlag` field first in the request struct, flag set after create; 405:
+`entryFamily`, `CreateLandingNodeEntry`), `landingServerList` user loop (406: one line before `out = append`), `api/landing.ts`
+(type fields placed 3+ lines away from 405's), `repository_sub_link.go` (406 flags the landing names before the loops; 405
+changes the 直连 host block), `repository_landing_links.go` (406 flags the node right after loading the server; 405 the direct
+host), `model/landing.go` (406 field after `ChainExternalID`; 405 before `CreatedTime`). A release merging both: take both
+sides; the 405 IPv6 直连 and the 406 flag compose (flag is only the name).
