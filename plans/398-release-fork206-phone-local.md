@@ -26,16 +26,18 @@ business nodes (latency + speed must not change), then upgrade what needs upgrad
 - [x] 利群入口: 百度云广州 05:55 + 阿里广州 05:57 TW agent → fork.206 (back in 9–10 s, every 利群 service PID unchanged)
       + 395 前置 -warmms (backups /root/backup-20261206-055645-warm-ms, /root/backup-20261206-055807-warm-ms; only the test
       front restarted); warm stats in the host reports (7 / 4 forwards).
-- [ ] 9 business entries → fork.206 agent, idle-first, one at a time, before/after per host — 8/9 done 06:12–07:32 TW;
-      Mkcloud 沪日ixp 440 busy (24–39 KB/s avg) → idle re-checks until ~12:00 TW, else the 12-07 02:00–06:00 window.
+- [x] 9 business entries → fork.206 agent, idle-first, one at a time, before/after per host — 8/9 done 06:12–07:32 TW.
+- [ ] **Mkcloud 沪日ixp 440 预售版 still fork.188**: busy at all 13 idle re-checks 07:34–12:01 TW (avg 24–141 KB/s) →
+      12-07 02:00–06:00 TW window (panel OTA works there: 0 tcpkill zombies, tasks 10; recipe work/host206.sh 23 —
+      re-create its `audit-206-e23` speed forward on tunnel 39 → L211 + xray first, both were removed at the clean stop).
 - [x] App 1.0.13-panel private prerelease (ImoLR/leikwan-local-bridge v1.0.13-panel → 0072094, APK sha256 15045b96…5252a
       verified after upload); /root/.cache/leikwan-android-build + android / front source worktrees removed (pushed).
 - [x] E2E proof with the admin's own forward (phone simulator fpa1lab, admin device): 8 capable entries opened their phone
       port (Datawave HK 2 10002, AWS HK 10020, others 10000; state ok); 127.0.0.1:31712 → Datawave HK 2 → admin SS landing:
       first byte median 515 ms vs direct 748 ms from the dev box (US); simulator stopped, device row deleted → all phone
       listeners closed again by 07:42 TW.
-- [ ] Temp `audit-206-*` forwards deleted (all but e23, kept for its OTA check); xray client removed from the done hosts.
-- [ ] Ledger / memory / worktrees.
+- [x] All temp `audit-206-*` forwards deleted (verify: none left); xray client + case files removed from every host / the run dir.
+- [x] Ledger / memory (fork-release-and-deploy, new phone-local-warm, leikwan-diagnose, MEMORY.md) / worktrees flvxx-395/396/205 removed; prod DB copies deleted.
 
 ## Business-entry results (latency ms, download Mbps)
 
