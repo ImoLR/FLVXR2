@@ -28,6 +28,26 @@ often copy a single node link instead of the subscription.
   never reaches a Core).
 - Validation: `nameFlag` must be off / auto / a code in REGION_CODES (Go mirror of `vite-frontend/src/utils/region.ts`); users
   only on their own nodes (`landingOwnedNode`).
+- A rule inherits its landing node's flag region even when the node's own name already starts with a typed flag (each name is
+  checked on its own: no double flag on any name).
+- Not flagged (out of scope, unchanged): nodes made implicitly by a forward create with only `landingServerId`
+  (`ReuseOrCreateLandingNode`, API path, stays off), 利群 rules landing on a panel node (their own names), line-chain forwards,
+  外部节点 / external forwards, sub sources.
+- Changing the flag purges the owner's cached subscription renders (like the plan 256 external-node rename), so the next pull
+  shows the new names; the stored name and the Core config never change.
+- Cost: list views get the server's node region from the existing server query (`LandingNodeListData` join, no extra query —
+  the plan 139 query-count test stays at 9); subscriptions / links run one `node.region` query only when a node uses 自动.
+
+## Files
+- Backend: `model/landing.go` (column), `repo/repository_landing_flag.go` (new: normalize / auto / emoji / no-double / batched
+  regions / set), `repo/repository_landing_links.go` (flagged copy of the node), `repo/repository_sub_link.go` (landing names +
+  rule BaseName), `repo/repository_landing_target.go` (FlagAutos on the list query), `handler/landing.go` (create, views, user
+  server list, route), `handler/landing_region.go` (server views `nameFlagAuto`), `handler/landing_flag.go` (new: view helper +
+  `/landing/node/flag`).
+- Frontend: `pages/landing/name-flag.tsx` (new: `NameFlagField`, picker, `NodeFlagDialog`, `flaggedName`),
+  `pages/landing/create-node.tsx` (name input → `NameFlagField`, `nameFlag` sent), `pages/landing.tsx` (「国旗」 button, dialog,
+  flag before the name), `api/landing.ts` (types + `setLandingNodeFlag`).
+- Tests: `repo/repository_landing_flag_test.go`, `handler/landing_flag_test.go`, `tests/contract/landing_name_flag_contract_test.go`.
 
 ## Tasks
 - [x] Backend model + repo helpers (normalize, auto region, effective region, FlagName, batched regions)

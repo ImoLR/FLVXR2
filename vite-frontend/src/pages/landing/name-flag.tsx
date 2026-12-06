@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, Flag, Search } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { ChevronDown, Flag } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { LandingNode, setLandingNodeFlag } from "@/api/landing";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Checkbox } from "@/shadcn-bridge/heroui/checkbox";
 import { Input } from "@/shadcn-bridge/heroui/input";
@@ -136,8 +137,6 @@ function FlagPicker({
       <Input
         aria-label="搜索国家或地区"
         placeholder="搜索国家或地区（中文或代码）"
-        size="sm"
-        startContent={<Search size={14} />}
         value={query}
         variant="bordered"
         onChange={(event) => setQuery(event.target.value)}
@@ -216,9 +215,10 @@ export function NameFlagField({
       : !code
         ? "这台服务器没有地区，自动不加国旗；可以点国旗手动选一个"
         : `链接和订阅里显示「${regionFlag(shown || code)} ${trimmed || "节点名称"}」${mode === NAME_FLAG_AUTO ? `（自动：服务器在${regionName(code)}）` : ""}`;
+  const id = useId();
   const control = (
     <span
-      className="flex items-center gap-1"
+      className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-divider px-2"
       data-name-flag-control={on ? mode : NAME_FLAG_OFF}
     >
       <Checkbox
@@ -255,19 +255,27 @@ export function NameFlagField({
   );
 
   return (
-    <div className="space-y-2" data-name-flag-field="">
-      <Input
-        errorMessage={errorMessage}
-        isInvalid={isInvalid}
-        label={label}
-        placeholder={placeholder}
-        readOnly={readOnly}
-        startContent={control}
-        title={readOnly ? "这里只改国旗，名字不变" : undefined}
-        value={name}
-        variant="bordered"
-        onChange={(event) => onNameChange?.(event.target.value)}
-      />
+    <div className="w-full space-y-1.5" data-name-flag-field="">
+      <Label htmlFor={id}>{label}</Label>
+      {/* The control sits left of the unchanged name input. */}
+      <div className="flex items-center gap-2">
+        {control}
+        <div className="min-w-0 flex-1">
+          <Input
+            id={id}
+            isInvalid={isInvalid}
+            placeholder={placeholder}
+            readOnly={readOnly}
+            title={readOnly ? "这里只改国旗，名字不变" : undefined}
+            value={name}
+            variant="bordered"
+            onChange={(event) => onNameChange?.(event.target.value)}
+          />
+        </div>
+      </div>
+      {isInvalid && errorMessage ? (
+        <p className="text-xs text-danger">{errorMessage}</p>
+      ) : null}
       {open && on && (
         <FlagPicker
           auto={auto}

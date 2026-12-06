@@ -37,7 +37,9 @@ var landingAdminServerKeysNative = []string{"anytlsServerName", "availableUntil"
 	"realityRisk",
 	// Plan 316: 屏蔽本机厂商官网 — VPS 厂商 (key, switch, SNI agent, choices), admin only.
 	// Plan 318: no suggestion any more.
-	"vendor", "vendorOn", "vendorOptions", "vendorSni"}
+	"vendor", "vendorOn", "vendorOptions", "vendorSni",
+	// Plan 406: what 「自动」 国旗 means for nodes on the server ('' = none).
+	"nameFlagAuto"}
 
 // Plan 211: shared servers also carry the 妙妙屋 share cap (read-only).
 var landingAdminServerKeysShared = append([]string{"busyPortCount", "shareMaxConnections", "sharedAvailable", "sharedCaps", "sharedNotice"}, landingAdminServerKeysNative...)
@@ -139,7 +141,7 @@ func TestLandingUserServerViewContract(t *testing.T) {
 
 			userForbidden := []string{"realityMode", "realityProbe", "realityPins", "realityProbeError", "realityProbeStats", "realityTrialRule", "connections", "billedBytes", "usedBytes", "maxConnections", "defaultMaxConnections", "defaultMaxOnlineIps", "defaultTrafficLimitBytes", "defaultUserQuotaBytes", "busyPortCount", "sharedSyncError", "sharedNotice", "sharedLastSyncAt", "sharedPushedRevision", "sharedAppliedRevision", "coreMemoryMb", "coreCpuPercent", "remoteServerId", "userGroupIds", "directUserCount", "chainNodeCount", "chainOnly", "egress", "routeProfileId", "egressState", "egressError", "regionAuto", "regionOverride", "vendor", "vendorName", "vendorOn", "vendorOptions", "vendorSni", "vendorSuggest", "vendorFromNode", "vendorKeys", "vendorNodeName", "vendorOther", "vendorDomains"}
 			// Plan 286 round 2: users get the effective region (可用落地 region groups).
-			userKept := []string{"id", "name", "source", "status", "online", "protocols", "protocolFilterFeatures", "flowType", "trafficRatio", "availableUntil", "egressLabel", "nodeCount", "myRemaining", "maxNodesPerUser", "vlessEncAvailable", "region"}
+			userKept := []string{"id", "name", "source", "status", "online", "protocols", "protocolFilterFeatures", "flowType", "trafficRatio", "availableUntil", "egressLabel", "nodeCount", "myRemaining", "maxNodesPerUser", "vlessEncAvailable", "region", "nameFlagAuto"}
 			checkUser := func(v map[string]interface{}, nodeCount, remaining float64) {
 				t.Helper()
 				for _, k := range userForbidden {
