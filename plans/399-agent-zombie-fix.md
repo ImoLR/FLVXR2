@@ -49,7 +49,9 @@ Leikwanhost 沪台IPLC and vmsilo 沪港, owned by the 救命版 `flux_agent` (o
       agent build ok; frontend tsc 0, eslint 0 on new files (node.tsx 7 errors = same 7 on fork.206), build ok.
       Note: landing tests need a short TMPDIR (unix socket path ≤ 108 bytes) — a long run-dir TMPDIR fails 13 tests
       with `bind: invalid argument`, not a code issue.
-- [ ] Release fork.207 (plan 400), panel swap, fleet OTA (idle-first), night list
+- [x] Release fork.207 (plan 400), panel swap 16:07 TW, fleet OTA idle-first (29 agents by 20:23 TW), night list
+- [x] Backend audit follow-up → plan 403 (tini as PID 1 in the panel image + outbound timeouts + health checker prune), branch
+      fix/3.0.27-403-panel-init-timeouts, gates green, 待发布
 
 ## Audit findings not changed (and why)
 
@@ -60,5 +62,7 @@ Leikwanhost 沪台IPLC and vmsilo 沪港, owned by the 救命版 `flux_agent` (o
 - Backend ws `forwardMetrics` keyed by the agent's NodeID (always 0): ~350 B per nft forward ever seen;
   fixing it changes multi-node totals → separate plan if wanted.
 - Backend `tunnelRuntimeLocks` sync.Map never shrinks: ~120 B per tunnel id ever locked (tens per week).
-- Backend health checker keeps results of deleted monitors; 利群 client refuses after 128 token changes since
-  the last panel restart (every release restarts it); login per-user bucket key = full username (capped 10k).
+- Backend health checker kept results of deleted monitors → fixed in plan 403. 利群 client refuses after 128 token
+  changes since the last panel restart (every release restarts it); login per-user bucket key = full username (capped 10k).
+- Backend container: paneld is PID 1 without an init → orphans (health-check wget killed by Docker) would stay zombie
+  (0 in prod 12-06) → plan 403 adds tini.
