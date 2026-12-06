@@ -500,6 +500,12 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 	for _, id := range landingIDs {
 		want[id] = true
 	}
+	// Plan 405: IPv6 entries of the servers of IPv6-entry nodes (no query
+	// without such a node).
+	v6Entries, err := r.landingIPv6EntriesFor(landings, servers)
+	if err != nil {
+		return nil, err
+	}
 	for i := range landings {
 		n := &landings[i]
 		if landingIDs != nil && !want[n.ID] {
@@ -510,11 +516,29 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 			continue
 		}
 		host, aaaaOnly := s.PublicHost, false
+		var v6 LandingIPv6Entry
+		if n.EntryIPv6() && landingIPv6Server(s) {
+			v6 = v6Entries[s.NodeID]
+			host, _, _ = LandingDirectHost(*n, s, v6)
+		}
+		named := false
 		if s.NodeID > 0 && !names.Empty() {
-			if uh := names.ResolveLanding(userID, s.NodeID, n.ID, s.PublicHost); uh.Hidden {
+			if uh := names.ResolveLanding(userID, s.NodeID, n.ID, host); uh.Hidden {
 				continue // plan 303 round 3: no address yet → left out
 			} else if uh.Host != "" {
 				host, aaaaOnly = uh.Host, uh.V6Only // plan 303 round 2: every client
+				named = true
+			}
+		}
+		shown, entryDomain := host, ""
+		if !named && v6.Available() && host == v6.Host && v6.Domain {
+			if v6.AAAAOnly && v6.IP != "" {
+				// Plan 405 = plan 302 for an AAAA-only DDNS entry: built on its
+				// current IPv6; clients that resolve AAAA-only names get the
+				// domain (sublink.UseEntryDomains, which sets AAAAOnly).
+				host, entryDomain = v6.IP, v6.Host
+			} else if !v6.HasA {
+				aaaaOnly = true // a name typed into the node's IPv6 field
 			}
 		}
 		node, ok := subLandingNode(*n, s, host, n.Port, n.Name+"（直连）")
@@ -522,8 +546,9 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 			continue
 		}
 		node.AAAAOnly = aaaaOnly
+		node.EntryDomain = entryDomain
 		out.Links = append(out.Links, SubPanelLink{Ref: sublink.Ref{Kind: sublink.RefLandingDirect, LandingID: n.ID}, Node: node,
-			Detail: net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(n.Port))})
+			Detail: net.JoinHostPort(strings.Trim(shown, "[]"), strconv.Itoa(n.Port))})
 	}
 	return out, nil
 }

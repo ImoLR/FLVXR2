@@ -269,9 +269,24 @@ type LandingNode struct {
 	// event retention never loses it.
 	ScanBlockedAt int64  `gorm:"not null;default:0" json:"scanBlockedAt"`
 	ScanBlock     string `gorm:"type:text;not null;default:''" json:"-"`
-	CreatedTime   int64  `gorm:"not null;index:idx_landing_reuse,priority:5" json:"createdTime"`
-	UpdatedTime   int64  `gorm:"not null" json:"updatedTime"`
+	// Plan 405 「入口」: which address the 直连 link / subscription uses — "v4"
+	// (default, the server's PublicHost as before) or "v6" (the node's IPv6
+	// entry, see repo.LandingIPv6EntryOf). Chosen at creation only. Kept out
+	// of the JSON so views of IPv4 nodes stay byte-identical; views add
+	// entryFamily only for "v6".
+	EntryFamily string `gorm:"column:entry_family;type:varchar(8);not null;default:'v4'" json:"-"`
+	CreatedTime int64  `gorm:"not null;index:idx_landing_reuse,priority:5" json:"createdTime"`
+	UpdatedTime int64  `gorm:"not null" json:"updatedTime"`
 }
+
+// Plan 405: LandingNode.EntryFamily values ("" reads as v4).
+const (
+	LandingEntryV4 = "v4"
+	LandingEntryV6 = "v6"
+)
+
+// EntryIPv6: the node's 直连 uses the IPv6 entry of its server's node.
+func (n LandingNode) EntryIPv6() bool { return n.EntryFamily == LandingEntryV6 }
 
 func (LandingNode) TableName() string { return "landing_node" }
 

@@ -1,0 +1,56 @@
+# 405 — 落地节点 IPv6 入口（创建时选 IPv4 / IPv6）+ 马年 AAAA DDNS
+
+Task `landing-ipv6-entry-405` (Claude xhigh, coordinator cd00162c). User 2026-12-06:
+「直接把这个加进去，顺便把马年的 V6 地址加进 DDNS，创建好，放进去，改动都弄好」. Design agreed in talk
+(memory `landing-ipv6-entry-design`): the choice exists only when the landing server's node has IPv6;
+choice only at creation (no edit field — to switch, delete and recreate); no subscription-level change.
+
+## Design
+- **Trigger** = native landing server whose node has an IPv6 entry address (`repo.LandingIPv6EntryOf`):
+  1. an AAAA DDNS record of the node (DDNS on, not 「国内入口：不用域名」, record synced, current IP is IPv6)
+     whose name has no A record anywhere (AAAA-only) → that **domain** (main record first, then extra by order);
+  2. else `node.server_ip_v6` when it is an IPv6 literal → the **literal**;
+  3. else the current IPv6 of a synced AAAA DDNS record whose name is dual-stack → that **literal**;
+  4. else a hand-typed hostname in `server_ip_v6` → that **domain** (admin ⚠ when it also has an A record:
+     known from DDNS rows, else one cached DNS lookup in the admin list).
+  No IPv6 → no new key in any API answer, no option, links / subs byte-identical.
+- **Stored**: `landing_node.entry_family` varchar(8) NOT NULL DEFAULT 'v4' (`json:"-"`, views add
+  `entryFamily: "v6"` only for v6 nodes). Create request field `entryFamily: "v6"` (admin + user, one
+  endpoint `/landing/node/create`); refused when the server has no IPv6 / is not native. No update path.
+- **Links** (`LandingNodeLinks` 直连 + Clash/Surge snippets, copy, QR): v6 node → the IPv6 host
+  (bracketed literal in URLs); plan 303 专属域名: `ResolveLanding` with the v6 host → the user's name for
+  the AAAA record (targets carry V6Only); the 直连 link gets the existing `entryLabel {ipv6}` chip.
+- **Subscriptions** (`SubPanelLinks` landing 直连): same host choice, nothing else. An AAAA-only DDNS name
+  (no user name) uses the existing plan-302 path exactly like a forward entry on such a name: node built on
+  the current IPv6 literal + `EntryDomain` → mihomo / Stash / sing-box get the domain with `AAAAOnly`
+  (→ Clash `dns.ipv6: true`), NekoBox / Surge / Base64 keep the literal. A user name → `AAAAOnly` as plan 303.
+- **Fallback**: v6 node whose node lost IPv6 → IPv4 PublicHost (as today) + admin ⚠ 「IPv6 入口已失效」 on the
+  server card (plan 218 `serverAdminAttention`, not a rule reason → no TG mirror). v6 host = domain that
+  also has an A record → admin ⚠ too.
+- **Not in scope**: routing rules (禁止大陆直连 = geoip:cn already has v6), agent / Core (listens `*:port`),
+  forwards / tunnels (FLVX hops keep the IPv4 PublicHost), shared / external landings, no edit field.
+
+## 马年 DDNS (node 62, landing server 14)
+- Node 62 has 用户专属域名 ON with 3 users' names (92/93/94) CNAME → main `boilhinet2.imgamer.top` (A).
+  `UserSubdomainMainOf` takes the **AAAA** record as main when A and AAAA mains have different names → a
+  **main** AAAA `boilhinet2-v6` would re-point those 3 existing names to a v6-only record (their IPv4
+  links / subs break). So the record is added with role **附加入口 (extra)**, like Bestvm DE 9929
+  (`bestvm-de` A main + `bestvm-de-v6` AAAA extra). The trigger above accepts AAAA extra records.
+- Effects checked on a prod-DB copy before applying: node 62 has no tunnels / chain hops; extra_ips gains
+  the domain (keep_address off); panel_ip_family stays prefer_ipv4; the 3 users each get one more name
+  (CNAME → boilhinet2-v6) by the plan-305 rule; their existing links / subs stay identical.
+
+## Checklist
+- [ ] Plan doc + worktree `wt-405`, branch `feature/3.0.27-405-landing-ipv6-entry` from fork.208
+- [ ] Backend: model column + `LandingIPv6EntryOf` + create option + links + subs + views + ⚠ data
+- [ ] Frontend: create dialog choice (desktop + H5), v6 tag on node rows, ⚠ reasons, types
+- [ ] Backend tests: no-v6 server unchanged, v6 link host (literal / AAAA domain / 专属域名), fallback,
+      sub AAAAOnly + EntryDomain, create refused without IPv6, API keys absent for v4
+- [ ] Gates: vet 0, SQLite full, PG handler/repo/contract (-timeout 60m), tsc 0, eslint 0, build ok
+- [ ] Lab panel on a prod-DB copy: screenshots desktop + 390 px (create with / without v6, link dialog)
+      → :8791/landing-ipv6-405/; subs-identical check fork.208 vs 405 on the copy
+- [ ] Release: wait for no other release/OTA worker, rebase on prod fork, tag next fork, CI + assets
+- [ ] Prod: backup + prune, swap, health, subs identical, node state
+- [ ] 马年 DDNS AAAA `boilhinet2-v6.imgamer.top` (extra, source auto) → synced, resolves to live v6
+- [ ] Real v6 node from `runs/landing-ipv6-entry-405/target.txt` + E2E (or stop if missing)
+- [ ] RELEASE-LEDGER, memory, plan complete

@@ -109,7 +109,15 @@ export function CreateLandingNodeDialog({
   const [ownerOptions, setOwnerOptions] = useState<UserApiItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
+  // Plan 405 「入口」: only on servers whose node has IPv6, only from the
+  // 落地 page (a rule / 线路机 reaches the node over IPv4 anyway).
+  const [entry, setEntry] = useState<"v4" | "v6">("v4");
   const server = availableServers.find((item) => item.id === serverId);
+  const ipv6Entry =
+    !onUseNode && !lineMachine && server?.source !== "shared"
+      ? server?.ipv6Entry
+      : undefined;
+  const entryV6 = Boolean(ipv6Entry) && entry === "v6";
   const existing = onUseNode
     ? nodes.find(
         (node) =>
@@ -155,6 +163,7 @@ export function CreateLandingNodeDialog({
         name: name.trim(),
         protocol,
         ...(admin && userId > 0 ? { userId } : {}),
+        ...(entryV6 ? { entryFamily: "v6" as const } : {}),
       });
 
       if (res.code !== 0) {
@@ -197,6 +206,7 @@ export function CreateLandingNodeDialog({
                 setServerId(id);
                 setProtocol(firstProtocol(selected));
                 setAllowDuplicate(false);
+                setEntry("v4");
               }}
             >
               {availableServers.map((item) => (
@@ -283,6 +293,36 @@ export function CreateLandingNodeDialog({
               </SelectItem>
             ))}
           </Select>
+          {ipv6Entry && (
+            <div data-landing-entry-family className="space-y-1">
+              <Select
+                description={
+                  entryV6
+                    ? `直连链接和订阅用 IPv6${ipv6Entry.host ? `：${ipv6Entry.host}` : ""}，客户端设备需要有 IPv6`
+                    : "直连链接和订阅用 IPv4 地址，和以前一样"
+                }
+                label="入口"
+                selectedKeys={[entry]}
+                variant="bordered"
+                onSelectionChange={(keys) =>
+                  setEntry(String(Array.from(keys)[0]) === "v6" ? "v6" : "v4")
+                }
+              >
+                <SelectItem key="v4">IPv4（默认）</SelectItem>
+                <SelectItem key="v6">IPv6</SelectItem>
+              </Select>
+              {entryV6 && (
+                <p className="text-xs text-default-500">
+                  创建后不能改；想换回 IPv4，删除后重新创建。
+                </p>
+              )}
+              {entryV6 && admin && ipv6Entry.hasA && (
+                <p className="text-xs font-medium text-warning-600 dark:text-warning-400">
+                  {ipv6Entry.host} 也有 IPv4（A）记录，客户端可能不走 IPv6
+                </p>
+              )}
+            </div>
+          )}
           {server && isLandingExtraProtocol(protocol) && (
             <div className="space-y-1 rounded-lg border border-divider p-3 text-xs text-default-600">
               <p>
