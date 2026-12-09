@@ -10,7 +10,12 @@ Pattern: plan 291 (马年 import), 296 (khalilgao relays), 362 (ken → FLVX).
 - Landing server 14 (马年) granted; tunnel grants 74 Dmit Nathan, 78 利群沪台 v4, 79 利群沪台 v6 (flow 1200, exp = user exp).
 - His landing nodes on server 14 with the old creds of 213/216: SS2022 :10016, VLESS Reality (no flow) :10017.
 - His forwards: 沪台 → 10016 (tunnel 78, port 12821), Nathan → 10017 (tunnel 74, port 24775).
-- His sub 「khalilgao · 马年」 with the old token, 4 items like old sub 33.
+- His sub 「khalilgao · 马年」 with the old token, 4 items like old sub 33. **Superseded by the user update below: no sub.**
+
+## User update 12-09 (arrived mid-task, overrides)
+- No subscription (the user makes it himself and sends it) → sub 43 deleted; his account has 0 subs.
+- Exactly two relays (沪台 t78 :12821, Nathan t74 :24775); tunnel grants only 74 + 78 → grant 566 (t79) removed.
+- Audit admin (user 1) for khalilgao leftovers → none (12-07 cleanup complete).
 
 ## Method (from the fork.210 code)
 - Landing node create API (`landing/node/create`, as him) picks the lowest free port (10016 / 10017 were the lowest
@@ -24,12 +29,12 @@ Pattern: plan 291 (马年 import), 296 (khalilgao relays), 362 (ken → FLVX).
 
 ## Result
 - User **95** `khalilgao` (login + password + sub URL: `/root/flvx-workers/secrets/khalilgao-flvx.pass`, 600).
-- landing_server_user (14, 95); user_tunnel 564 (74) / 565 (78) / 566 (79): flow 1200, num 10, exp 1804521600000, reset 9.
+- landing_server_user (14, 95); user_tunnel 564 (74) / 565 (78) (566 for 79 created, then removed per user update): flow 1200, num 10, exp 1804521600000, reset 9.
 - Landing nodes **279** 「khalilgao · SS2022 10016」 (flvxl-279) and **280** 「khalilgao · VLESS 10017」 (flvxl-280,
   Reality guard 127.0.0.1:39999 = same as old 216); expiry_mode follow_user, route default global, no caps.
 - Forwards **834** 「khalilgao · 沪台 → 10016」 (tunnel 78, node 48 :12821) and **835** 「khalilgao · Nathan → 10017」
   (tunnel 74, node 49 :24775), fifo, landing_node_id 279 / 280.
-- Sub **43** 「khalilgao · 马年」, old token, format auto, cn_direct, old routing JSON, entry main.
+- Sub 43 「khalilgao · 马年」 (old token) was created + tested, then **deleted** per the user update (old token now dead).
 - Difference vs old: plan 303/305 「用户专属域名」 is on for node 62 (马年) and node 49 (Nathan), so the panel reserved
   his own CNAMEs: `xrtdfzs.imgamer.top` → boilhinet2, `fj8rwen.imgamer.top` → boilhinet2-v6, `bw5uuf5.imgamer.top` →
   dmit-nathan. The sub hands out those names (design: a user never gets the main domain); the 沪台 vendor host
@@ -59,8 +64,13 @@ Pattern: plan 291 (马年 import), 296 (khalilgao relays), 362 (ken → FLVX).
 - [x] 12. After-check: server 14 other 12 nodes identical (ids/ports/status/cred hash), revision 156 → 162, Core PID
       80245 NRestarts 0, node 62 online; backend log since 19:50 TW: no panic, nothing for node 62 / tunnels 74/78/79
       (only the pre-existing dprk.uk redeploy-retry of forward 102, 45× earlier today); his login OK (wrong pwd refused),
-      his lists = 2 nodes, 2 forwards, 1 sub, 3 tunnels
-- [x] 13. Commit plan, push branch, summary (runs/khalilgao-to-flvx-409/summary.md)
+      his lists = 2 nodes, 2 forwards, 1 sub, 3 tunnels (before the update; now 0 subs, 2 tunnels)
+- [x] 13. User update applied: sub 43 deleted (as him), grant 566 (t79) removed (no forwards on 79); rows backed up in
+      work/deleted-update-rows.json; test-made forward reset logs 68–71 deleted; admin audit (names / ports 10016/10017/
+      12821/24775 / remote :10016/:10017 / sub items 213/216/174/679): nothing of khalilgao's left on user 1 (only
+      history rows 15/20/52/57 in forward_traffic_reset_log for the deleted fwd 174/679, kept). Re-check: server 14
+      others identical, Core PID 80245, his user flow 0
+- [x] 14. Commit plan, push branch, summary (runs/khalilgao-to-flvx-409/summary.md)
 
 ## Pending (user)
 - User tells khalilgao the login / sub; after he switches the user says when to delete the mmwx account (package 11).
