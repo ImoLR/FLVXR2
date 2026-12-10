@@ -36,17 +36,25 @@ export type MeterLevel = "normal" | "warn" | "full";
 export const meterLevel = (percent: number): MeterLevel =>
   percent >= 100 ? "full" : percent >= 80 ? "warn" : "normal";
 
+/** Plan 411: "soft" = a bar that is not against a cap (a 不限 server vs the
+ *  account's total) — lighter teal on a neutral track, never amber / red. */
+export type MeterTone = MeterLevel | "soft";
+
 // Validated with the dataviz palette checks (light on #fff, dark on #18181b):
 // fill carries the state, the track is the same hue, lighter.
-const meterFill: Record<MeterLevel, string> = {
+const meterFill: Record<MeterTone, string> = {
   normal: "bg-[#0d9488]",
   warn: "bg-[#f59e0b] dark:bg-[#bf8a00]",
   full: "bg-[#dc2626] dark:bg-[#e83f5b]",
+  // teal-500 (light) / teal-600 at 70 % (dark): quieter than `normal`; the
+  // value is always printed next to it.
+  soft: "bg-[#14b8a6] dark:bg-[#0d9488]/70",
 };
-const meterTrack: Record<MeterLevel, string> = {
+const meterTrack: Record<MeterTone, string> = {
   normal: "bg-teal-500/15 dark:bg-teal-400/15",
   warn: "bg-amber-500/15 dark:bg-amber-400/15",
   full: "bg-red-500/15 dark:bg-red-400/20",
+  soft: "bg-default-100 dark:bg-default-100",
 };
 
 /** Slim rounded bar; percent is clamped to 0–100 (a sliver stays visible). */
@@ -56,7 +64,7 @@ export function Meter({
   label,
 }: {
   percent: number;
-  level?: MeterLevel;
+  level?: MeterTone;
   label: string;
 }) {
   const width = Math.max(0, Math.min(100, percent));

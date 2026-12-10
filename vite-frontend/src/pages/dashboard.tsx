@@ -1103,7 +1103,7 @@ export default function DashboardPage() {
       )}
       {!isAdmin && trafficCardsReady && (
         <Suspense fallback={null}>
-          <ServerTrafficCard />
+          <ServerTrafficCard accountFlowGb={userInfo.flow} />
         </Suspense>
       )}
       {/* 隧道权限 - 管理员不显示 */}

@@ -9,6 +9,7 @@ import type {
 import { useCallback, useState } from "react";
 
 import { getTrafficRanking, getUserTrafficSplit } from "@/api/traffic-stats";
+import { HelpTip, TipLines } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
 import {
@@ -30,6 +31,8 @@ import {
 // Plan 212: admin 「流量排行」 — 今日 / 本周 (近 7 天) / 本月 × 用户 / 服务器 from
 // the daily rollup (one request for all six lists); a user row opens that
 // user's per-server split (one more request).
+// Plan 411: the how-to-read notes sit behind one ⓘ after the title (bar and %
+// = share of the window's total, not a quota), not as inline small print.
 
 const POLL_MS = 60000;
 const TOP = 10;
@@ -145,10 +148,16 @@ function RankRow({
         {pills && <div className="flex sm:hidden">{pills}</div>}
         <div className="flex min-w-0 items-center gap-3 sm:flex-1">
           <div className="min-w-0 flex-1">
-            <Meter label={`${title} 占 ${share.toFixed(1)}%`} percent={share} />
+            <Meter
+              label={`${title} 占合计 ${share.toFixed(1)}%`}
+              percent={share}
+            />
           </div>
           <span className="hidden shrink-0 sm:block">{amount}</span>
-          <span className="w-12 shrink-0 text-right text-xs tabular-nums text-default-500">
+          <span
+            className="w-12 shrink-0 text-right text-xs tabular-nums text-default-500"
+            title={`占合计 ${share.toFixed(1)}%`}
+          >
             {share.toFixed(1)}%
           </span>
         </div>
@@ -195,6 +204,14 @@ function SplitModal({
         <ModalHeader className="flex flex-col gap-1">
           <span>
             {split ? split.user : "用户"} · 各服务器流量
+            <HelpTip className="-my-1 ml-1" label="各服务器流量">
+              <TipLines
+                lines={[
+                  "只列入口和落地服务器；条长按用得最多的那台对比。",
+                  "经入口到落地的流量在两台上各算一次，所以各服务器相加可能大于合计。",
+                ]}
+              />
+            </HelpTip>
             {win && (
               <span className="ml-2 text-sm font-normal text-default-500">
                 {WINDOW_LABEL[win.key]} {shortDay(win.from)}
@@ -251,9 +268,6 @@ function SplitModal({
               ))}
             </ul>
           )}
-          <p className="text-xs text-default-500">
-            只列入口和落地服务器。经入口到落地的流量在两台上各算一次，所以各服务器相加可能大于合计。
-          </p>
         </ModalBody>
         <ModalFooter>
           <Button color="danger" size="sm" variant="flat" onPress={onClose}>
@@ -332,10 +346,17 @@ export default function TrafficRankingCard() {
               <h2 className="text-lg lg:text-xl font-semibold text-foreground">
                 流量排行
               </h2>
+              <HelpTip label="流量排行">
+                <TipLines
+                  lines={[
+                    "条长和百分比 = 该用户（服务器）占本期合计的比例，各行相加 = 100%，不是额度用了多少。",
+                    "计费流量，与「已用流量」同口径；按 UTC+8 自然日统计。",
+                    "用户列表不含管理员。",
+                    "服务器列表只列入口和落地，含管理员的流量；经入口到落地的流量在两台上各算一次，所以服务器相加可能大于用户合计。",
+                  ]}
+                />
+              </HelpTip>
             </div>
-            <p className="text-xs text-default-500">
-              计费流量，与「已用流量」同口径；按 UTC+8 自然日统计。
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
@@ -388,8 +409,7 @@ export default function TrafficRankingCard() {
                 </span>
               </span>
               <span>
-                {items.length}{" "}
-                {view === "users" ? "个活跃用户（不含管理员）" : "台服务器"}
+                {items.length} {view === "users" ? "个活跃用户" : "台服务器"}
               </span>
               {win?.partial && data && data.since > 0 && (
                 <Pill
@@ -400,11 +420,6 @@ export default function TrafficRankingCard() {
                 </Pill>
               )}
             </div>
-            {view === "servers" && items.length > 0 && (
-              <p className="mb-1 text-xs text-default-400">
-                只列入口和落地服务器，含全部用户（包括管理员）的流量；经入口到落地的流量在两台上各算一次，所以服务器相加可能大于用户合计。
-              </p>
-            )}
             {items.length === 0 ? (
               <p className="py-6 text-center text-sm text-default-500">
                 {WINDOW_LABEL[windowKey]}还没有流量
