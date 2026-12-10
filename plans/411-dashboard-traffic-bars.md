@@ -26,11 +26,24 @@ no release, no prod change** (the user approves the shots first; the later relea
 
 ## Checklist
 - [x] Worktree + branch from fork.210 maintenance branch; plan number 411 free
-- [ ] A: 流量排行 ⓘ, inline captions removed, % title/aria 「占合计」, SplitModal ⓘ
-- [ ] B: `Meter` soft tone; 不限 bar vs account flow (prop); relative mode when account unlimited; card ⓘ; 「池」 pill
-- [ ] Gates: tsc 0, eslint 0, `npm run build` ok
-- [ ] Lab panel on a COPY of the prod SQLite DB (no agents/DDNS/TG/share jobs), fork.210 build = 改前, branch build = 改后
-- [ ] Screenshots: admin 今日用户 / 本月服务器 / ⓘ open; user (a) only 不限 servers, (b) limited + 不限 mix, ⓘ open;
+- [x] A: 流量排行 ⓘ, inline captions removed, % title/aria 「占合计」, SplitModal ⓘ
+- [x] B: `Meter` soft tone; 不限 bar vs account flow (prop); relative mode when account unlimited; card ⓘ; 「池」 pill
+- [x] Gates: tsc 0, eslint 0, `npm run build` ok
+- [x] Lab panel on a COPY of the prod SQLite DB (no agents/DDNS/TG/share jobs), fork.210 build = 改前, branch build = 改后
+- [x] Screenshots: admin 今日用户 / 本月服务器 / ⓘ open; user (a) only 不限 servers, (b) limited + 不限 mix, ⓘ open;
       desktop + 390 px phone, DSF 1, before/after; gallery `/root/mmwx-preview/traffic-bars-411/`
-- [ ] Delete the DB copy + lab processes
-- [ ] Commit + push branch; summary `/root/flvx-workers/runs/traffic-bars-411/summary.md`
+- [x] Delete the DB copy + lab processes
+- [x] Commit + push branch; summary `/root/flvx-workers/runs/traffic-bars-411/summary.md`
+
+## Results (12-10)
+- Code commit `3a41e30a` (frontend only: `traffic-ranking-card.tsx`, `server-traffic-card.tsx`, `traffic-shared.tsx`,
+  `dashboard.tsx` passes `accountFlowGb={userInfo.flow}`). No backend / API / schema change.
+- Gates: `tsc --noEmit` 0; eslint on `src/pages/dashboard/components/` 0 problems; `dashboard.tsx` keeps its 1 error +
+  2 warnings at lines 726/764 — identical on the unmodified base (pre-existing, not touched); `npm run build` ok.
+- Lab: prod SQLite copy (12-10 23:17 TW, integrity ok) in `unshare -n -m`, paneld built from this branch (backend =
+  fork.210), 改前 = the live fork.210 frontend dist copied out of `flvx-svc-frontend`, JWTs minted with a lab-only
+  secret (no password changes). Accounts: admin imolr; (a) @jiuwei (4 × 不限, 250 GB); (b) ns-panfeng (2 limited +
+  2 不限, 1000 GB); concept (lab-only data edit, labelled): ns-hajimi account → 99999 + fake pool 「美国落地池」.
+- Gallery http://104.145.236.29:8791/traffic-bars-411/ (36 shots, DSF 1, desktop 1440 + phone 390, light + 1 dark set).
+- DB copy, lab binary, dists, logs and the lab JWT secret deleted; no lab process left. Nothing on prod touched.
+- Next: user reviews the shots → release together with plan 403 (not part of this task).
