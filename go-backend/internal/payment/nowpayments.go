@@ -69,7 +69,7 @@ func (g *nowPaymentsGateway) CreateInvoice(order *model.Order) (*PaymentResult, 
 	req.Header.Set("x-api-key", g.config.APIKey)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := paymentHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("create invoice: %w", err)
 	}

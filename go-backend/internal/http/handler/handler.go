@@ -2286,11 +2286,14 @@ func readAndDecryptFlowBody(body io.ReadCloser, secret string) (string, error) {
 	return string(plain), nil
 }
 
+var turnstileClient = &http.Client{Timeout: 10 * time.Second}
+
 func (h *Handler) verifyCloudflareTurnstile(token, secretKey string) bool {
 	if token == "" || secretKey == "" {
 		return false
 	}
-	resp, err := http.PostForm("https://challenges.cloudflare.com/turnstile/v0/siteverify", url.Values{
+	// Plan 399b: bounded (http.PostForm = default client, no timeout).
+	resp, err := turnstileClient.PostForm("https://challenges.cloudflare.com/turnstile/v0/siteverify", url.Values{
 		"secret":   {secretKey},
 		"response": {token},
 	})
