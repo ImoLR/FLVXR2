@@ -34,6 +34,8 @@ no release, no prod change** (the user approves the shots first; the later relea
       desktop + 390 px phone, DSF 1, before/after; gallery `/root/mmwx-preview/traffic-bars-411/`
 - [x] Delete the DB copy + lab processes
 - [x] Commit + push branch; summary `/root/flvx-workers/runs/traffic-bars-411/summary.md`
+- [x] User approved 12-10 (「可以，没问题…安排一下发布」) → RELEASED as fork.211 12-11 01:19 TW together with plan 403
+      (release doc plan 412); prod shots :8791/traffic-bars-411/#prod
 
 ## Results (12-10)
 - Code commit `3a41e30a` (frontend only: `traffic-ranking-card.tsx`, `server-traffic-card.tsx`, `traffic-shared.tsx`,
