@@ -8,8 +8,11 @@ Branch `maintenance/3.0.27-fork.211-traffic-bars-403` = feature/3.0.27-411-dashb
 
 ## Checklist
 - [x] Release branch + merge 403 (clean; Dockerfile installs `tini` in the runtime stage, ENTRYPOINT `/usr/bin/tini -- /app/paneld`)
-- [ ] Gates on the merged tree: tsc, eslint (touched files), build, go vet, SQLite `go test ./...`, PG handler/health/payment (+ contract)
-- [ ] Push branch, branch CI green
+- [x] Gates on the merged tree: tsc 0; eslint on the 4 touched files = only 3 pre-existing problems in dashboard.tsx
+      lines 726/764 (411 changes only line 1106) → no new problems; `npm run build` ok; go vet 0; SQLite `go test ./...`
+      29/30 ok + handler only the known flake `TestLandingRateTrackerMemoryFootprint` (3/3 ok alone, same as fork.210);
+      PG (`-timeout 60m`) handler 563 s / health / contract 875 s ok (payment has no tests)
+- [x] Push branch, branch CI green (run 48593322989: backend, agent, frontend, PG contract)
 - [ ] No other release/OTA worker running; tag `3.0.27-fork.211`, Images + release assets green (Latest, same asset set, PINNED/REPO, gost sha256)
 - [ ] Panel baseline before swap (5 busiest forwards diagnose + RTT, agents online)
 - [ ] Prod backup (rollback dir + validated DB + image tags) + prune to 2 newest
