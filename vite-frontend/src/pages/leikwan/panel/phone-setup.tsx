@@ -12,7 +12,11 @@ import { AlertTriangle, Settings, Smartphone } from "lucide-react";
 
 import { HelpTip } from "@/components/help-tip";
 import { Pill } from "@/pages/landing/pill";
-import { PhoneFirstRun, PhoneSheet } from "@/pages/leikwan/panel/phone-cards";
+import {
+  credStatus,
+  PhoneFirstRun,
+  PhoneSheet,
+} from "@/pages/leikwan/panel/phone-cards";
 import {
   PHONE_HOST,
   PHONE_NAME,
@@ -589,6 +593,17 @@ function barState(s: PhoneState): {
   }
 }
 
+/**
+ * Plan 415: the ⚙ 商家账号 row — the card's words, 「已认证」 only (no count,
+ * no time); an App before 1.0.15 (no check) → 已填 as before.
+ */
+const GEAR_CRED: Record<ReturnType<typeof credStatus>, string> = {
+  none: "未填",
+  unverified: "未认证",
+  verified: "已认证",
+  saved: "已填",
+};
+
 /** The gear of 入口机 → 手机本地: 自动连接, 预热池, 运行日志, 商家账号, 换面板地址. */
 export function PhoneGearSheet({
   open,
@@ -722,7 +737,7 @@ export function PhoneGearSheet({
           <span className="text-sm text-foreground">商家账号</span>
           <span className="min-w-0 truncate text-xs text-default-500">
             {s?.credentials.set
-              ? `${s.credentials.verified ? "已认证" : "已填"}${s.credentials.clientIdHint ? ` ·…${s.credentials.clientIdHint}` : ""}`
+              ? `${GEAR_CRED[credStatus(s)]}${s.credentials.clientIdHint ? ` ·…${s.credentials.clientIdHint}` : ""}`
               : "未填"}
           </span>
           <span className="flex-1" />

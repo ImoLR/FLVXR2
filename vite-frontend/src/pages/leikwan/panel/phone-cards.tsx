@@ -15,7 +15,6 @@ import {
 
 import { OnboardingRing } from "@/components/onboarding-ring";
 import { phoneRunning, run } from "@/pages/leikwan/panel/phone-entry";
-import { agoText } from "@/pages/leikwan/panel/usage-parts";
 import { dropLeiKwan } from "@/pages/leikwan/panel/rule-actions";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
@@ -71,9 +70,13 @@ import { appCall } from "@/utils/app-bridge";
 // the account; the card / sheet follow that check, not the live connection
 // (连接中 / 已连接 belong to the connect bar): chip 未填 / 未认证 (amber ⚠) /
 // 已认证 (green ✓). The sheet never calls connect: 未认证 → 「认证」 (the
-// dialog again); 已认证 → 「✓ 已认证 · 转发 N 条」 + 我知道了 → shatter. An App
-// without the check (1.0.9–1.0.14, dialog button 保存) → 已保存 ✓ once saved,
-// and no connect after it either.
+// dialog again); 已认证 → 「✓ 已认证」 + 我知道了 → shatter. An App without
+// the check (1.0.9–1.0.14, dialog button 保存) → 已保存 ✓ once saved, and no
+// connect after it either.
+// Plan 415 ADDENDUM-1 (user 12-13 ~20:40): the App dialog holds all three
+// vendor keys (客户端 ID, Agent Token, 转发管理 API 令牌) and its 「连接」
+// checks each; the page shows only 「已认证」 — no 转发 count, no time — and
+// a failed check's one red reason (it names the key).
 
 type CardKey = "battery" | "cred" | "node" | "bypass";
 const ORDER: CardKey[] = ["battery", "cred", "node", "bypass"];
@@ -152,9 +155,9 @@ const chipGreen =
 /**
  * Plan 415: the 商家账号 card / sheet state from the App's account check —
  * none = 未填; unverified = saved, not checked yet or the check did not pass
- * (the sheet says why); verified = 已认证 (the dialog's 「连接」 checked it,
- * or a real connect went through with it); saved = an App without the check
- * (1.0.9–1.0.14 send no `credentials.verified`): saved counts as done.
+ * (the sheet says why); verified = 已认证 (the dialog's 「连接」 checked all
+ * three keys); saved = an App without the check (1.0.9–1.0.14 send no
+ * `credentials.verified`): saved counts as done.
  */
 export type CredStatus = "none" | "unverified" | "verified" | "saved";
 
@@ -327,7 +330,8 @@ function BypassSheetBody() {
 /**
  * Plan 415: the 商家账号 sheet — what it is + the account check (not the live
  * connection). `reason` = the last 「连接」 answer that did not pass (until
- * the App's state carries its own failure).
+ * the App's state carries its own failure). ADDENDUM-1: 已认证 shows only
+ * 「✓ 已认证」 (no count, no time).
  */
 function CredSheetBody({
   s,
@@ -344,48 +348,51 @@ function CredSheetBody({
   const hint = s.credentials.clientIdHint;
   const box = "rounded-xl px-3 py-2.5 text-[13px] leading-5";
   const id = hint ? `客户端 ID …${hint}` : "账号已填";
-  const n = s.credentials.forwards;
   const why = s.credentials.failure?.message || reason || "";
-  const at = s.credentials.verifiedAt;
+  // 1.0.15-panel: the dialog holds three keys (older Apps: two).
+  const three = typeof s.credentials.verified === "boolean";
+  // Saved by an App before 1.0.15 (two keys): the API 令牌 is still missing.
+  const noApi = three && s.credentials.apiTokenSaved === false;
 
   return (
     <>
-      <p>
-        客户端 ID + Agent Token，
-        <b className="text-foreground">只存在这台手机上</b>
-        （系统加密保存），不会发给面板。
-      </p>
+      {three ? (
+        <p>
+          客户端 ID、Agent Token 和转发管理 API 令牌，
+          <b className="text-foreground">只存在这台手机上</b>
+          （系统加密保存），不会发给面板。
+        </p>
+      ) : (
+        <p>
+          客户端 ID + Agent Token，
+          <b className="text-foreground">只存在这台手机上</b>
+          （系统加密保存），不会发给面板。
+        </p>
+      )}
       {status === "none" ? (
         <p
           className={`${box} bg-amber-500/10 text-amber-800 dark:bg-amber-400/10 dark:text-amber-200`}
           data-phone-cred-state="none"
         >
           <span className="font-semibold">还没填账号。</span>
-          {typeof s.credentials.verified === "boolean"
-            ? "点「填写账号」，在 App 窗口里点「连接」认证（只认证，不会连上）。"
+          {three
+            ? "点「填写账号」，在 App 窗口里填好三项、点「连接」认证（只认证，不会连上）。"
             : "点「填写账号」，填好保存就行。"}
         </p>
-      ) : status === "verified" || status === "saved" ? (
+      ) : status === "verified" ? (
         <div
           className={`${box} bg-green-500/10 text-green-800 dark:bg-green-400/10 dark:text-green-200`}
-          data-phone-cred-state={status}
+          data-phone-cred-state="verified"
         >
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="font-semibold">
-              {status === "verified" ? "✓ 已认证" : "✓ 已保存"}
-            </span>
-            {status === "verified" && !!at && (
-              <span className="shrink-0 text-[11px] opacity-70">
-                {agoText(at)}
-              </span>
-            )}
-          </div>
-          <div className="text-xs opacity-80">
-            {id}
-            {status === "verified" && typeof n === "number" && n >= 0
-              ? ` · 转发 ${n} 条`
-              : ""}
-          </div>
+          <span className="font-semibold">✓ 已认证</span>
+        </div>
+      ) : status === "saved" ? (
+        <div
+          className={`${box} bg-green-500/10 text-green-800 dark:bg-green-400/10 dark:text-green-200`}
+          data-phone-cred-state="saved"
+        >
+          <div className="font-semibold">✓ 已保存</div>
+          <div className="text-xs opacity-80">{id}</div>
         </div>
       ) : why ? (
         <div
@@ -402,7 +409,11 @@ function CredSheetBody({
           data-phone-cred-state="unverified"
         >
           <div className="font-semibold">未认证</div>
-          <div className="text-xs opacity-80">{id} · 点「认证」检查账号</div>
+          <div className="text-xs opacity-80">
+            {noApi
+              ? `${id} · 还差转发管理 API 令牌，点「认证」补填`
+              : `${id} · 点「认证」检查账号`}
+          </div>
         </div>
       )}
       {note && (

@@ -70,7 +70,7 @@ The page sends with `window.panelApp.postMessage(json)` and listens with
 | `copyLog` | – | `{copied: bool}` | whole run log (≤ 200 k chars) to the clipboard, natively |
 | `shareLog` | – | `{shared: bool}` | Android share sheet (text) |
 | `openBatterySettings` | – | `{opened: bool}` | the 无限制 request dialog / app settings |
-| `editCredentials` | – | `{saved: bool}` (1.0.15: + `verified`, …) | native dialog: 客户端 ID + Agent Token (stored on the phone only); 1.0.15-panel: its 「连接」 only checks the account (below) |
+| `editCredentials` | – | `{saved: bool}` (1.0.15: + `verified`, …) | native dialog: 客户端 ID + Agent Token (stored on the phone only); 1.0.15-panel: + the 转发管理 API 令牌, and its 「连接」 only checks the three keys (below) |
 | `changePanel` | – | `{opened: true}` | back to the native first-run page (change the panel address) |
 | `speedTest` | reserved | error `not_implemented` | 本机测速 hook, not built yet |
 
@@ -330,45 +330,58 @@ interface LocalState {          // getState().local (absent without a plan)
   (App nav gains 「转发」 while the module is on for the user) shows 「📱 预热 −N ms」 with the phone hop first.
 - Destinations: exactly the plan's `host:port` (pool) and `host:entryPort` (direct TCP / UDP), IP literals only.
 
-## 1.0.15-panel (versionCode 9, FLVX plan 415): 商家账号 「连接」 only checks + the whole panel in the App
+## 1.0.15-panel (versionCode 9, FLVX plan 415): 商家账号 「连接」 only checks the three keys + the whole panel in the App
 
 `AppInfo.features` + `"credVerify"`, `"saveFile"`, `"windows"`.
 
-**`credVerify`** (user 12-13: after 填写账号 the sheet sat on 连接中). The native 商家账号 dialog's main button is
-**「连接」** and it only **checks the account** — it never connects 手机本地 (no lease, no heartbeat, no core, no
-BridgeService, no warm pool). The dialog shows 「正在认证…」 (button off, one check per tap, no retry loop):
+**`credVerify`** (user 12-13: after 填写账号 the sheet sat on 连接中; ADDENDUM-1 12-13 ~20:40: all three vendor keys in
+one dialog, only 「已认证」 shown). The native 商家账号 dialog holds **three keys**, all required, each with a one-line
+where-to-copy hint: **客户端 ID** + **Agent Token** (商家「客户端」页, CredentialStore — what the real connect uses) and
+the **转发管理 API 令牌** (商家「账户安全 → API 令牌」, stored encrypted in `ForwardApiStore` like the pub flavor's,
+prefilled masked when saved; never sent to the panel, `getState()` only carries `apiTokenSaved`). Its main button is
+**「连接」** and it only **checks the keys** — it never connects 手机本地 (no lease, no heartbeat, no core, no
+BridgeService, no warm pool). 「正在认证…」 (button off, one check per tap, no retry loop). What one check sends (all to
+`v3.leikwanhost.com`; the API 令牌 first: it enrolls nothing):
 
-| 手机本地 | what one check sends to the vendor (`v3.leikwanhost.com`, the same code / headers / identity as the real connect) |
-|---|---|
-| not running | `POST /api/client/devices/challenge` + `POST /api/client/devices/identity/enroll` **only when this phone has no valid device session for this account** (stored; the later real connect reuses it), then **one `GET /api/client/configs/pull`** → forward count |
-| running, same account | nothing (the live link checks it every round; its last control success set the mark). Still connecting → `code: "connecting"`, nothing sent |
-| running, another account, link healthy | **one `POST /api/client/devices/challenge`** (no `X-Device-Session`, no enroll, nothing stored — an enroll of the same device id could replace the live link's session); forward count unknown (−1) until the next real connect |
-| running, another account, link not healthy | nothing (`code: "busy"`) |
-| a `retry_after` / 429 / limit hold runs | nothing until it ends (`code: "rate_limited"`) |
+| 手机本地 | API 令牌 (v1 user API, `ForwardApi`, ApiBudget) | 客户端 ID + Agent Token (same `VendorProtocol` code / headers / identity as the real connect) |
+|---|---|---|
+| not running | `GET /api/v1/user/services` + `GET /api/v1/user/devices` | `POST /api/client/devices/challenge` + `POST /api/client/devices/identity/enroll` **only when this phone has no valid device session for this pair** (stored; the later real connect reuses it), then **one `GET /api/client/configs/pull`** |
+| running, same pair, link healthy | the same two GETs | nothing (the live link checks the pair every round) |
+| running, same pair, still connecting | nothing (`code: "connecting"`) | nothing |
+| running, another pair, link healthy | the same two GETs | **one `POST /api/client/devices/challenge`** (no `X-Device-Session`, no enroll, nothing stored — an enroll of the same device id could replace the live link's session) |
+| running, another pair, link not healthy | nothing (`code: "busy"`) | nothing |
+| a `retry_after` / 429 / limit hold runs (client API and v1 user API each keep their own) | nothing until it ends (`code: "rate_limited"`) | nothing |
 
-- Pass → the dialog closes, toast 「已认证」 (running + another account: 「已认证，下次连接时生效」).
-- Not passed → the dialog stays open, the reason in red (wrong ID / token: 「客户端 ID 或 Agent Token 不对（HTTP 401 ·
-  …）」; network / 5xx / 426 / limits say 「不是账号问题」 and the button turns 「重试」 after 3 s); the account stays
-  saved (unverified). 取消 cancels a running check.
-- `editCredentials` → `{saved: false}` (closed without 「连接」) | `{saved: true, verified: true, forwards, changed}` |
-  `{saved: true, verified: false, code, message, changed}`; `code` ∈ `auth`, `network`, `rate_limited`,
-  `client_outdated`, `vendor_error`, `connecting`, `busy`, `cancelled`, `failed`; `changed` = another account than
-  before. Opened by the page it never connects; opened by the App's own `connect` without an account (that call
-  answered `credentials`) a pass starts the connect that was asked for.
-- The mark lives on the phone (prefs: a SHA-256 of the account, the time, the count — never a credential): any account
-  change → not verified; a control success of the real link sets it (count from that pull); an account refusal (401 /
-  403 auth codes) at the link's pull stage clears it.
-- `PhoneState.credentials` + `verified: bool`, `verifiedAt: ms` (0 = none), `forwards: int` (−1 unknown),
-  `failure?: {code, message, at}` (the last check of this account that did not pass; not for waits / cancels).
+- 客户端 ID ↔ API 令牌 same account: **not checked**. `devices` carries `clients[].client_id` (+ `devices[].client_id`),
+  but it is only known to list a client with online devices; a phone checking before its first connect is exactly a
+  client that may be missing there, so a missing ID proves nothing. `services` has no client id.
+- All keys pass → the dialog closes, toast 「已认证」 (running + other keys: 「已认证，下次连接时生效」).
+- Not passed → the dialog stays open with **one** red reason **naming the key**: 「客户端 ID 不对…」 / 「Agent Token
+  不对（HTTP 401 · …）」 / 「API 令牌不对（HTTP 401 · user_auth_failed）…」 (a format problem is caught before anything is
+  sent, also 「API 令牌」 = Agent Token); network / 5xx / 426 / limits say 「…不是账号问题」 and the button turns 「重试」
+  after 3 s. The keys stay saved (unverified). 取消 cancels a running check.
+- `editCredentials` → `{saved: false}` (closed without 「连接」) | `{saved: true, verified: true, changed}` |
+  `{saved: true, verified: false, code, message, changed}`; `code` ∈ `bad_client_id`, `bad_agent_token`,
+  `bad_api_token` (the key to fix), `network`, `rate_limited`, `client_outdated`, `vendor_error`, `connecting`, `busy`,
+  `cancelled`, `failed`; `changed` = other keys than before. No count in the reply. Opened by the page it never
+  connects; opened by the App's own `connect` without an account (that call answered `credentials`) a pass starts
+  the connect that was asked for.
+- The mark lives on the phone (prefs: a SHA-256 over **all three keys**, the time, the pull's count — never a key): it is
+  set **only by this dialog's check** (a real connect's control success sets nothing); saving other keys drops it at
+  once (any key changed → 未认证); an account refusal (401 / 403 auth codes) at the real link's pull stage clears it; a
+  network / limit failure of the same keys keeps it.
+- `PhoneState.credentials` + `verified: bool`, `apiTokenSaved: bool`, `failure?: {code, message, at}` (the last check of
+  these keys that did not pass; not for waits / cancels), `verifiedAt: ms` / `forwards: int` (internal; the page shows
+  neither). `set` stays 「客户端 ID + Agent Token saved」 (what a connect needs).
 - The 「打开 App 自动连接」 switch works as before on App start; the 1.0.9 「account saved → the waiting auto-connect
   goes on」 step is gone (a saved account only clears `autoConnectBlocked`).
 - Panel (plan 415): the 商家账号 card is 未填 / 未认证 (amber ⚠) / **已认证** (green ✓) — it no longer follows the
   connection (连接中 / 已连接 are the connect bar's); the sheet never calls `connect` (with any App version): 未认证 →
-  「修改」 + 「认证」 (= `editCredentials` again), 已认证 → 「✓ 已认证 · 转发 N 条」 + verified time + 「修改」 +
-  「我知道了」 (shatter). Apps without `credVerify` (1.0.9–1.0.14, dialog button 保存): `{saved: true}` → 「已保存」 ✓,
-  no connect either. The connect bar's own quick-fix sheet (连接 without an account) still connects after a fill,
-  unless the reply says `verified: false`.
-- Not available with the Agent Token: 名额 x / 上限 y and 已用流量 (the vendor's 转发管理 API token, 账户安全页面).
+  the red reason (or 「还差转发管理 API 令牌」 for keys saved by an older App) + 「修改」 + 「认证」 (= `editCredentials`
+  again), 已认证 → **「✓ 已认证」 only** (no count, no time) + 「修改」 + 「我知道了」 (shatter); the ⚙ row says
+  已认证 / 未认证 / 未填. Apps without `credVerify` (1.0.9–1.0.14, dialog button 保存, two keys): `{saved: true}` →
+  「已保存」 ✓, no connect either. The connect bar's own quick-fix sheet (连接 without an account) still connects after
+  a fill, unless the reply says `verified: false`.
 
 **`saveFile`** `{name, mime, data}` → `{saved, bytes?}`: a panel export (the backup JSON) through the system
 「保存到」 page (`ACTION_CREATE_DOCUMENT`, no storage permission). `name` ≤ 120 chars, no path / control characters;

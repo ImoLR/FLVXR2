@@ -101,16 +101,22 @@ export interface PhoneState {
   /** hint = the phone brand's own extra switch (Chinese), when known */
   battery: { unrestricted: boolean; hint?: string };
   /**
-   * 客户端 ID / Agent Token entered on the phone (never sent to the panel).
-   * Plan 415 (1.0.15-panel, "credVerify"): verified = the dialog's 「连接」
-   * checked this account (or a real connect went through with it);
-   * forwards = how many 转发 that check read (−1 unknown); failure = why the
-   * last check of this account did not pass. Older Apps send set + hint only.
+   * 客户端 ID / Agent Token entered on the phone (never sent to the panel);
+   * set = those two are saved (what a connect needs).
+   * Plan 415 (1.0.15-panel, "credVerify", ADDENDUM-1): the App's dialog holds
+   * three keys — 客户端 ID, Agent Token and the 转发管理 API 令牌 (only
+   * apiTokenSaved reaches the page, never the token); verified = the dialog's
+   * 「连接」 checked all three (a real connect does not set it); failure = why
+   * the last check of these keys did not pass (code names the key:
+   * bad_client_id / bad_agent_token / bad_api_token). verifiedAt / forwards
+   * are the App's own (internal, never shown: the page shows 「已认证」 only).
+   * Older Apps send set + hint only.
    */
   credentials: {
     set: boolean;
     clientIdHint?: string;
     verified?: boolean;
+    apiTokenSaved?: boolean;
     verifiedAt?: number;
     forwards?: number;
     failure?: { code: string; message: string; at: number };
@@ -125,14 +131,13 @@ export type PhoneEntry = "local" | "server";
 
 /**
  * Plan 415: the editCredentials answer. Every App: saved (保存 / 连接 pressed).
- * 1.0.15-panel ("credVerify"): verified + forwards, or code + message (the
- * check did not pass; the account stays saved), changed = another account
- * than before.
+ * 1.0.15-panel ("credVerify"): verified, or code + message (the check of the
+ * three keys did not pass; the keys stay saved; the message names the key),
+ * changed = other keys than before.
  */
 export interface CredReply {
   saved?: boolean;
   verified?: boolean;
-  forwards?: number;
   changed?: boolean;
   code?: string;
   message?: string;
