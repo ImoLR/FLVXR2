@@ -11,6 +11,7 @@ import { DNSProviderCard } from "@/pages/node/dns-provider-card";
 import { ProbeSettingsCard } from "@/pages/probe-settings-card";
 import { SwitchMarginsCard } from "@/pages/switch-margins-card";
 import { PhoneLocalAdminCard } from "@/pages/phone-local/admin-card";
+import { AppSaveUnsupported } from "@/utils/app-bridge";
 import Network from "@/api/network";
 import { TelegramBotCard } from "@/pages/telegram-bot-card";
 import { Input } from "@/shadcn-bridge/heroui/input";
@@ -115,7 +116,8 @@ const CONFIG_ITEMS: ConfigItem[] = [
   {
     key: "app_bg_image",
     label: "页面背景",
-    description: "用于全站毛玻璃背景，上传后会压缩为适合网页显示的图片并持久化保存",
+    description:
+      "用于全站毛玻璃背景，上传后会压缩为适合网页显示的图片并持久化保存",
     type: "input",
   },
   {
@@ -727,7 +729,9 @@ export default function ConfigPage() {
               : "当前是旧版 URL 配置，建议重新上传图片以启用无闪烁加载"}
           </p>
         ) : null}
-        {isBackground && previewUrl.length > 0 && !isBrandImageDataURL(previewUrl) ? (
+        {isBackground &&
+        previewUrl.length > 0 &&
+        !isBrandImageDataURL(previewUrl) ? (
           <p className="mt-2 text-xs text-warning-600 dark:text-warning-400">
             背景建议通过上传生成内置图片数据
           </p>
@@ -943,10 +947,13 @@ export default function ConfigPage() {
   const handleExportAll = async () => {
     setExporting(true);
     try {
-      await exportBackup([], exportMode);
-      toast.success("导出成功");
-    } catch {
-      toast.error("导出失败，请重试");
+      // Plan 415: false = in the App, the user backed out of 「保存到」.
+      if (await exportBackup([], exportMode)) toast.success("导出成功");
+    } catch (e) {
+      // Plan 415: an App that can't save files says so (else the old words).
+      toast.error(
+        e instanceof AppSaveUnsupported ? e.message : "导出失败，请重试",
+      );
     } finally {
       setExporting(false);
     }

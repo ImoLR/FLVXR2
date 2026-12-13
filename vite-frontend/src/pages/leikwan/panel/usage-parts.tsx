@@ -66,7 +66,7 @@ export const twWhen = (ms?: number | null) => {
   return p.md === twParts(Date.now()).md ? p.hm : `${p.md} ${p.hm}`;
 };
 
-const agoText = (ms: number) => {
+export const agoText = (ms: number) => {
   const m = Math.max(0, Math.round((Date.now() - ms) / 60_000));
 
   if (m < 1) return "刚刚";

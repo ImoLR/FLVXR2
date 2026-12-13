@@ -77,6 +77,8 @@ import axios from "axios";
 
 import Network from "./network";
 
+import { appSaveFile, isAppMode } from "@/utils/app-bridge";
+
 export type ReleaseChannel = "stable" | "dev";
 
 // 登陆相关接口
@@ -291,8 +293,13 @@ export const updatePathTunnel = (data: {
 export const applyPathTunnel = (id: number) =>
   Network.post("/path/apply", { id }, { timeout: NODE_DEPLOY_REQUEST_TIMEOUT });
 export const removePathTunnel = (id: number) =>
-  Network.post("/path/remove", { id }, { timeout: NODE_DEPLOY_REQUEST_TIMEOUT });
-export const deletePathTunnel = (id: number) => Network.post("/path/delete", { id });
+  Network.post(
+    "/path/remove",
+    { id },
+    { timeout: NODE_DEPLOY_REQUEST_TIMEOUT },
+  );
+export const deletePathTunnel = (id: number) =>
+  Network.post("/path/delete", { id });
 export const getPathTunnelStatus = (id: number) =>
   Network.post<Record<string, unknown>>("/path/status", { id });
 
@@ -732,10 +739,15 @@ export interface BackupTypes {
   configs?: boolean;
 }
 
+/**
+ * The backup download. Plan 415: inside the im.gamer App (a WebView has no
+ * downloads) the App's 「保存到」 page takes the file (appSaveFile); false =
+ * the user backed out there. Browsers: the same download as before (true).
+ */
 export const exportBackup = async (
   types: string[] = [],
   mode: "core" | "full" = "full",
-) => {
+): Promise<boolean> => {
   const token = window.localStorage.getItem("token");
 
   try {
@@ -757,20 +769,29 @@ export const exportBackup = async (
       throw new Error("无效的响应数据");
     }
 
-    const url = window.URL.createObjectURL(new Blob([response.data]));
-    const link = document.createElement("a");
-
-    link.href = url;
     const timestamp = new Date()
       .toISOString()
       .slice(0, 19)
       .replace(/[:-]/g, "");
+    const fileName = `backup_${timestamp}_${mode}.json`;
 
-    link.setAttribute("download", `backup_${timestamp}_${mode}.json`);
+    if (isAppMode())
+      return await appSaveFile(
+        fileName,
+        "application/json",
+        new Blob([response.data], { type: "application/json" }),
+      );
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.setAttribute("download", fileName);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     window.URL.revokeObjectURL(url);
+
+    return true;
   } catch (error: any) {
     // 如果是错误响应，尝试读取错误信息
     if (error.response?.data) {

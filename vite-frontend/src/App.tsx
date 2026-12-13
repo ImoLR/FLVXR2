@@ -10,7 +10,7 @@ import { Suspense, lazy, useEffect, useRef } from "react";
 import IndexPage from "@/pages/index";
 import AdminLayout from "@/layouts/admin";
 import H5Layout from "@/layouts/h5";
-import { isLoggedIn } from "@/utils/auth";
+import { isAdmin, isLoggedIn } from "@/utils/auth";
 import { isRestricted } from "@/utils/session";
 import {
   invalidateCachedConfigs,
@@ -21,7 +21,8 @@ import { useH5Mode } from "@/hooks/useH5Mode";
 import { pages } from "@/routes/pages";
 import { FlowChartPlot } from "@/pages/dashboard/flow-chart-lazy";
 import { definePrefetch, pausePrefetch } from "@/utils/idle-prefetch";
-import { APP_HOME, appPathAllowed, isAppMode } from "@/utils/app-bridge";
+import { APP_HOME, isAppMode } from "@/utils/app-bridge";
+import { refreshLeiKwanNav } from "@/api/leikwan-line";
 import { bootPhoneLocal } from "@/utils/phone-local";
 
 // Plan 209: every page except the login page is its own chunk (see
@@ -87,14 +88,32 @@ const ProtectedRoute = ({
       navigate("/", { replace: true });
     } else if (restricted && !RESTRICTED_PATHS.includes(location.pathname)) {
       navigate("/myhome", { replace: true });
-    } else if (
-      !restricted &&
-      isAppMode() &&
-      !appPathAllowed(location.pathname)
-    ) {
-      // Plan 294: the im.gamer App shows only 利群汇聚 (v0).
-      navigate(APP_HOME, { replace: true });
     }
+  }, [authenticated, restricted, location.pathname, navigate]);
+
+  // Plan 415: the im.gamer App shows the whole panel (plan 294's 「only
+  // 利群汇聚」 guard is gone). Its start page (APP_HOME, where the App opens)
+  // is 利群汇聚 only for admins and users who have it; anyone else goes on to
+  // 仪表盘, like a browser. Browsers: nothing here.
+  useEffect(() => {
+    if (
+      !authenticated ||
+      restricted ||
+      !isAppMode() ||
+      location.pathname !== APP_HOME ||
+      isAdmin()
+    )
+      return;
+    let live = true;
+
+    void refreshLeiKwanNav().then((on) => {
+      if (live && !on && window.location.pathname === APP_HOME)
+        navigate("/dashboard", { replace: true });
+    });
+
+    return () => {
+      live = false;
+    };
   }, [authenticated, restricted, location.pathname, navigate]);
 
   // Plan 396: inside the App, hand 手机本地 its plan once per start (nothing

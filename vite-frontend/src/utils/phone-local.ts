@@ -11,7 +11,7 @@
 //     panel gives the next free one (「请刷新订阅」).
 import type { WarmPoolHop, WarmPoolState } from "@/pages/tunnel/warm-pool-tag";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import Network from "@/api/network";
 import { lkWarmView, type LkWarmStats } from "@/pages/leikwan/panel/warm-ms";
@@ -87,45 +87,12 @@ export interface PhoneLocalApiState {
   admin: boolean;
 }
 
-// ---- nav flag (App only; cached so the nav does not jump on reload) --------
-
-const NAV_KEY = "flvx_phone_local_nav";
-const NAV_EVENT = "flvxPhoneLocalNav";
-
-export function phoneLocalNavCached(): boolean {
-  if (!isAppMode()) return false;
-  try {
-    return localStorage.getItem(NAV_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function setNav(on: boolean) {
-  try {
-    if ((localStorage.getItem(NAV_KEY) === "1") === on) return;
-    if (on) localStorage.setItem(NAV_KEY, "1");
-    else localStorage.removeItem(NAV_KEY);
-  } catch {
-    // ignore
-  }
-  window.dispatchEvent(new Event(NAV_EVENT));
-}
-
-/** App nav shows 「转发」 (the module is on for this user, App mode only). */
-export function usePhoneLocalNav(): boolean {
-  const [on, setOn] = useState(phoneLocalNavCached);
-
-  useEffect(() => {
-    if (!isAppMode()) return;
-    const fn = () => setOn(phoneLocalNavCached());
-
-    window.addEventListener(NAV_EVENT, fn);
-
-    return () => window.removeEventListener(NAV_EVENT, fn);
-  }, []);
-
-  return on;
+// Plan 415: the App shows the whole panel (「转发」 is in the normal menu), so
+// plan 396's App-only nav flag is gone; an older build's flag is dropped once.
+try {
+  localStorage.removeItem("flvx_phone_local_nav");
+} catch {
+  // ignore
 }
 
 // ---- plan store --------------------------------------------------------------
@@ -170,7 +137,6 @@ async function pushPlan(plan: PhoneLocalPlan) {
     // an App without the module ignores it (feature checked before)
   }
   publishPlan(plan);
-  setNav(plan.enabled);
 }
 
 /**
@@ -184,11 +150,7 @@ export function bootPhoneLocal(force = false): Promise<PhoneLocalPlan | null> {
     const info = await deviceInfo();
     const id = info?.device?.id;
 
-    if (!info || !appHas(info, "phonelocal") || !id) {
-      setNav(false);
-
-      return null;
-    }
+    if (!info || !appHas(info, "phonelocal") || !id) return null;
     const st = await Network.post<PhoneLocalApiState>("/phone-local/state");
 
     if (st.code !== 0 || !st.data?.enabled) {

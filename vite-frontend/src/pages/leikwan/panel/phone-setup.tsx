@@ -1,5 +1,10 @@
 import type { LeiKwanRule, LeiKwanUsageView } from "@/api/leikwan-line";
-import type { PhoneForward, PhoneLog, PhoneState } from "@/utils/app-bridge";
+import type {
+  CredReply,
+  PhoneForward,
+  PhoneLog,
+  PhoneState,
+} from "@/utils/app-bridge";
 import type { ReactNode } from "react";
 
 import { useEffect, useRef, useState } from "react";
@@ -320,18 +325,19 @@ export function PhoneSetupPanel({
   live.current = s;
   const doConnect = () =>
     act("connect", () => appStateCall("connect", {}, 30000));
-  /** The App's 商家账号 dialog; true = 保存 pressed (plan 390: not 「已填」). */
-  const editCredentials = async () => {
+  /**
+   * The App's 商家账号 dialog; its answer (plan 415: {saved, verified,
+   * forwards | code, message}; older Apps {saved}), null = none.
+   */
+  const editCredentials = async (): Promise<CredReply | null> => {
     setCredBusy(true);
-    const r = await run(
-      appCall<{ saved?: boolean }>("editCredentials", {}, 600000),
-    );
+    const r = await run(appCall<CredReply>("editCredentials", {}, 600000));
 
     setCredBusy(false);
     // The state event of the save may come just after the reply.
     await new Promise((res) => window.setTimeout(res, 200));
 
-    return !!r?.saved;
+    return r;
   };
 
   // Back from the battery settings with 「无限制」 set: go on connecting.
@@ -371,11 +377,14 @@ export function PhoneSetupPanel({
     void doConnect();
   };
   // The sheet's 填商家账号: once saved, connect (battery fine) or the sheet
-  // stays with what is still missing.
+  // stays with what is still missing. This is the connect bar's own 连接 (the
+  // user asked to connect), so it goes on — unless the App's check (plan 415)
+  // said the account did not pass.
   const fixCredentials = async () => {
-    const saved = (await editCredentials()) || !!live.current?.credentials.set;
+    const r = await editCredentials();
+    const saved = !!r?.saved || !!live.current?.credentials.set;
 
-    if (!saved) return;
+    if (!saved || r?.verified === false) return;
     if (live.current?.battery.unrestricted) {
       setFix(false);
       void doConnect();
@@ -440,13 +449,11 @@ export function PhoneSetupPanel({
         </p>
       )}
 
-      {/* Plan 390: the 商家账号 card's sheet connects with the bar's own
-          call (doConnect), so its 连接中 / busy state is the same. */}
+      {/* Plan 415: the 商家账号 card's sheet only checks the account (the
+          App dialog's 「连接」); connecting is this bar's 连接 alone. */}
       <PhoneFirstRun
-        connectBusy={busy === "connect"}
         rules={rules}
         s={s}
-        onConnect={doConnect}
         onCredentials={editCredentials}
         onSub={onSub}
       />
@@ -715,7 +722,7 @@ export function PhoneGearSheet({
           <span className="text-sm text-foreground">商家账号</span>
           <span className="min-w-0 truncate text-xs text-default-500">
             {s?.credentials.set
-              ? `已填${s.credentials.clientIdHint ? ` ·…${s.credentials.clientIdHint}` : ""}`
+              ? `${s.credentials.verified ? "已认证" : "已填"}${s.credentials.clientIdHint ? ` ·…${s.credentials.clientIdHint}` : ""}`
               : "未填"}
           </span>
           <span className="flex-1" />

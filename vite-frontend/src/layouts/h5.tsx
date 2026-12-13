@@ -43,7 +43,6 @@ import { useThemeContext } from "@/themes/context";
 import { usePoweredBadgeClear } from "@/hooks/usePoweredBadgeClear";
 import { GlobalPullToRefresh } from "@/components/global-pull-to-refresh";
 import { APP_HOME, isAppMode } from "@/utils/app-bridge";
-import { usePhoneLocalNav } from "@/utils/phone-local";
 
 interface MenuItem {
   path: string;
@@ -596,9 +595,9 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
   const [subSeen, setSubSeen] = useState(subMenuSeen);
   // Plan 270: 「利群汇聚」 for users with an active grant; 「新」 until opened.
   const [leikwanNav, setLeikwanNav] = useState(leiKwanNavCached);
-  // Plan 294: inside the im.gamer App (bridge injected).
+  // Plan 294: inside the im.gamer App (bridge injected). Plan 415: the App
+  // shows the same menu as a browser (+ its own bottom nav order, below).
   const appMode = isAppMode();
-  const phoneLocalNav = usePhoneLocalNav();
   const [leikwanSeen, setLeikwanSeen] = useState(leiKwanNavSeen);
 
   useEffect(() => {
@@ -630,12 +629,7 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
       (!item.userOnly || !isAdmin) &&
       item.path !== "/tls" &&
       !(item.path === "/sub" && !subEnabled) &&
-      !(item.path === "/leikwan" && !isAdmin && !leikwanNav && !appMode) &&
-      // Plan 294: the im.gamer App shows only 利群汇聚 (v0); plan 396 adds
-      // 「转发」 while 手机本地 is on for this user.
-      (!appMode ||
-        item.path === APP_HOME ||
-        (item.path === "/forward" && phoneLocalNav)) &&
+      !(item.path === "/leikwan" && !isAdmin && !leikwanNav) &&
       !(item.path === "/monitor" && monitorAllowed !== true) &&
       !(item.path === "/shop" && !isAdmin && !storeEnabled) &&
       !(
@@ -652,13 +646,16 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
   const activeItem =
     filteredMenuItems.find((item) => item.path === location.pathname) ||
     filteredMenuItems.find((item) => location.pathname.startsWith(item.path));
-  const primaryMobilePaths = appMode
-    ? phoneLocalNav
-      ? [APP_HOME, "/forward"]
-      : [APP_HOME]
-    : isAdmin
-      ? ["/dashboard", "/forward", "/tunnel", "/node"]
-      : ["/dashboard", "/forward", "/shop", "/myhome"];
+  const browserMobilePaths = isAdmin
+    ? ["/dashboard", "/forward", "/tunnel", "/node"]
+    : ["/dashboard", "/forward", "/shop", "/myhome"];
+  // Plan 415: in the App 利群汇聚 (its start page) leads the bottom nav, in
+  // front of the browser's own items (admin: 利群汇聚 仪表盘 转发 隧道 节点 +
+  // 更多); a user without 利群汇聚 gets the browser's nav as it is.
+  const primaryMobilePaths =
+    appMode && (isAdmin || leikwanNav)
+      ? [APP_HOME, ...browserMobilePaths]
+      : browserMobilePaths;
   const bottomNavItems = primaryMobilePaths
     .map((path) => filteredMenuItems.find((item) => item.path === path))
     .filter(Boolean) as MenuItem[];
@@ -901,25 +898,23 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
             </button>
           );
         })}
-        {!appMode && (
-          <button
-            className={`flvx-h5-bottom-nav-item ${
-              activeItem &&
-              !bottomNavItems.some((item) => item.path === activeItem.path)
-                ? "is-active"
-                : ""
-            }`}
-            type="button"
-            onClick={toggleMobileMenu}
-          >
-            <span className="flvx-h5-bottom-nav-icon">
-              <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M3 5a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0zM3 15a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0z" />
-              </svg>
-            </span>
-            <span className="flvx-h5-bottom-nav-label">更多</span>
-          </button>
-        )}
+        <button
+          className={`flvx-h5-bottom-nav-item ${
+            activeItem &&
+            !bottomNavItems.some((item) => item.path === activeItem.path)
+              ? "is-active"
+              : ""
+          }`}
+          type="button"
+          onClick={toggleMobileMenu}
+        >
+          <span className="flvx-h5-bottom-nav-icon">
+            <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M3 5a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0zM3 15a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0zm5 0a2 2 0 114 0 2 2 0 01-4 0z" />
+            </svg>
+          </span>
+          <span className="flvx-h5-bottom-nav-label">更多</span>
+        </button>
       </nav>
 
       {poweredBadgeVisible && !pageHasOwnSignature && poweredBadgeClear && (

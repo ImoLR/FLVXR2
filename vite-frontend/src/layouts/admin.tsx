@@ -49,8 +49,6 @@ import { useMobileBreakpoint } from "@/hooks/useMobileBreakpoint";
 import { getAdminFlag, getSessionName } from "@/utils/session";
 import { useThemeContext } from "@/themes/context";
 import { usePoweredBadgeClear } from "@/hooks/usePoweredBadgeClear";
-import { APP_HOME, isAppMode } from "@/utils/app-bridge";
-import { usePhoneLocalNav } from "@/utils/phone-local";
 
 interface MenuItem {
   path: string;
@@ -674,9 +672,8 @@ export default function AdminLayout({
   const [subSeen, setSubSeen] = useState(subMenuSeen);
   // Plan 270: 「利群汇聚」 for users with an active grant; 「新」 until opened.
   const [leikwanNav, setLeikwanNav] = useState(leiKwanNavCached);
-  // Plan 294: inside the im.gamer App (bridge injected).
-  const appMode = isAppMode();
-  const phoneLocalNav = usePhoneLocalNav();
+  // Plan 415: the im.gamer App shows the same menu as a browser (plan 294's
+  // 「only 利群汇聚」 filter is gone).
   const [leikwanSeen, setLeikwanSeen] = useState(leiKwanNavSeen);
 
   useEffect(() => {
@@ -708,12 +705,7 @@ export default function AdminLayout({
       !(item.userOnly && isAdmin) &&
       item.path !== "/tls" &&
       !(item.path === "/sub" && !subEnabled) &&
-      !(item.path === "/leikwan" && !isAdmin && !leikwanNav && !appMode) &&
-      // Plan 294: the im.gamer App shows only 利群汇聚 (v0); plan 396 adds
-      // 「转发」 while 手机本地 is on for this user.
-      (!appMode ||
-        item.path === APP_HOME ||
-        (item.path === "/forward" && phoneLocalNav)) &&
+      !(item.path === "/leikwan" && !isAdmin && !leikwanNav) &&
       !(item.path === "/monitor" && monitorAllowed !== true) &&
       !(item.path === "/shop" && !isAdmin && !storeEnabled) &&
       !(

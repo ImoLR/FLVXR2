@@ -13,6 +13,11 @@ import type { LkWarmStats } from "@/pages/leikwan/panel/warm-ms";
 // "local" | "server"); it is never written to the server grant, so the
 // server 主入口 keeps serving the user's other devices.
 //
+// Plan 415 (App 1.0.15-panel): the App shows the whole panel (the same menu
+// and pages as a phone browser for that account); 利群汇聚 stays the App's
+// start page for admins and users who have it. The 商家账号 dialog's 「连接」
+// only checks the account (credentials.verified, feature "credVerify").
+//
 // Wire format: JSON strings both ways, protocol version 1.
 //   page → App   {"v":1,"id":7,"method":"connect","params":{}}
 //   App → page   {"v":1,"id":7,"ok":true,"result":{…}} | {"v":1,"id":7,"ok":false,"error":{"code":"…","message":"…"}}
@@ -95,8 +100,21 @@ export interface PhoneState {
   warm: { on: boolean; supported: boolean };
   /** hint = the phone brand's own extra switch (Chinese), when known */
   battery: { unrestricted: boolean; hint?: string };
-  /** 客户端 ID / Agent Token entered on the phone (never sent to the panel) */
-  credentials: { set: boolean; clientIdHint?: string };
+  /**
+   * 客户端 ID / Agent Token entered on the phone (never sent to the panel).
+   * Plan 415 (1.0.15-panel, "credVerify"): verified = the dialog's 「连接」
+   * checked this account (or a real connect went through with it);
+   * forwards = how many 转发 that check read (−1 unknown); failure = why the
+   * last check of this account did not pass. Older Apps send set + hint only.
+   */
+  credentials: {
+    set: boolean;
+    clientIdHint?: string;
+    verified?: boolean;
+    verifiedAt?: number;
+    forwards?: number;
+    failure?: { code: string; message: string; at: number };
+  };
   /** run log size (bytes, ≤ 2 MiB) */
   logBytes: number;
   /** Plan 301: the phone plan the App runs with (null = none, 预热池 only) */
@@ -104,6 +122,21 @@ export interface PhoneState {
 }
 
 export type PhoneEntry = "local" | "server";
+
+/**
+ * Plan 415: the editCredentials answer. Every App: saved (保存 / 连接 pressed).
+ * 1.0.15-panel ("credVerify"): verified + forwards, or code + message (the
+ * check did not pass; the account stays saved), changed = another account
+ * than before.
+ */
+export interface CredReply {
+  saved?: boolean;
+  verified?: boolean;
+  forwards?: number;
+  changed?: boolean;
+  code?: string;
+  message?: string;
+}
 
 export interface AppInfo {
   app: { name: string; version: string; versionCode: number; flavor: string };
@@ -206,6 +239,8 @@ export type AppMethod =
   // Plan 396 (1.0.13-panel): 手机本地 for FLVX forwards.
   | "setLocalPlan"
   | "setLocalWarm"
+  // Plan 415 (1.0.15-panel, "saveFile"): a panel export → 「保存到」.
+  | "saveFile"
   // Reserved for 本机测速 (not in v0: the App answers not_implemented).
   | "speedTest";
 
@@ -404,28 +439,66 @@ export function useAppInfo(): AppInfo | null {
   return info;
 }
 
-/** Plan 294: App mode shows only 利群汇聚 (v0); the start page there. */
+/**
+ * Plan 294: the App's start page. Plan 415: the App shows the whole panel;
+ * this stays the start for admins and users with 利群汇聚 (App.tsx sends
+ * everyone else on to 仪表盘, like a browser).
+ */
 export const APP_HOME = "/leikwan";
 
-/**
- * Paths the App's WebView may show (everything else goes to APP_HOME).
- * Plan 297: /sub too — reached only from 生成订阅 「详细设置」 (the nav still
- * shows only 利群汇聚), so a subscription's 利群入口 can be edited in the App.
- */
-export const appPathAllowed = (path: string) =>
-  path === APP_HOME ||
-  path.startsWith(APP_HOME + "/") ||
-  path === "/" ||
-  path === "/login" ||
-  path === "/profile" ||
-  path === "/sub" ||
-  // Plan 396: 「转发」 while 手机本地 is on for this user (utils/phone-local).
-  (path === "/forward" && phoneLocalNavFlag());
+let infoCall: Promise<AppInfo | null> | null = null;
 
-function phoneLocalNavFlag(): boolean {
-  try {
-    return localStorage.getItem("flvx_phone_local_nav") === "1";
-  } catch {
-    return false;
-  }
+/** The App's getInfo, asked once per page load (null in a browser). */
+export function appInfoOnce(): Promise<AppInfo | null> {
+  if (!isAppMode()) return Promise.resolve(null);
+  if (!infoCall)
+    infoCall = appCall<AppInfo>("getInfo").catch(() => {
+      infoCall = null;
+
+      return null;
+    });
+
+  return infoCall;
+}
+
+/** Plan 415: the App can't save this file (an App older than 1.0.15-panel). */
+export class AppSaveUnsupported extends Error {}
+
+const toBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+
+    r.onload = () => {
+      const url = String(r.result || "");
+
+      resolve(url.slice(url.indexOf(",") + 1));
+    };
+    r.onerror = () => reject(r.error || new Error("文件读不出来"));
+    r.readAsDataURL(blob);
+  });
+
+/**
+ * Plan 415: a panel export inside the App (a WebView has no downloads): the
+ * App's 「保存到」 page (saveFile). true = saved, false = the user backed out;
+ * AppSaveUnsupported on an App without "saveFile".
+ */
+export async function appSaveFile(
+  name: string,
+  mime: string,
+  blob: Blob,
+): Promise<boolean> {
+  const info = await appInfoOnce();
+
+  if (!appHas(info, "saveFile"))
+    throw new AppSaveUnsupported(
+      "这个 App 版本还不能保存文件：请更新 App，或在电脑浏览器里导出",
+    );
+  const data = await toBase64(blob);
+  const r = await appCall<{ saved?: boolean }>(
+    "saveFile",
+    { name, mime, data },
+    600000,
+  );
+
+  return !!r?.saved;
 }

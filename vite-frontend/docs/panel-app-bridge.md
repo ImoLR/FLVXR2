@@ -70,7 +70,7 @@ The page sends with `window.panelApp.postMessage(json)` and listens with
 | `copyLog` | – | `{copied: bool}` | whole run log (≤ 200 k chars) to the clipboard, natively |
 | `shareLog` | – | `{shared: bool}` | Android share sheet (text) |
 | `openBatterySettings` | – | `{opened: bool}` | the 无限制 request dialog / app settings |
-| `editCredentials` | – | `{saved: bool}` | native dialog: 客户端 ID + Agent Token (stored on the phone only) |
+| `editCredentials` | – | `{saved: bool}` (1.0.15: + `verified`, …) | native dialog: 客户端 ID + Agent Token (stored on the phone only); 1.0.15-panel: its 「连接」 only checks the account (below) |
 | `changePanel` | – | `{opened: true}` | back to the native first-run page (change the panel address) |
 | `speedTest` | reserved | error `not_implemented` | 本机测速 hook, not built yet |
 
@@ -97,6 +97,7 @@ says why). (`battery` is no longer returned: the battery gate applies to the aut
   bar; `{saved: true}` while running → no `connect` (the App keeps the new account for the next connect and toasts
   「已保存，下次连接时生效」); `{saved: false}` → nothing. A `failed` state whose `error` is about the account
   (「认证或授权失败」 / 「还没有填写账号」 / 401 · 403 「请检查客户端 ID、令牌」) highlights 「修改账号」.
+  **Replaced by plan 415** (below): the card follows the account check, the sheet never connects.
 
 ## Types
 
@@ -328,3 +329,60 @@ interface LocalState {          // getState().local (absent without a plan)
 - `warmStats` = the plan 395 object (cold = TCP connect of refill / direct dials, median of the hour); the 转发 page
   (App nav gains 「转发」 while the module is on for the user) shows 「📱 预热 −N ms」 with the phone hop first.
 - Destinations: exactly the plan's `host:port` (pool) and `host:entryPort` (direct TCP / UDP), IP literals only.
+
+## 1.0.15-panel (versionCode 9, FLVX plan 415): 商家账号 「连接」 only checks + the whole panel in the App
+
+`AppInfo.features` + `"credVerify"`, `"saveFile"`, `"windows"`.
+
+**`credVerify`** (user 12-13: after 填写账号 the sheet sat on 连接中). The native 商家账号 dialog's main button is
+**「连接」** and it only **checks the account** — it never connects 手机本地 (no lease, no heartbeat, no core, no
+BridgeService, no warm pool). The dialog shows 「正在认证…」 (button off, one check per tap, no retry loop):
+
+| 手机本地 | what one check sends to the vendor (`v3.leikwanhost.com`, the same code / headers / identity as the real connect) |
+|---|---|
+| not running | `POST /api/client/devices/challenge` + `POST /api/client/devices/identity/enroll` **only when this phone has no valid device session for this account** (stored; the later real connect reuses it), then **one `GET /api/client/configs/pull`** → forward count |
+| running, same account | nothing (the live link checks it every round; its last control success set the mark). Still connecting → `code: "connecting"`, nothing sent |
+| running, another account, link healthy | **one `POST /api/client/devices/challenge`** (no `X-Device-Session`, no enroll, nothing stored — an enroll of the same device id could replace the live link's session); forward count unknown (−1) until the next real connect |
+| running, another account, link not healthy | nothing (`code: "busy"`) |
+| a `retry_after` / 429 / limit hold runs | nothing until it ends (`code: "rate_limited"`) |
+
+- Pass → the dialog closes, toast 「已认证」 (running + another account: 「已认证，下次连接时生效」).
+- Not passed → the dialog stays open, the reason in red (wrong ID / token: 「客户端 ID 或 Agent Token 不对（HTTP 401 ·
+  …）」; network / 5xx / 426 / limits say 「不是账号问题」 and the button turns 「重试」 after 3 s); the account stays
+  saved (unverified). 取消 cancels a running check.
+- `editCredentials` → `{saved: false}` (closed without 「连接」) | `{saved: true, verified: true, forwards, changed}` |
+  `{saved: true, verified: false, code, message, changed}`; `code` ∈ `auth`, `network`, `rate_limited`,
+  `client_outdated`, `vendor_error`, `connecting`, `busy`, `cancelled`, `failed`; `changed` = another account than
+  before. Opened by the page it never connects; opened by the App's own `connect` without an account (that call
+  answered `credentials`) a pass starts the connect that was asked for.
+- The mark lives on the phone (prefs: a SHA-256 of the account, the time, the count — never a credential): any account
+  change → not verified; a control success of the real link sets it (count from that pull); an account refusal (401 /
+  403 auth codes) at the link's pull stage clears it.
+- `PhoneState.credentials` + `verified: bool`, `verifiedAt: ms` (0 = none), `forwards: int` (−1 unknown),
+  `failure?: {code, message, at}` (the last check of this account that did not pass; not for waits / cancels).
+- The 「打开 App 自动连接」 switch works as before on App start; the 1.0.9 「account saved → the waiting auto-connect
+  goes on」 step is gone (a saved account only clears `autoConnectBlocked`).
+- Panel (plan 415): the 商家账号 card is 未填 / 未认证 (amber ⚠) / **已认证** (green ✓) — it no longer follows the
+  connection (连接中 / 已连接 are the connect bar's); the sheet never calls `connect` (with any App version): 未认证 →
+  「修改」 + 「认证」 (= `editCredentials` again), 已认证 → 「✓ 已认证 · 转发 N 条」 + verified time + 「修改」 +
+  「我知道了」 (shatter). Apps without `credVerify` (1.0.9–1.0.14, dialog button 保存): `{saved: true}` → 「已保存」 ✓,
+  no connect either. The connect bar's own quick-fix sheet (连接 without an account) still connects after a fill,
+  unless the reply says `verified: false`.
+- Not available with the Agent Token: 名额 x / 上限 y and 已用流量 (the vendor's 转发管理 API token, 账户安全页面).
+
+**`saveFile`** `{name, mime, data}` → `{saved, bytes?}`: a panel export (the backup JSON) through the system
+「保存到」 page (`ACTION_CREATE_DOCUMENT`, no storage permission). `name` ≤ 120 chars, no path / control characters;
+`mime` ∈ application/json, text/plain, text/csv, image/png; `data` = base64 ≤ 48 M chars, decoded only after the
+user picked a place. `{saved: false}` = backed out. Without the feature the page says 「请更新 App，或在电脑浏览器里
+导出」.
+
+**`windows`**: the WebView has a chrome client: JS `confirm` / `alert` use the system dialogs (before: silently
+「取消」), `<input type=file>` opens the system picker (备份恢复 / 导入), `target=_blank` / `window.open` never make a
+second WebView — a throwaway view (every request refused) only learns the URL: the panel's own pages load in the App,
+other `http(s)` pages open in the system browser, anything else is refused (`panel_window`). A download link → a toast
+(「请在电脑浏览器里打开面板下载」). Fixed destinations unchanged: the WebView loads only the panel origin.
+
+**The whole panel (panel side)**: App mode shows the same menu / pages as a phone browser for that account (plan 294's
+「only 利群汇聚」 filter and its redirect are gone); 利群汇聚 stays where the browser shows it (admins, users with a
+grant) and leads the bottom nav (admin: 利群汇聚 仪表盘 转发 隧道 节点 + 更多). The App still opens `/leikwan`; a user
+without 利群汇聚 goes on to 仪表盘. The plan-396 手机本地 bits stay on the normal 转发 page. Service worker stays off.
