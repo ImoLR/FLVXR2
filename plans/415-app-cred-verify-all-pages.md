@@ -60,6 +60,35 @@ after the user OKs the gallery.
 - [x] Cleanup: Android build cache (keep signing/ + env.sh), lab copies
 - [x] Summary (Chinese) → runs/app-cred-verify-all-pages-415/summary.md
 
+## ADDENDUM-1 (user 12-13 ~20:40 TW, round 2 — overrides the decisions above where they differ)
+
+1. Show only 「已认证」: no 「转发 N 条」, no count, no verified time on the card chip, the sheet or the ⚙ row
+   (numbers may stay internal in `getState()`).
+2. The App dialog asks for all three vendor keys: 客户端 ID, Agent Token, **转发管理 API 令牌** (账户安全 page; the token
+   `ForwardApi` / `ForwardApiStore` use), all required, each with a one-line where-to-copy hint; the API 令牌 is stored
+   encrypted on the phone only (`ForwardApiStore`), never sent to the panel — `getState()` only gets `apiTokenSaved`.
+3. 「连接」 checks every key and nothing else: API 令牌 = `GET /api/v1/user/services` + `GET /api/v1/user/devices`
+   (`ForwardApi`, ApiBudget, retry_after / 429 respected, once per tap); 客户端 ID + Agent Token = round 1's check.
+   All OK → 已认证; any failure → one red message naming the key (Agent Token / API 令牌 / 客户端 ID); network / 5xx /
+   426 / rate limit → 「连不上商家，不是账号问题」. Verified mark hash covers all three keys. A real connect success no
+   longer sets 已认证 (round-1 control-success hook removed); an account refusal of the real link still clears it.
+4. Old Apps ≤1.0.14 unchanged (保存 → 已保存, no auto-connect).
+
+Checklist (round 2):
+
+- [x] R2-A. App `PanelCredVerify`: three keys, API 令牌 check (services + devices), failure codes naming the key,
+      mark hash over all three, separate retry_after holds (client API / v1 user API), control-success hook removed
+- [x] R2-B. App dialog: three fields + one-line hints, API 令牌 prefilled masked, saved via `ForwardApiStore`;
+      `getState().credentials.apiTokenSaved`
+- [x] R2-C. App unit tests (wrong Agent Token / API 令牌 / 客户端 ID, network, 429 + retry_after, all OK, never a
+      lease / heartbeat, API 令牌 never in getState / replies, mark cleared per key, connect success sets nothing)
+- [x] R2-D. Panel: sheet / chip / ⚙ row show only 已认证; sheet failure text + 「修改」「认证」; API 令牌 missing hint
+- [x] R2-E. Bridge docs (App + FLVX copy), App CHANGELOG
+- [x] R2-F. Gates: panel tsc / eslint / build / push / CI; App tests (batches) / lint / signed APK / check-apk-private /
+      push
+- [x] R2-G. Gallery: sequences 1–3 redone (three-field dialog, only 已认证) + failure shots; 4–5 kept
+- [x] R2-H. Cleanup + summary (runs/app-cred-verify-all-pages-415-r2/summary.md)
+
 ## Results (BUILT 2026-12-13 ~21:05 TW, not released)
 
 - Panel: branch `feature/3.0.27-415-app-cred-verify-all-pages` @ f4d821b9 (code) on fork.211 d8e1fbf6; tsc 0, eslint 0
@@ -80,3 +109,30 @@ after the user OKs the gallery.
   隧道 服务器 + 更多), option B shown for comparison only.
 - Cleanup: /root/.cache/leikwan-android-build back to signing/ + env.sh, /root/.gradle (made by this build) and the
   worktree's app/build removed, lab DB copies / binaries / dists removed (scripts kept in runs/…/lab).
+
+## Results round 2 (ADDENDUM-1, BUILT 2026-12-13 ~21:35 TW, not released)
+
+- Panel: `feature/3.0.27-415-app-cred-verify-all-pages` @ 089407d6 (code + bridge doc) on f4d821b9; tsc 0, eslint 0 on
+  all 9 changed src files, `npm run build` ok; CI Build Check 49115006758 green. Sheet 已认证 = 「✓ 已认证」 only; 1.0.15
+  sheet text names the three keys; keys saved by ≤1.0.14 → 「还差转发管理 API 令牌，点「认证」补填」; ⚙ row 已认证 /
+  未认证 / 未填 (old Apps 已填); `agoText` back to file-local in usage-parts (no diff vs fork.211 there).
+- App: `feature/panel-app-1.0.15` @ 60747be (on d230782), still 1.0.15-panel vc9. Dialog = 客户端 ID + Agent Token +
+  转发管理 API 令牌 (ForwardApiStore), hints = SettingsActivity.HINT_*; PanelCredVerify checks the API 令牌 first
+  (GET /api/v1/user/services + GET /api/v1/user/devices via `ForwardManager.factory` — private → package-private, no new
+  dial site; DestinationsTest's call-site audit unchanged) then round 1's device side; codes bad_client_id /
+  bad_agent_token / bad_api_token; separate holds (client API / v1 user API); mark hash over all three, set only by
+  the dialog, dropped on any key change (`keysSaved`); control-success hook removed from Edition / BridgeService /
+  PanelEdition (controlRefused kept). 客户端 ID ↔ API 令牌 account match NOT checked: `devices.clients[]` is only known
+  to list clients with online devices (one real read 11-20), so absence proves nothing; `services` has no client id.
+- App tests (panel flavor, 3 batches, 552): all pass except AppIconTest 10 + BridgeNotificationTest 4 (round-1 baseline,
+  same on v1.0.14-panel); LocalForwardsTest passed this time. DestinationsTest's call-site audit caught a first draft
+  with a new `openConnection(` in ForwardApi → replaced by ForwardManager.factory; re-run of the 10 affected classes
+  green. PanelCredVerifyTest 17/17. Lint panelRelease 0 errors (2 warnings on 11-22 lines).
+- Signed APK `runs/app-cred-verify-all-pages-415/apk/imgamer-panel-1.0.15-panel-vc9-release.apk` sha256
+  5b539ba11cf10fddcda0f6df4aeb9d3195a1e43bd9b9882c3676da53fd77ce22 (14,763,154 B; v2 + v3 + v4, cert 6a78…0367),
+  .idsig 8906bdd5…, SHA256SUMS; round-1 APK cff4c66c… removed. check-apk-private `--panel` hits 0.
+- Gallery http://104.145.236.29:8791/app-cred-verify-415/ — sequences 1–3 re-shot (three-field dialog mock, only
+  「✓ 已认证」, failures: wrong Agent Token / API 令牌 / 客户端 ID / network, 1.0.14 upgrade without API 令牌), 4–5 kept
+  from round 1; 86 DSF 1 + 7 DSF 3 shots; checks 41/41 (r2 DSF 1) + 6/6 (r2 DSF 3) + round-1 s4/s5.
+- Cleanup: /root/.cache/leikwan-android-build back to signing/ + env.sh, /root/.gradle (re-made by this build), the
+  worktree's app/build + .gradle, lab DB copies / paneld / dists removed.
