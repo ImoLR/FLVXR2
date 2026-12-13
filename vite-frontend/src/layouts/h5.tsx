@@ -649,12 +649,12 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
   const browserMobilePaths = isAdmin
     ? ["/dashboard", "/forward", "/tunnel", "/node"]
     : ["/dashboard", "/forward", "/shop", "/myhome"];
-  // Plan 415: in the App 利群汇聚 (its start page) leads the bottom nav, in
-  // front of the browser's own items (admin: 利群汇聚 仪表盘 转发 隧道 节点 +
-  // 更多); a user without 利群汇聚 gets the browser's nav as it is.
+  // Plan 415: in the App 主页 stays first and 利群汇聚 comes right after it
+  // (user 12-13; admin: 主页 利群汇聚 转发 隧道 服务器 + 更多); a user
+  // without 利群汇聚 gets the browser's nav as it is.
   const primaryMobilePaths =
     appMode && (isAdmin || leikwanNav)
-      ? [APP_HOME, ...browserMobilePaths]
+      ? [browserMobilePaths[0], APP_HOME, ...browserMobilePaths.slice(1)]
       : browserMobilePaths;
   const bottomNavItems = primaryMobilePaths
     .map((path) => filteredMenuItems.find((item) => item.path === path))
