@@ -49,13 +49,34 @@ after the user OKs the gallery.
       state/info fields, feature `credVerify`, version 1.0.15-panel vc9
 - [x] A2. App WebView for the whole panel: WebChromeClient (confirm/alert, file chooser, target=_blank / window.open →
       system browser or same WebView), `saveFile` bridge (backup export via the system 「保存到」 picker)
-- [ ] A3. App unit tests (verify requests incl. "no lease/heartbeat ever", bridge, state) + docs/panel-app-bridge.md
+- [x] A3. App unit tests (verify requests incl. "no lease/heartbeat ever", bridge, state) + docs/panel-app-bridge.md
 - [x] B. Panel 商家账号 card + sheet (未填 / 未认证 / 已认证 / old App 已保存), no auto-connect
 - [x] C. Panel App mode = whole panel (nav, home, guards, 转发 page), backup export in App mode
 - [x] Bridge contract doc (FLVX copy) updated
-- [ ] Gates: tsc 0, eslint 0 on changed files, npm build ok; push; CI green
-- [ ] App gates: unit tests (batches), lint changed files, assembleRelease + zipalign + apksigner (same cert),
+- [x] Gates: tsc 0, eslint 0 on changed files, npm build ok; push; CI green
+- [x] App gates: unit tests (batches), lint changed files, assembleRelease + zipalign + apksigner (same cert),
       check-apk-private.py clean, APK in runs/…/apk/, push branch (no prerelease)
 - [x] Lab (prod-DB copy, mocked App) + gallery :8791/app-cred-verify-415/ (sequences 1–5, light + dark, DSF 1 + DSF 3)
-- [ ] Cleanup: Android build cache (keep signing/ + env.sh), lab copies
-- [ ] Summary (Chinese) → runs/app-cred-verify-all-pages-415/summary.md
+- [x] Cleanup: Android build cache (keep signing/ + env.sh), lab copies
+- [x] Summary (Chinese) → runs/app-cred-verify-all-pages-415/summary.md
+
+## Results (BUILT 2026-12-13 ~21:05 TW, not released)
+
+- Panel: branch `feature/3.0.27-415-app-cred-verify-all-pages` @ f4d821b9 (code) on fork.211 d8e1fbf6; tsc 0, eslint 0
+  on the 12 changed files, `npm run build` ok; CI Build Check 49112372572 green (frontend, Go backend, agent,
+  PG contract). No backend / DB / agent change.
+- App: `ImoLR/leikwan-local-bridge` branch `feature/panel-app-1.0.15` @ d230782 (on v1.0.14-panel e10be23),
+  1.0.15-panel vc9; signed APK `runs/app-cred-verify-all-pages-415/apk/imgamer-panel-1.0.15-panel-vc9-release.apk`
+  sha256 cff4c66c059f5504926994ac555da590036d67e430692a7e20aa7ac1b31bfd57 (14,763,154 B, cert 6a78…0367 = 1.0.14),
+  check-apk-private.py `--panel` hits 0. No prerelease.
+- App tests (panel flavor, 3 batches, 544 tests): all pass except 15 that fail identically on the unmodified base
+  e10be23 (AppIconTest 10 + BridgeNotificationTest 4 = pub-flavor expectations run under panel; LocalForwardsTest
+  `aChangedPlanKeepsUnchangedListenersAndClosesRemovedOnes` 1). New PanelCredVerifyTest 9/9 (scripted vendor: not
+  running = challenge + enroll + ONE pull, second check = one pull, other account while running = one challenge
+  without session; a lease / heartbeat request fails the test), PanelBridgeTest + saveFile, PanelStateTest +
+  credentials fields / features. Lint panelRelease: 0 errors; the 4 warnings in changed files are on unchanged lines.
+- Gallery http://104.145.236.29:8791/app-cred-verify-415/ — 76 shots DSF 1 + 7 DSF 3, 49/49 checks (lab: fork.211
+  paneld on a prod-DB copy in `unshare -n`, mocked App 1.0.15 / 1.0.14). Bottom nav = option A (利群汇聚 主页 转发
+  隧道 服务器 + 更多), option B shown for comparison only.
+- Cleanup: /root/.cache/leikwan-android-build back to signing/ + env.sh, /root/.gradle (made by this build) and the
+  worktree's app/build removed, lab DB copies / binaries / dists removed (scripts kept in runs/…/lab).
