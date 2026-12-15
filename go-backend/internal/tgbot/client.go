@@ -73,6 +73,25 @@ type Message struct {
 	From      *User  `json:"from"`
 	Chat      Chat   `json:"chat"`
 	Text      string `json:"text"`
+	// Plan 417: what the two-way relay needs (media kinds are only checked
+	// for presence; the content itself is copied by copyMessage).
+	Caption   string          `json:"caption,omitempty"`
+	ReplyTo   *Message        `json:"reply_to_message,omitempty"`
+	Photo     []PhotoSize     `json:"photo,omitempty"`
+	Document  json.RawMessage `json:"document,omitempty"`
+	Video     json.RawMessage `json:"video,omitempty"`
+	Audio     json.RawMessage `json:"audio,omitempty"`
+	Voice     json.RawMessage `json:"voice,omitempty"`
+	Animation json.RawMessage `json:"animation,omitempty"`
+	Sticker   json.RawMessage `json:"sticker,omitempty"`
+	VideoNote json.RawMessage `json:"video_note,omitempty"`
+}
+
+// PhotoSize is one size of a sent photo (the last one is the largest).
+type PhotoSize struct {
+	FileID string `json:"file_id"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 // CallbackQuery is a button press.
@@ -90,10 +109,18 @@ type Update struct {
 	CallbackQuery *CallbackQuery `json:"callback_query"`
 }
 
-// Button is an inline keyboard button with callback data.
+// Button is an inline keyboard button: callback data, a URL or (plan 417)
+// a Mini App.
 type Button struct {
-	Text string `json:"text"`
-	Data string `json:"callback_data"`
+	Text   string      `json:"text"`
+	Data   string      `json:"callback_data,omitempty"`
+	URL    string      `json:"url,omitempty"`
+	WebApp *WebAppInfo `json:"web_app,omitempty"`
+}
+
+// WebAppInfo is the Mini App a button opens.
+type WebAppInfo struct {
+	URL string `json:"url"`
 }
 
 // APIError is a Bot API refusal (ok=false) or an unexpected HTTP status.

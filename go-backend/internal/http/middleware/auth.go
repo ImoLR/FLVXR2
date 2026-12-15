@@ -141,6 +141,9 @@ func shouldSkip(path string) bool {
 		return true
 	case path == "/api/v1/user/logout":
 		return true
+	case path == "/api/v1/tg/webapp/login":
+		// Plan 417: the signed Telegram initData is the credential.
+		return true
 	case path == "/api/v1/user/register":
 		return true
 	case path == "/api/v1/node/info":
@@ -182,6 +185,11 @@ func requiresAdmin(path string) bool {
 	}
 
 	if strings.HasPrefix(path, "/api/v1/federation/share/") {
+		return true
+	}
+
+	// Plan 417: 「发送通知」 and the TG user directory.
+	if strings.HasPrefix(path, "/api/v1/tg/admin/") {
 		return true
 	}
 

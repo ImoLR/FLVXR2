@@ -59,7 +59,7 @@ func (h *Handler) tgBot() *tgbot.Manager {
 		if h.tg.hook != nil {
 			h.tg.hook(&opt)
 		}
-		h.tg.mgr = tgbot.New(h.repo, tgbot.Hooks{Machines: h.tgMachines, Renewed: h.tgRenewed, AppName: h.tgAppName}, opt)
+		h.tg.mgr = tgbot.New(h.repo, tgbot.Hooks{Machines: h.tgMachines, Renewed: h.tgRenewed, AppName: h.tgAppName, Panel: tgPanel{h: h}}, opt)
 	}
 	return h.tg.mgr
 }

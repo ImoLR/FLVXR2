@@ -58,6 +58,9 @@ type Hooks struct {
 	Renewed func(m Machine, due int64) error
 	// AppName: the panel name used in bound / test messages.
 	AppName func() string
+	// Panel (plan 417 「TG 面板」): user links, /me, /sub, relay map. nil =
+	// the Mini App features are unavailable whatever the switch says.
+	Panel Panel
 }
 
 // Options tune the runtime (tests shorten the waits).
@@ -135,6 +138,7 @@ type Status struct {
 	BindExpiresAt int64             `json:"bindExpiresAt,omitempty"`
 	Chats         []model.TGBotChat `json:"chats"`
 	Settings      Settings          `json:"settings"`
+	WebApp        WebAppState       `json:"webApp"`
 }
 
 // Stats: resource numbers for tests / the demo.
@@ -147,6 +151,7 @@ type Stats struct {
 	DailyRuns     int64
 	LastDailyMs   float64
 	LastDailySent int
+	Relayed       int64
 }
 
 type sentKey struct {
@@ -173,6 +178,17 @@ type Manager struct {
 	chats    map[int64]bool
 	code     string
 	codeExp  time.Time
+	webapp   WebApp
+
+	// Plan 417 state (all bounded maps).
+	notices     map[string]time.Time
+	relayBudget map[int64]relayWindowState
+	seenAt      map[int64]time.Time
+	syncMu      sync.Mutex // one menu sync at a time (admin save vs poll loop)
+	menuErr     string
+	menuBackoff time.Duration
+	menuRetryAt time.Time
+	prunedAt    time.Time
 
 	running  bool
 	gen      int64
@@ -223,7 +239,7 @@ func (m *Manager) Stop() {
 // Reconcile reloads token, chats and settings from the database and starts,
 // restarts (token changed) or stops the goroutine.
 func (m *Manager) Reconcile() {
-	cfg, err := m.store.GetConfigsByNames([]string{KeyToken, KeySecret, KeyProfile, KeySettings, KeyLastRun})
+	cfg, err := m.store.GetConfigsByNames([]string{KeyToken, KeySecret, KeyProfile, KeySettings, KeyLastRun, KeyWebApp})
 	if err != nil {
 		m.noteErr("load settings", err)
 		return
@@ -243,6 +259,7 @@ func (m *Manager) Reconcile() {
 	m.profile = prof
 	m.settings = ParseSettings(cfg[KeySettings])
 	m.lastRun = strings.TrimSpace(cfg[KeyLastRun])
+	m.webapp = ParseWebApp(cfg[KeyWebApp])
 	m.chats = make(map[int64]bool, len(chats))
 	for _, c := range chats {
 		m.chats[c.ChatID] = true
@@ -283,6 +300,11 @@ func (m *Manager) applyLocked() {
 func (m *Manager) shouldRunLocked(now time.Time) bool {
 	if !m.enabled || m.token == "" || len(m.secret) == 0 {
 		return false
+	}
+	// Plan 417: the Mini App switch keeps the bot listening (user binds,
+	// commands, relay) and a pending menu sync gets retried.
+	if m.panelOnLocked() || (m.hooks.Panel != nil && !m.webapp.InSync()) {
+		return true
 	}
 	return len(m.chats) > 0 || (m.code != "" && now.Before(m.codeExp))
 }
@@ -350,6 +372,8 @@ func (m *Manager) loop(ctx context.Context, gen int64, client *Client) {
 		m.mu.Unlock()
 
 		m.maybeDaily(ctx, client, now)
+		m.maybeSyncMenu(ctx, client, now)
+		m.maybePrune(now)
 
 		timeout := m.pollTimeout(now)
 		pctx, cancel := context.WithTimeout(ctx, timeout+15*time.Second)
@@ -574,9 +598,14 @@ func (m *Manager) handleUpdate(ctx context.Context, client *Client, u Update) {
 	}
 }
 
-// handleMessage only knows `/start <code>` (also /start@bot <code>); every
+// handleMessage: with the Mini App switch on (plan 417) an admin's reply to
+// a relayed message and private chats go to the panel handlers first;
+// otherwise it only knows `/start <code>` (also /start@bot <code>) and every
 // other message is ignored without an answer.
 func (m *Manager) handleMessage(ctx context.Context, client *Client, msg Message) {
+	if m.handleAdminReply(ctx, client, msg) || m.handlePanelPrivate(ctx, client, msg) {
+		return
+	}
 	fields := strings.Fields(msg.Text)
 	if len(fields) != 2 || msg.Chat.ID == 0 || msg.Chat.Type == "channel" {
 		return
@@ -645,6 +674,10 @@ func (m *Manager) consumeCode(code string, now time.Time) bool {
 // signature; anything else is ignored (unbound chats get no answer at all).
 func (m *Manager) handleCallback(ctx context.Context, client *Client, cq CallbackQuery) {
 	if cq.Message == nil {
+		return
+	}
+	if strings.HasPrefix(cq.Data, "tgp:") {
+		m.handlePanelCallback(ctx, client, cq)
 		return
 	}
 	chatID := cq.Message.Chat.ID
@@ -1119,6 +1152,7 @@ func (m *Manager) Status() Status {
 	if m.code != "" && now.Before(m.codeExp) {
 		s.BindCode, s.BindExpiresAt = m.code, m.codeExp.UnixMilli()
 	}
+	s.WebApp = WebAppState{Enabled: m.webapp.Enabled, URL: m.webapp.URL, Synced: m.webapp.InSync(), SyncError: m.menuErr}
 	return s
 }
 

@@ -64,6 +64,8 @@ type Handler struct {
 
 	// Plan 196: Telegram 通知 bot (idle unless a token + bound chat).
 	tg tgBotState
+	// Plan 417: one 「发送通知」 at a time.
+	tgBroadcast tgBroadcastState
 
 	jobsMu      sync.Mutex
 	jobsCancel  context.CancelFunc
@@ -341,6 +343,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	h.registerProbe(mux)
 	h.registerNodePageGroups(mux) // plan 324
 	h.registerTelegramBot(mux)
+	h.registerTelegramPanel(mux)
 	h.registerSwitchMargins(mux)
 	mux.HandleFunc(StaleFrontendKickPath, h.staleFrontendKick)
 	mux.HandleFunc("/api/v1/user/login", h.login)

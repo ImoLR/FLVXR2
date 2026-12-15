@@ -5,8 +5,11 @@ package tgtest
 import (
 	"encoding/json"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +32,9 @@ func (c Call) Int(name string) int64 {
 		return int64(v)
 	case json.Number:
 		n, _ := v.Int64()
+		return n
+	case string: // multipart fields
+		n, _ := strconv.ParseInt(v, 10, 64)
 		return n
 	}
 	return 0
@@ -107,6 +113,27 @@ func (f *Fake) PushMessage(chat tgbot.Chat, from tgbot.User, text string) int64 
 	id := f.nextUpd
 	u := from
 	f.updates = append(f.updates, tgbot.Update{UpdateID: id, Message: &tgbot.Message{MessageID: f.nextMsg, From: &u, Chat: chat, Text: text}})
+	f.mu.Unlock()
+	f.poke()
+	return id
+}
+
+// PushUpdate queues a ready update (plan 417: photos, replies…); the
+// update id and, when zero, the message id are filled in. Returns the
+// message id.
+func (f *Fake) PushUpdate(u tgbot.Update) int64 {
+	f.mu.Lock()
+	f.nextUpd++
+	u.UpdateID = f.nextUpd
+	var id int64
+	if u.Message != nil {
+		if u.Message.MessageID == 0 {
+			f.nextMsg++
+			u.Message.MessageID = f.nextMsg
+		}
+		id = u.Message.MessageID
+	}
+	f.updates = append(f.updates, u)
 	f.mu.Unlock()
 	f.poke()
 	return id
@@ -202,11 +229,20 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method := parts[1]
-	raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 8<<20))
 	params := map[string]interface{}{}
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.UseNumber()
-	_ = dec.Decode(&params)
+	if mt, mp, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil && strings.HasPrefix(mt, "multipart/") {
+		// Plan 417 uploads (sendPhoto): fields as strings, the file as
+		// "<field>_bytes" (its size).
+		mr := newMultipart(raw, mp["boundary"])
+		for k, v := range mr {
+			params[k] = v
+		}
+	} else {
+		dec := json.NewDecoder(strings.NewReader(string(raw)))
+		dec.UseNumber()
+		_ = dec.Decode(&params)
+	}
 	f.mu.Lock()
 	var fail *failure
 	if q := f.fails[method]; len(q) > 0 {
@@ -282,9 +318,50 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]interface{}{"ok": true, "result": map[string]interface{}{"message_id": id, "chat": map[string]int64{"id": chat}, "text": params["text"]}})
 	case "editMessageText":
 		writeJSON(w, 200, map[string]interface{}{"ok": true, "result": map[string]interface{}{"message_id": Call{Params: params}.Int("message_id")}})
-	case "answerCallbackQuery":
+	case "answerCallbackQuery", "setChatMenuButton", "setMyCommands", "deleteMyCommands", "setMessageReaction":
 		writeJSON(w, 200, map[string]interface{}{"ok": true, "result": true})
+	case "copyMessage":
+		f.mu.Lock()
+		f.nextMsg++
+		id := f.nextMsg
+		f.mu.Unlock()
+		writeJSON(w, 200, map[string]interface{}{"ok": true, "result": map[string]interface{}{"message_id": id}})
+	case "sendPhoto":
+		f.mu.Lock()
+		f.nextMsg++
+		id := f.nextMsg
+		f.mu.Unlock()
+		fileID, _ := params["photo"].(string)
+		if fileID == "" {
+			fileID = "fake-file-" + itoa(id)
+		}
+		chat := Call{Params: params}.Int("chat_id")
+		writeJSON(w, 200, map[string]interface{}{"ok": true, "result": map[string]interface{}{"message_id": id, "chat": map[string]int64{"id": chat},
+			"photo": []map[string]interface{}{{"file_id": fileID + "-s", "width": 90, "height": 90}, {"file_id": fileID, "width": 800, "height": 600}}}})
 	default:
 		writeJSON(w, 404, map[string]interface{}{"ok": false, "error_code": 404, "description": "Not Found: method not found"})
+	}
+}
+
+// newMultipart reads a multipart body into string fields; file parts become
+// "<name>_bytes" = their size (as json.Number) and "<name>_filename".
+func newMultipart(raw []byte, boundary string) map[string]interface{} {
+	out := map[string]interface{}{}
+	if boundary == "" {
+		return out
+	}
+	mr := multipart.NewReader(strings.NewReader(string(raw)), boundary)
+	for {
+		p, err := mr.NextPart()
+		if err != nil {
+			return out
+		}
+		b, _ := io.ReadAll(p)
+		if p.FileName() != "" {
+			out[p.FormName()+"_bytes"] = json.Number(itoa(int64(len(b))))
+			out[p.FormName()+"_filename"] = p.FileName()
+			continue
+		}
+		out[p.FormName()] = string(b)
 	}
 }

@@ -190,6 +190,13 @@ func (r *Repository) DeleteUserCascade(userID int64) error {
 		if err := deleteUserLandingsTx(tx, userID); err != nil {
 			return err
 		}
+		// Plan 417: the user's Telegram link and pending bind link.
+		if err := tx.Where("user_id = ?", userID).Delete(&model.TGUserLink{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("user_id = ?", userID).Delete(&model.TGUserBindCode{}).Error; err != nil {
+			return err
+		}
 		// Plan 185: the user's subscription links and sources.
 		if err := tx.Where("user_id = ?", userID).Delete(&model.UserSubscription{}).Error; err != nil {
 			return err
