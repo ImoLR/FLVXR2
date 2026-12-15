@@ -29,9 +29,38 @@ Brief: `/root/flvx-workers/runs/tg-miniapp-417/brief.md`. Release later = fork.2
 - [x] 11. Frontend TG mode: detect, load telegram-web-app.js only in TG, ready/expand, auto-login, picker, unbound screen, theme follow, header/bg colours, BackButton, 全屏 (desktop TG, 8.0+), hide 退出登录 / 切换账号, no SW in TG
 - [x] 12. Frontend TG WebView fixes: external links, downloads, clipboard, window.open, file inputs; 手机本地 hidden (no bridge)
 - [x] 13. Admin UI: Telegram card switch + URL, 用户 row 「TG 绑定」 dialog, 「发送通知」 dialog + result list + log; 个人中心 Telegram card
-- [ ] 14. Gates: vet, go test (SQLite), PG handler/repo/contract, tsc, eslint (changed files), build
-- [ ] 15. Lab on prod-DB copy + playwright TG mock (signed initData) + screenshots gallery `/root/mmwx-preview/tg-miniapp-417/`
-- [ ] 16. Resource numbers (RSS / goroutines idle 10 min + 30-recipient fake broadcast)
-- [ ] 17. Push branch, CI green, clean lab copies, summary
+- [x] 14. Gates: vet, go test (SQLite), PG handler/repo/contract, tsc, eslint (changed files), build
+- [x] 15. Lab on prod-DB copy + playwright TG mock (signed initData) + screenshots gallery `/root/mmwx-preview/tg-miniapp-417/`
+- [x] 16. Resource numbers (RSS / goroutines idle 10 min + 30-recipient fake broadcast)
+- [x] 17. Push branch, CI green, clean lab copies, summary (gallery http://104.145.236.29:8791/tg-miniapp-417/, summary runs/tg-miniapp-417/summary.md; NOT released — fork.213 after the user OKs the screens)
 
 ## Notes
+
+### What was built
+- Backend: `internal/tgbot/{webapp,panel,client_panel}.go` (switch, initData verify, bind codes, commands, relay, broadcast, menu sync), `internal/http/handler/tgpanel.go` (Mini App login, link APIs, directory/recipients/broadcast APIs, `tgbot.Panel` adapter), `internal/store/{model,repo}/…tgpanel.go` (4 tables), middleware: `/api/v1/tg/webapp/login` public, `/api/v1/tg/admin/` admin-only; `DeleteUserCascade` drops link + code.
+- Frontend: `utils/tg-webapp.ts` (detect / script load / fallback bridge / login / links / clipboard), `components/tg/*` (gate + picker + unbound screen + BackButton/colour bridge, 全屏 button, bind panel/dialog, broadcast dialog, card section), small add-only hooks in `main.tsx`, `admin-main.tsx`, layouts (退出登录 hidden in TG, 切换账号, 全屏), `profile.tsx` (Telegram card), `user.tsx` (TG row/button, 发送通知), `telegram-bot-card.tsx` (section), `config.tsx` (export hidden in TG), `themes/registry.ts` (system mode = Telegram scheme), `session.ts`/`auth.ts` (token fallback to the TG session key), node realtime WS (`?secret=` only in TG mode).
+- Switch OFF = old bot byte-for-byte: TestTelegramBotContract unchanged and green (methods used: answerCallbackQuery editMessageText getMe getUpdates sendMessage); lab browser run with the switch off: only getUpdates.
+
+### Telegram API calls of the switch
+- ON: `setChatMenuButton {menu_button:{type:"web_app",text:"打开面板",web_app:{url}}}` (no chat_id = default for all private chats) + `setMyCommands {commands:[start 打开面板, me 已用流量和到期时间, sub 我的订阅链接, help 帮助], scope:{type:"all_private_chats"}}`.
+- OFF: `setChatMenuButton {menu_button:{type:"default"}}` + `deleteMyCommands {scope:{type:"all_private_chats"}}`. Never switched on = no call at all. A failed sync is retried by the poll loop (back-off 30 s → 10 min).
+- Runtime (switch on): sendMessage (+ inline web_app button), copyMessage, setMessageReaction 👌, sendPhoto (multipart once, then file_id), editMessageText + answerCallbackQuery (/unbind confirm). getUpdates unchanged (message + callback_query).
+
+### Measured (lab, prod-DB copy, netns, fake Telegram with 25 s empty long polls)
+- Switch OFF idle 10 min: RSS 45.7 → 49.3 MB, goroutines 37, threads 8, fds 11–12.
+- Switch ON, 30 TG users bound (real flow), idle 10 min: RSS 46.4 → 51.9 MB, goroutines 37, threads 9, fds 11–12.
+- 30-recipient broadcast with a 147 KB image: 29.8 s (≈1/s), 30 sendPhoto = 1 upload + 29 file_id re-sends, RSS 48.9–49.9 MB during, 51.6 MB 60 s later; 58 getUpdates in 695 s.
+
+### Desktop window size
+- Telegram Desktop (tdesktop) Mini App panel inner size `botWebViewPanelSize: size(384px, 694px)` (Telegram/SourceFiles/payments/ui/payments.style, scaled by the interface scale). macOS / Web K / Web A / Unigram: no official number found → check after release.
+
+### Only checkable with real Telegram (after release)
+- Real window sizes (macOS, Web K/A, Unigram) and 全屏 on each; expand() on Android/iOS; header colour.
+- CN reachability: the panel URL from a phone without a system proxy; telegram.org script (fallback covers it: launch-hash login + postEvent bridge, no BackButton then).
+- initData from real clients (with `signature`; both HMAC variants accepted).
+- Telegram Web (iframe): cookie blocked → Authorization header from sessionStorage; WS realtime via `?secret=`.
+- File inputs (发送通知 image, brand upload) and clipboard inside the Android/iOS WebViews; reactions (fallback text 「已发送」).
+- Relay of media kinds in real chats; replies inside a group admin chat (bot privacy mode delivers replies to its own messages).
+
+### Gates
+- vet 0; SQLite `go test ./...` ok except known flake TestLandingRateTrackerMemoryFootprint (passes alone); new tgbot tests -race ×3 ok; contract TestTelegramPanelContract + TestTelegramBotContract SQLite + PG ok; PG handler 726 s / repo 1162 s / contract 1271 s ok; tsc 0; eslint: 0 errors on new files, user.tsx 7 errors = base (pre-existing); build ok; CI 49635751683 green (b9d8d726).
