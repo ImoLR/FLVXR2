@@ -26,9 +26,9 @@ Brief: `/root/flvx-workers/runs/tg-miniapp-417/brief.md`. Release later = fork.2
 - [x] 8. 发送通知: recipients (all bound / by 落地服务器 / manual), text + image ≤ 5 MB, sequential send, results, log (last 20)
 - [x] 9. Admin + self API: user TG link status / gen link / unbind; recipients preview; broadcast start/status/log
 - [x] 10. Go tests via tgtest fake (verify, login, bind, commands, relay, broadcast 429/blocked/dedupe, switch ON/OFF calls) + contract test (SQLite + PG)
-- [ ] 11. Frontend TG mode: detect, load telegram-web-app.js only in TG, ready/expand, auto-login, picker, unbound screen, theme follow, header/bg colours, BackButton, 全屏 (desktop TG, 8.0+), hide 退出登录 / 切换账号, no SW in TG
-- [ ] 12. Frontend TG WebView fixes: external links, downloads, clipboard, window.open, file inputs; 手机本地 hidden (no bridge)
-- [ ] 13. Admin UI: Telegram card switch + URL, 用户 row 「TG 绑定」 dialog, 「发送通知」 dialog + result list + log; 个人中心 Telegram card
+- [x] 11. Frontend TG mode: detect, load telegram-web-app.js only in TG, ready/expand, auto-login, picker, unbound screen, theme follow, header/bg colours, BackButton, 全屏 (desktop TG, 8.0+), hide 退出登录 / 切换账号, no SW in TG
+- [x] 12. Frontend TG WebView fixes: external links, downloads, clipboard, window.open, file inputs; 手机本地 hidden (no bridge)
+- [x] 13. Admin UI: Telegram card switch + URL, 用户 row 「TG 绑定」 dialog, 「发送通知」 dialog + result list + log; 个人中心 Telegram card
 - [ ] 14. Gates: vet, go test (SQLite), PG handler/repo/contract, tsc, eslint (changed files), build
 - [ ] 15. Lab on prod-DB copy + playwright TG mock (signed initData) + screenshots gallery `/root/mmwx-preview/tg-miniapp-417/`
 - [ ] 16. Resource numbers (RSS / goroutines idle 10 min + 30-recipient fake broadcast)

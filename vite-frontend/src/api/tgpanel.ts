@@ -1,4 +1,9 @@
+import axios from "axios";
+
 import Network from "./network";
+
+import { extractApiErrorMessage } from "@/api/error-message";
+import { getToken } from "@/utils/session";
 
 // Plan 417 「TG 面板」: user ↔ Telegram binding and 「发送通知」.
 
@@ -113,9 +118,26 @@ export const getTgBroadcasts = () =>
     {},
   );
 
-export const sendTgBroadcast = (form: FormData) =>
-  Network.post<{ id: number; total: number; unbound: TgDirUser[] }>(
-    "/tg/admin/broadcast",
-    form,
-    { timeout: 60000 },
-  );
+// Multipart (text + optional image): Network.post always sends JSON, so this
+// one goes through axios directly (the browser sets the boundary).
+export const sendTgBroadcast = async (
+  form: FormData,
+): Promise<{
+  code: number;
+  msg: string;
+  data: { id: number; total: number; unbound: TgDirUser[] } | null;
+}> => {
+  const token = getToken();
+
+  try {
+    const res = await axios.post("tg/admin/broadcast", form, {
+      timeout: 60000,
+      withCredentials: true,
+      headers: token ? { Authorization: token } : {},
+    });
+
+    return res.data;
+  } catch (error) {
+    return { code: -1, msg: extractApiErrorMessage(error), data: null };
+  }
+};
