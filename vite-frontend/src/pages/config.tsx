@@ -44,6 +44,7 @@ import {
   isPngDataURL,
   type BrandAssetKind,
 } from "@/utils/brand-asset";
+import { isTelegramMode } from "@/utils/tg-webapp";
 
 interface ConfigItem {
   key: string;
@@ -1306,13 +1307,20 @@ export default function ConfigPage() {
                 <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
                   导出数据
                 </h3>
-                <Button
-                  color="primary"
-                  isLoading={exporting}
-                  onPress={handleExportAll}
-                >
-                  {exporting ? "导出中..." : "一键导出"}
-                </Button>
+                {isTelegramMode() ? (
+                  // Plan 417: a Telegram WebView cannot save a generated file.
+                  <span className="text-xs text-default-500">
+                    在 Telegram 里不能下载文件，请用浏览器打开面板导出
+                  </span>
+                ) : (
+                  <Button
+                    color="primary"
+                    isLoading={exporting}
+                    onPress={handleExportAll}
+                  >
+                    {exporting ? "导出中..." : "一键导出"}
+                  </Button>
+                )}
               </div>
 
               {/* 第二行及以下：下拉框 和 提示文字 */}

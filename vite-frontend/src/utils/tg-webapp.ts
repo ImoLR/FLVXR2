@@ -9,6 +9,9 @@ import { TG_TOKEN_KEY, writeLoginSession } from "@/utils/session";
 const TG_FLAG = "flvx:tg"; // sessionStorage: this tab is a Telegram Mini App
 const TG_ACCOUNTS = "flvx:tg-accounts"; // sessionStorage: linked accounts
 const TG_PICK = "flvx:tg-pick"; // sessionStorage: show the account picker
+// sessionStorage: Telegram's launch parameters (the URL hash), for the
+// fallback below when telegram.org cannot be reached.
+const TG_LAUNCH = "flvx:tg-launch";
 
 export const TG_LAST_UID = "flvx:tg-last-uid"; // localStorage: last pick
 const TG_SCRIPT = "https://telegram.org/js/telegram-web-app.js";
@@ -71,6 +74,7 @@ export function captureTelegramLaunch(): boolean {
 
     if (hash.includes("tgWebAppData=")) {
       sessionStorage.setItem(TG_FLAG, "1");
+      sessionStorage.setItem(TG_LAUNCH, hash.slice(1));
     }
     tgMode = sessionStorage.getItem(TG_FLAG) === "1";
   } catch {
@@ -92,37 +96,150 @@ export function isTelegramMode(): boolean {
   return tgMode;
 }
 
+let fallback: TgWebApp | null = null;
+
 export function tgApp(): TgWebApp | null {
   if (!isTelegramMode()) return null;
 
-  return window.Telegram?.WebApp ?? null;
+  return window.Telegram?.WebApp ?? fallback;
+}
+
+/** Which bridge is in use: Telegram's script, or the fallback. */
+export function tgBridgeKind(): "script" | "fallback" | "none" {
+  if (window.Telegram?.WebApp) return "script";
+
+  return fallback ? "fallback" : "none";
+}
+
+const versionAtLeast = (have: string, want: string) => {
+  const a = have.split(".").map(Number);
+  const b = String(want).split(".").map(Number);
+
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0;
+    const y = b[i] || 0;
+
+    if (x !== y) return x > y;
+  }
+
+  return true;
+};
+
+// Telegram's documented bridge (core.telegram.org/api/web-events): mobile
+// apps inject TelegramWebviewProxy, desktop apps external.notify, the web
+// clients listen for postMessage from the iframe.
+function postEvent(type: string, data?: Record<string, unknown>) {
+  const w = window as unknown as {
+    TelegramWebviewProxy?: { postEvent(t: string, d: string): void };
+    external?: { notify?: (d: string) => void };
+  };
+
+  try {
+    if (w.TelegramWebviewProxy?.postEvent) {
+      w.TelegramWebviewProxy.postEvent(type, data ? JSON.stringify(data) : "");
+    } else if (typeof w.external?.notify === "function") {
+      w.external.notify(
+        JSON.stringify({ eventType: type, eventData: data ?? "" }),
+      );
+    } else if (window.parent !== window) {
+      window.parent.postMessage(
+        JSON.stringify({ eventType: type, eventData: data ?? "" }),
+        "https://web.telegram.org",
+      );
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Plan 417: when telegram-web-app.js cannot load (telegram.org is blocked in
+ * mainland China and a Mini App does not use Telegram's in-app proxy), log in
+ * with the launch data Telegram put in the URL hash and talk to Telegram
+ * through the same documented events (ready, expand, links, colours). */
+function makeFallback(): TgWebApp | null {
+  let p: URLSearchParams;
+
+  try {
+    p = new URLSearchParams(sessionStorage.getItem(TG_LAUNCH) || "");
+  } catch {
+    return null;
+  }
+  const initData = p.get("tgWebAppData") || "";
+
+  if (!initData) return null;
+  const version = p.get("tgWebAppVersion") || "6.0";
+  let scheme: "light" | "dark" = "light";
+
+  try {
+    const bg = JSON.parse(p.get("tgWebAppThemeParams") || "{}").bg_color;
+
+    if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg)) {
+      const n = parseInt(bg.slice(1), 16);
+      const lum =
+        0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+
+      scheme = lum < 128 ? "dark" : "light";
+    }
+  } catch {
+    /* light */
+  }
+  const noop = () => undefined;
+
+  return {
+    initData,
+    platform: p.get("tgWebAppPlatform") || "unknown",
+    version,
+    colorScheme: scheme,
+    ready: () => postEvent("web_app_ready"),
+    expand: () => postEvent("web_app_expand"),
+    close: () => postEvent("web_app_close"),
+    isVersionAtLeast: (v: string) => versionAtLeast(version, v),
+    setHeaderColor: (color: string) =>
+      postEvent("web_app_set_header_color", { color }),
+    setBackgroundColor: (color: string) =>
+      postEvent("web_app_set_background_color", { color }),
+    openLink: (url: string) => postEvent("web_app_open_link", { url }),
+    openTelegramLink: (url: string) => {
+      const u = new URL(url);
+
+      postEvent("web_app_open_tg_link", { path_full: u.pathname + u.search });
+    },
+    onEvent: noop,
+    offEvent: noop,
+    BackButton: {
+      isVisible: false,
+      show: noop,
+      hide: noop,
+      onClick: noop,
+      offClick: noop,
+    },
+  };
 }
 
 let scriptPromise: Promise<TgWebApp | null> | null = null;
 
 /** Loads telegram-web-app.js once (Telegram mode only). */
-export function loadTelegramScript(
-  timeoutMs = 10000,
-): Promise<TgWebApp | null> {
+export function loadTelegramScript(timeoutMs = 6000): Promise<TgWebApp | null> {
   if (!isTelegramMode()) return Promise.resolve(null);
   if (window.Telegram?.WebApp) return Promise.resolve(window.Telegram.WebApp);
   if (scriptPromise) return scriptPromise;
   scriptPromise = new Promise((resolve) => {
     const s = document.createElement("script");
-    const timer = window.setTimeout(
-      () => resolve(window.Telegram?.WebApp ?? null),
-      timeoutMs,
-    );
+    const done = () => {
+      if (!window.Telegram?.WebApp) fallback = makeFallback();
+      resolve(window.Telegram?.WebApp ?? fallback);
+    };
+    const timer = window.setTimeout(done, timeoutMs);
 
     s.src = TG_SCRIPT;
     s.async = true;
     s.onload = () => {
       window.clearTimeout(timer);
-      resolve(window.Telegram?.WebApp ?? null);
+      done();
     };
     s.onerror = () => {
       window.clearTimeout(timer);
-      resolve(null);
+      done();
     };
     document.head.appendChild(s);
   });
