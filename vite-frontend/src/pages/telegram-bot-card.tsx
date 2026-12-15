@@ -18,6 +18,7 @@ import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
 import { Divider } from "@/shadcn-bridge/heroui/divider";
 import { Input } from "@/shadcn-bridge/heroui/input";
 import { Switch } from "@/shadcn-bridge/heroui/switch";
+import { TgWebAppSection } from "@/components/tg/tg-webapp-section";
 
 // Plan 196 设置 → Telegram 通知: the panel's own bot reminds the bound admin
 // chats before a machine's (rolling) due date, with 「✅ 已续费」 /
@@ -708,6 +709,9 @@ export function TelegramBotCard() {
             </Button>
           </div>
         </section>
+
+        {/* ── Plan 417: TG 面板（Mini App） ─────────────────────── */}
+        <TgWebAppSection view={view} onSaved={apply} />
       </CardBody>
     </Card>
   );

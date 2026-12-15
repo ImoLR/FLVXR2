@@ -19,6 +19,13 @@ import { VersionFooter } from "@/components/version-footer";
 import { updatePassword } from "@/api";
 import { safeLogout } from "@/utils/logout";
 import { getAdminFlag, getSessionName } from "@/utils/session";
+import { getTgFeature } from "@/api/tgpanel";
+import { TgBindPanel } from "@/components/tg/tg-bind-panel";
+import {
+  isTelegramMode,
+  requestAccountSwitch,
+  tgLinkedAccounts,
+} from "@/utils/tg-webapp";
 interface PasswordForm {
   newUsername: string;
   currentPassword: string;
@@ -104,6 +111,17 @@ export default function ProfilePage() {
       description: "配置网站设置",
     },
   ];
+  // Plan 417 「TG 面板」: the Telegram card (own account) while it is on;
+  // inside Telegram no 退出登录, 切换账号 when this Telegram has several.
+  const tgMode = isTelegramMode();
+  const tgMulti = tgMode && tgLinkedAccounts().length > 1;
+  const [tgOn, setTgOn] = useState(false);
+
+  useEffect(() => {
+    void getTgFeature().then((res) => {
+      if (res.code === 0 && res.data) setTgOn(res.data.enabled);
+    });
+  }, []);
   // 退出登录
   const handleLogout = () => {
     safeLogout();
@@ -260,31 +278,68 @@ export default function ProfilePage() {
                   修改密码
                 </span>
               </button>
-              {/* 退出登录 */}
-              <button
-                className="flex flex-col items-center p-3 rounded-2xl bg-gray-50 dark:bg-default-100 hover:bg-gray-100 dark:hover:bg-default-200 transition-colors duration-200"
-                onClick={handleLogout}
-              >
-                <div className="w-10 h-10 bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mb-2">
-                  <svg
-                    className="w-5 h-5"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      clipRule="evenodd"
-                      d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z"
-                      fillRule="evenodd"
-                    />
-                  </svg>
-                </div>
-                <span className="text-xs text-foreground text-center">
-                  退出登录
-                </span>
-              </button>
+              {/* 退出登录（Telegram 里：切换账号） */}
+              {!tgMode ? (
+                <button
+                  className="flex flex-col items-center p-3 rounded-2xl bg-gray-50 dark:bg-default-100 hover:bg-gray-100 dark:hover:bg-default-200 transition-colors duration-200"
+                  onClick={handleLogout}
+                >
+                  <div className="w-10 h-10 bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mb-2">
+                    <svg
+                      className="w-5 h-5"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        clipRule="evenodd"
+                        d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z"
+                        fillRule="evenodd"
+                      />
+                    </svg>
+                  </div>
+                  <span className="text-xs text-foreground text-center">
+                    退出登录
+                  </span>
+                </button>
+              ) : tgMulti ? (
+                <button
+                  className="flex flex-col items-center p-3 rounded-2xl bg-gray-50 dark:bg-default-100 hover:bg-gray-100 dark:hover:bg-default-200 transition-colors duration-200"
+                  onClick={requestAccountSwitch}
+                >
+                  <div className="w-10 h-10 bg-sky-100 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 rounded-full flex items-center justify-center mb-2">
+                    <svg
+                      className="w-5 h-5"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        clipRule="evenodd"
+                        d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z"
+                        fillRule="evenodd"
+                      />
+                    </svg>
+                  </div>
+                  <span className="text-xs text-foreground text-center">
+                    切换账号
+                  </span>
+                </button>
+              ) : null}
             </div>
           </CardBody>
         </Card>
+        {tgOn && (
+          <Card
+            data-tg-profile-card
+            className="border border-gray-200 dark:border-default-200 shadow-md"
+          >
+            <CardBody className="p-4">
+              <h3 className="mb-2 text-base font-medium text-foreground">
+                Telegram
+              </h3>
+              <TgBindPanel self />
+            </CardBody>
+          </Card>
+        )}
         <VersionFooter
           containerClassName="fixed inset-x-0 bottom-20 text-center py-4"
           poweredClassName="text-xs text-gray-600 dark:text-white"

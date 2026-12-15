@@ -43,6 +43,12 @@ import { useThemeContext } from "@/themes/context";
 import { usePoweredBadgeClear } from "@/hooks/usePoweredBadgeClear";
 import { GlobalPullToRefresh } from "@/components/global-pull-to-refresh";
 import { APP_HOME, isAppMode } from "@/utils/app-bridge";
+import { TelegramFullscreenButton } from "@/components/tg/tg-fullscreen-button";
+import {
+  isTelegramMode,
+  requestAccountSwitch,
+  tgLinkedAccounts,
+} from "@/utils/tg-webapp";
 
 interface MenuItem {
   path: string;
@@ -510,6 +516,10 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Plan 417: inside Telegram there is no 退出登录 (it would log straight
+  // back in); 切换账号 when this Telegram owns several accounts.
+  const tgMode = isTelegramMode();
+  const tgMulti = tgMode && tgLinkedAccounts().length > 1;
   const handleLogout = () => {
     safeLogout();
     navigate("/");
@@ -702,6 +712,8 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
 
         {/* 顶部右侧 - 用户名下拉菜单 */}
         <div className="flvx-h5-topbar-right flex items-center gap-1">
+          {/* Plan 417: Telegram 桌面版 「全屏」 */}
+          <TelegramFullscreenButton className="text-foreground" />
           <Dropdown placement="bottom-end">
             <DropdownTrigger>
               <Button
@@ -744,27 +756,33 @@ export default function H5Layout({ children }: { children: React.ReactNode }) {
               >
                 修改密码
               </DropdownItem>
-              <DropdownItem
-                key="logout"
-                className="text-danger"
-                color="danger"
-                startContent={
-                  <svg
-                    className="w-4 h-4"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      clipRule="evenodd"
-                      d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z"
-                      fillRule="evenodd"
-                    />
-                  </svg>
-                }
-                onPress={handleLogout}
-              >
-                退出登录
-              </DropdownItem>
+              {!tgMode ? (
+                <DropdownItem
+                  key="logout"
+                  className="text-danger"
+                  color="danger"
+                  startContent={
+                    <svg
+                      className="w-4 h-4"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        clipRule="evenodd"
+                        d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z"
+                        fillRule="evenodd"
+                      />
+                    </svg>
+                  }
+                  onPress={handleLogout}
+                >
+                  退出登录
+                </DropdownItem>
+              ) : tgMulti ? (
+                <DropdownItem key="tg-switch" onPress={requestAccountSwitch}>
+                  切换账号
+                </DropdownItem>
+              ) : null}
             </DropdownMenu>
           </Dropdown>
           {/* 主题切换按钮 */}

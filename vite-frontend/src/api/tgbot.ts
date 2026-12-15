@@ -31,6 +31,16 @@ export interface TgBotStatus {
   bindExpiresAt?: number;
   chats: TgBotChat[];
   settings: TgBotSettings;
+  /** Plan 417 「TG 面板（Mini App）」 */
+  webApp?: TgWebAppState;
+}
+
+export interface TgWebAppState {
+  enabled: boolean;
+  url: string;
+  /** Telegram 已经按开关设置好菜单按钮和命令 */
+  synced: boolean;
+  syncError?: string;
 }
 
 export interface TgBotMachine {
@@ -93,3 +103,6 @@ export const saveTgBotSettings = (body: {
   time: string;
   muted: string[];
 }) => Network.post<TgBotView>("/config/tgbot/settings", body);
+
+export const saveTgWebApp = (body: { enabled: boolean; url: string }) =>
+  Network.post<TgBotView>("/config/tgbot/webapp", body);

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 
+import { getToken } from "@/utils/session";
+import { isTelegramMode } from "@/utils/tg-webapp";
+
 interface NodeRealtimeMessage {
   id?: string | number;
   type?: string;
@@ -25,9 +28,14 @@ const getRealtimeWsUrl = (): string => {
       ? `${import.meta.env.VITE_API_BASE}/api/v1/`
       : "/api/v1/");
 
+  // Plan 417: inside Telegram Web the panel is a cross-site iframe where the
+  // session cookie is not sent; the Mini App session token goes along.
+  const tgToken = isTelegramMode() ? getToken() : null;
+
   return (
     baseUrl.replace(/^http/, "ws").replace(/\/api\/v1\/$/, "") +
-    `/system-info?type=0`
+    `/system-info?type=0` +
+    (tgToken ? `&secret=${encodeURIComponent(tgToken)}` : "")
   );
 };
 

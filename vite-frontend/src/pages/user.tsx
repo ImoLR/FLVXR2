@@ -1,4 +1,3 @@
-import { LandingUserSettings, LandingUserSettingsHandle } from "@/pages/landing/user-settings";
 import type { UserQuotaHistoryItem } from "@/api/types";
 import type { UserRenewalLog } from "@/types";
 
@@ -29,6 +28,10 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Play, StopCircle } from "lucide-react";
 
+import {
+  LandingUserSettings,
+  LandingUserSettingsHandle,
+} from "@/pages/landing/user-settings";
 import { timestampToCalendarDate, calendarDateToTimestamp } from "@/utils/date";
 import { SearchBar } from "@/components/search-bar";
 import {
@@ -112,6 +115,10 @@ import {
   USER_RESET_FLOW_SCOPE_HINT,
   USER_TOTAL_FLOW_HINT,
 } from "@/utils/flow-hints";
+import { getToken } from "@/utils/session";
+import { getTgDirectory } from "@/api/tgpanel";
+import { TgBindDialog } from "@/components/tg/tg-bind-panel";
+import { TgBroadcastDialog } from "@/components/tg/tg-broadcast-dialog";
 
 // 扩展 User 类型，添加流量历史相关字段
 type UserWithHistory = User & {
@@ -180,7 +187,8 @@ const USER_VIEW_MODE_KEY = "user_view_mode";
 const USER_LIMIT_MAX_VALUE = 99999;
 // Plan 159: 默认速率 upper bound (Mbps), same as the panel's.
 const SERVER_RATE_MAX_MBPS = 100000;
-const USER_POOL_LIMIT_HINT = "转发入口与落地节点的入站一起计算（经本面板转发进落地的只算一次）；gost 与 nftables 转发及入口节点共享；nftables 需 fork.13 入口 agent，约每秒更新；留空或 0 表示不限制";
+const USER_POOL_LIMIT_HINT =
+  "转发入口与落地节点的入站一起计算（经本面板转发进落地的只算一次）；gost 与 nftables 转发及入口节点共享；nftables 需 fork.13 入口 agent，约每秒更新；留空或 0 表示不限制";
 const sanitizeIntegerDraft = (value: string, max = USER_LIMIT_MAX_VALUE) => {
   const digits = value.replace(/[^\d]/g, "");
 
@@ -567,6 +575,27 @@ export default function UserPage() {
     onClose: onResetFlowModalClose,
   } = useDisclosure();
   const [userToReset, setUserToReset] = useState<User | null>(null);
+  // Plan 417 「TG 面板」: 「TG」 per user + 「发送通知」 (only while it is on).
+  const [tgEnabled, setTgEnabled] = useState(false);
+  const [tgBound, setTgBound] = useState<Set<number>>(new Set());
+  const [tgUser, setTgUser] = useState<{ id: number; user: string } | null>(
+    null,
+  );
+  const [tgBroadcastOpen, setTgBroadcastOpen] = useState(false);
+  const loadTg = useCallback(async () => {
+    const res = await getTgDirectory();
+
+    if (res.code === 0 && res.data) {
+      setTgEnabled(res.data.enabled);
+      setTgBound(
+        new Set(res.data.users.filter((u) => u.bound).map((u) => u.id)),
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTg();
+  }, [loadTg]);
   const [resetFlowLoading, setResetFlowLoading] = useState(false);
   // 归零隧道流量确认相关状态
   const {
@@ -894,6 +923,7 @@ export default function UserPage() {
         .then((res) => {
           if (res.code === 0 && res.data) {
             const v = res.data.value;
+
             setRegOpen(v === "1" || v === "true");
           }
         })
@@ -1286,9 +1316,7 @@ export default function UserPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(localStorage.getItem("token")
-            ? { Authorization: localStorage.getItem("token") || "" }
-            : {}),
+          ...(getToken() ? { Authorization: getToken() || "" } : {}),
         },
         credentials: "include",
         body: JSON.stringify({
@@ -1322,9 +1350,7 @@ export default function UserPage() {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-                ...(localStorage.getItem("token")
-                  ? { Authorization: localStorage.getItem("token") || "" }
-                  : {}),
+                ...(getToken() ? { Authorization: getToken() || "" } : {}),
               },
               credentials: "include",
               body: JSON.stringify({
@@ -1908,6 +1934,17 @@ export default function UserPage() {
               >
                 新增
               </Button>
+              {tgEnabled && (
+                <Button
+                  data-tg-broadcast-open
+                  color="secondary"
+                  size="sm"
+                  variant="flat"
+                  onPress={() => setTgBroadcastOpen(true)}
+                >
+                  发送通知
+                </Button>
+              )}
               {activeFilterCount > 0 && (
                 <Button
                   color="success"
@@ -2351,6 +2388,22 @@ export default function UserPage() {
                             >
                               归零
                             </Button>
+                            {tgEnabled && (
+                              <Button
+                                className="min-h-7 px-2"
+                                color={
+                                  tgBound.has(user.id) ? "primary" : "default"
+                                }
+                                data-tg-bind-open={user.user}
+                                size="sm"
+                                variant="flat"
+                                onPress={() =>
+                                  setTgUser({ id: user.id, user: user.user })
+                                }
+                              >
+                                TG
+                              </Button>
+                            )}
                             <Button
                               className="min-h-7 px-2"
                               color="danger"
@@ -2711,6 +2764,23 @@ export default function UserPage() {
                             >
                               归零
                             </Button>
+                            {tgEnabled && (
+                              <Button
+                                className="flex-1 min-h-8"
+                                color={
+                                  tgBound.has(user.id) ? "primary" : "default"
+                                }
+                                data-tg-bind-open={user.user}
+                                size="sm"
+                                variant="flat"
+                                onPress={(e) => {
+                                  e?.stopPropagation();
+                                  setTgUser({ id: user.id, user: user.user });
+                                }}
+                              >
+                                TG
+                              </Button>
+                            )}
                             <Button
                               className="flex-1 min-h-8"
                               color="danger"
@@ -2734,6 +2804,19 @@ export default function UserPage() {
           </div>
         </div>
       )}
+      {/* Plan 417: TG 绑定 / 发送通知 */}
+      <TgBindDialog
+        isOpen={tgUser !== null}
+        user={tgUser}
+        onClose={() => {
+          setTgUser(null);
+          void loadTg();
+        }}
+      />
+      <TgBroadcastDialog
+        isOpen={tgBroadcastOpen}
+        onClose={() => setTgBroadcastOpen(false)}
+      />
       {/* 用户表单弹窗 */}
       <Modal
         backdrop="blur"
@@ -3148,9 +3231,26 @@ export default function UserPage() {
                 </div>
               )}
             </div>
-            {isEdit && userForm.id && <LandingUserSettings key={userForm.id} ref={landingSettingsRef} defaultRateMbps={Number(userLimitDraft.serverRateMbps || 0)} userId={userForm.id} originalExpiry={users.find((user) => user.id === userForm.id)?.expTime || 0} expiry={userForm.expTime?.getTime() || 0} />}
+            {isEdit && userForm.id && (
+              <LandingUserSettings
+                key={userForm.id}
+                ref={landingSettingsRef}
+                defaultRateMbps={Number(userLimitDraft.serverRateMbps || 0)}
+                expiry={userForm.expTime?.getTime() || 0}
+                originalExpiry={
+                  users.find((user) => user.id === userForm.id)?.expTime || 0
+                }
+                userId={userForm.id}
+              />
+            )}
             {isEdit && userForm.id ? (
-              <UserSubdomainPanel key={`user-sub-${userForm.id}`} hideWhenEmpty isH5={isH5UserSub} title="专属域名" userId={userForm.id} />
+              <UserSubdomainPanel
+                key={`user-sub-${userForm.id}`}
+                hideWhenEmpty
+                isH5={isH5UserSub}
+                title="专属域名"
+                userId={userForm.id}
+              />
             ) : null}
           </ModalBody>
           <ModalFooter>

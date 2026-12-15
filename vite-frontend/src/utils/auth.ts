@@ -1,5 +1,5 @@
 import { getRoleIdFromToken, isTokenValid } from "./jwt";
-import { getRoleId } from "./session";
+import { getRoleId, getToken as getSessionToken } from "./session";
 
 /**
  * 权限工具类
@@ -10,7 +10,7 @@ import { getRoleId } from "./session";
  * @returns token
  */
 export function getToken(): string | null {
-  return localStorage.getItem("token");
+  return getSessionToken();
 }
 
 /**

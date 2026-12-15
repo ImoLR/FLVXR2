@@ -24,6 +24,20 @@ export interface LoginSessionPayload {
 
 const SESSION_EVENT_NAME = "sessionUpdated";
 
+// Plan 417 「TG 面板」: inside Telegram the Mini App login's JWT is kept for
+// this Mini App session only (Telegram Web shows the panel in a cross-site
+// iframe where the session cookie is not sent, so requests carry it in the
+// Authorization header). Browsers never write this key.
+export const TG_TOKEN_KEY = "flvx:tg-token";
+
+const tgToken = (): string | null => {
+  try {
+    return sessionStorage.getItem(TG_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
+
 const parseRoleId = (value: string | null): number | null => {
   if (value === null) {
     return null;
@@ -35,7 +49,7 @@ const parseRoleId = (value: string | null): number | null => {
 };
 
 export const getToken = (): string | null => {
-  return localStorage.getItem(SESSION_STORAGE_KEYS.token);
+  return localStorage.getItem(SESSION_STORAGE_KEYS.token) || tgToken();
 };
 
 export const getRoleId = (): number | null => {
@@ -100,6 +114,11 @@ export const writeLoginSession = (payload: LoginSessionPayload): void => {
 
 export const clearSession = (): void => {
   localStorage.removeItem(SESSION_STORAGE_KEYS.token);
+  try {
+    sessionStorage.removeItem(TG_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
   localStorage.removeItem(SESSION_STORAGE_KEYS.userId);
   localStorage.removeItem(SESSION_STORAGE_KEYS.roleId);
   localStorage.removeItem(SESSION_STORAGE_KEYS.name);

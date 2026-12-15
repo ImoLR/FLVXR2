@@ -4,6 +4,10 @@
 import "@/styles/globals.css";
 import { applyBrandVars } from "@/config/brand";
 import { currentPageKey, pageLoaders } from "@/routes/page-loaders";
+import { captureTelegramLaunch } from "@/utils/tg-webapp";
+
+// Plan 417: note a Telegram Mini App launch before anything touches the URL.
+captureTelegramLaunch();
 
 // Plan 292: brand colours as CSS variables before anything renders.
 applyBrandVars();

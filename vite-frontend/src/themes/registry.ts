@@ -75,8 +75,20 @@ export function getActiveTheme(): ThemePackage | null {
 
 export type ThemeMode = "light" | "dark" | "system";
 
+// Plan 417 「TG 面板」: inside Telegram "system" follows Telegram's own
+// light / dark scheme (the WebView's media query follows the phone, not
+// Telegram). null = not in Telegram.
+let telegramScheme: "light" | "dark" | null = null;
+
+export function setTelegramColorScheme(scheme: "light" | "dark" | null): void {
+  telegramScheme = scheme;
+  reapplyActiveTheme();
+  notify();
+}
+
 export function resolveSystemMode(): "light" | "dark" {
   if (typeof window === "undefined") return "light";
+  if (telegramScheme) return telegramScheme;
 
   return window.matchMedia("(prefers-color-scheme: dark)").matches
     ? "dark"

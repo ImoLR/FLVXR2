@@ -18,13 +18,17 @@ import {
 } from "@/utils/build-freshness";
 import { forgetStoredGroupOpenState } from "@/utils/forget-group-open";
 import { isAppMode } from "@/utils/app-bridge";
+import { isTelegramMode } from "@/utils/tg-webapp";
+import { TelegramGate } from "@/components/tg/telegram-gate";
 
 // The admin / user app (everything except the public probe page, see
 // main.tsx). Unchanged behaviour: service worker, freshness watch, router.
 export function startAdmin() {
   // Plan 289: open groups are not remembered; drop what older builds stored.
   forgetStoredGroupOpenState();
-  if (isAppMode()) {
+  if (isAppMode() || isTelegramMode()) {
+    // Plan 417: no service worker inside Telegram either (each open is a
+    // fresh Mini App session; a cached shell would only get in the way).
     // Plan 299: no service worker inside the im.gamer App — an offline load
     // must fail so the App shows its own fallback page (手机本地 status,
     // 断开 / 重连) instead of a cached shell whose API calls all fail.
@@ -40,9 +44,15 @@ export function startAdmin() {
     ReactDOM.createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <Provider>
-          <>
-            <App />
-          </>
+          {isTelegramMode() ? (
+            <TelegramGate>
+              <App />
+            </TelegramGate>
+          ) : (
+            <>
+              <App />
+            </>
+          )}
         </Provider>
       </BrowserRouter>,
     );

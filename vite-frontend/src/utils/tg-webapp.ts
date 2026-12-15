@@ -1,0 +1,461 @@
+// Plan 417 「TG 面板」: the panel opened inside Telegram as a Mini App.
+//
+// Detection happens once at boot (main.tsx) from Telegram's launch hash
+// (#tgWebAppData=…); only then is telegram-web-app.js loaded — a normal
+// browser never loads it and nothing below runs there.
+
+import { TG_TOKEN_KEY, writeLoginSession } from "@/utils/session";
+
+const TG_FLAG = "flvx:tg"; // sessionStorage: this tab is a Telegram Mini App
+const TG_ACCOUNTS = "flvx:tg-accounts"; // sessionStorage: linked accounts
+const TG_PICK = "flvx:tg-pick"; // sessionStorage: show the account picker
+
+export const TG_LAST_UID = "flvx:tg-last-uid"; // localStorage: last pick
+const TG_SCRIPT = "https://telegram.org/js/telegram-web-app.js";
+
+/** Telegram apps that show the Mini App in a desktop window / web tab. */
+const DESKTOP_PLATFORMS = new Set([
+  "tdesktop",
+  "macos",
+  "weba",
+  "webk",
+  "unigram",
+]);
+
+export interface TgBackButton {
+  isVisible: boolean;
+  show(): void;
+  hide(): void;
+  onClick(cb: () => void): void;
+  offClick(cb: () => void): void;
+}
+
+export interface TgWebApp {
+  initData: string;
+  initDataUnsafe?: {
+    user?: { id: number; first_name?: string; username?: string };
+  };
+  platform: string;
+  version: string;
+  colorScheme: "light" | "dark";
+  isExpanded?: boolean;
+  isFullscreen?: boolean;
+  ready(): void;
+  expand(): void;
+  close(): void;
+  isVersionAtLeast(v: string): boolean;
+  setHeaderColor(c: string): void;
+  setBackgroundColor(c: string): void;
+  requestFullscreen?(): void;
+  exitFullscreen?(): void;
+  openLink(url: string): void;
+  openTelegramLink(url: string): void;
+  onEvent(event: string, cb: (...args: unknown[]) => void): void;
+  offEvent(event: string, cb: (...args: unknown[]) => void): void;
+  BackButton: TgBackButton;
+}
+
+declare global {
+  interface Window {
+    Telegram?: { WebApp?: TgWebApp };
+  }
+}
+
+let tgMode: boolean | null = null;
+
+/** Called first thing at boot: remembers (for this Mini App session) that
+ * the page was launched by Telegram. */
+export function captureTelegramLaunch(): boolean {
+  try {
+    const hash = window.location.hash || "";
+
+    if (hash.includes("tgWebAppData=")) {
+      sessionStorage.setItem(TG_FLAG, "1");
+    }
+    tgMode = sessionStorage.getItem(TG_FLAG) === "1";
+  } catch {
+    tgMode = false;
+  }
+
+  return tgMode;
+}
+
+export function isTelegramMode(): boolean {
+  if (tgMode === null) {
+    try {
+      tgMode = sessionStorage.getItem(TG_FLAG) === "1";
+    } catch {
+      tgMode = false;
+    }
+  }
+
+  return tgMode;
+}
+
+export function tgApp(): TgWebApp | null {
+  if (!isTelegramMode()) return null;
+
+  return window.Telegram?.WebApp ?? null;
+}
+
+let scriptPromise: Promise<TgWebApp | null> | null = null;
+
+/** Loads telegram-web-app.js once (Telegram mode only). */
+export function loadTelegramScript(
+  timeoutMs = 10000,
+): Promise<TgWebApp | null> {
+  if (!isTelegramMode()) return Promise.resolve(null);
+  if (window.Telegram?.WebApp) return Promise.resolve(window.Telegram.WebApp);
+  if (scriptPromise) return scriptPromise;
+  scriptPromise = new Promise((resolve) => {
+    const s = document.createElement("script");
+    const timer = window.setTimeout(
+      () => resolve(window.Telegram?.WebApp ?? null),
+      timeoutMs,
+    );
+
+    s.src = TG_SCRIPT;
+    s.async = true;
+    s.onload = () => {
+      window.clearTimeout(timer);
+      resolve(window.Telegram?.WebApp ?? null);
+    };
+    s.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    document.head.appendChild(s);
+  });
+
+  return scriptPromise;
+}
+
+/** Drops Telegram's launch data from the address (the script keeps its
+ * own copy in sessionStorage). */
+export function cleanLaunchHash() {
+  if (!window.location.hash.includes("tgWebApp")) return;
+  try {
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + window.location.search,
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+// ─── login ───────────────────────────────────────────────────────────
+
+export interface TgAccount {
+  userId: number;
+  name: string;
+  roleId: number;
+  status: number;
+}
+
+export type TgLoginResult =
+  | { state: "ok" }
+  | { state: "pick"; accounts: TgAccount[] }
+  | { state: "unbound"; msg: string }
+  | { state: "error"; msg: string };
+
+const apiBase = (
+  (import.meta.env.VITE_API_BASE as string | undefined) || ""
+).replace(/\/$/, "");
+
+/** POST /api/v1/tg/webapp/login with Telegram's signed initData. */
+export async function telegramLogin(
+  initData: string,
+  userId?: number,
+): Promise<TgLoginResult> {
+  let body: {
+    code: number;
+    msg: string;
+    data?: {
+      state: "ok" | "pick";
+      token?: string;
+      user_id?: number;
+      name?: string;
+      role_id?: number;
+      restricted?: boolean;
+      accounts?: TgAccount[];
+    };
+  };
+
+  try {
+    const res = await fetch(`${apiBase}/api/v1/tg/webapp/login`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ initData, userId: userId || 0 }),
+    });
+
+    body = await res.json();
+  } catch {
+    return { state: "error", msg: "连不上面板，请检查网络后重试" };
+  }
+  if (body.code === 40410) return { state: "unbound", msg: body.msg };
+  if (body.code !== 0 || !body.data) {
+    return { state: "error", msg: body.msg || "登录失败" };
+  }
+  const d = body.data;
+
+  if (d.state === "pick") return { state: "pick", accounts: d.accounts || [] };
+  try {
+    sessionStorage.setItem(TG_TOKEN_KEY, d.token || "");
+    sessionStorage.setItem(TG_ACCOUNTS, JSON.stringify(d.accounts || []));
+    if (d.user_id) localStorage.setItem(TG_LAST_UID, String(d.user_id));
+  } catch {
+    /* ignore */
+  }
+  writeLoginSession({
+    user_id: d.user_id,
+    role_id: d.role_id ?? 1,
+    name: d.name || "",
+    restricted: d.restricted,
+  });
+
+  return { state: "ok" };
+}
+
+export function lastPickedUserId(): number | undefined {
+  try {
+    const v = Number(localStorage.getItem(TG_LAST_UID) || "");
+
+    return v > 0 ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The panel accounts of this Telegram user (from the last login). */
+export function tgLinkedAccounts(): TgAccount[] {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(TG_ACCOUNTS) || "[]");
+
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+export function takePickRequest(): boolean {
+  try {
+    const on = sessionStorage.getItem(TG_PICK) === "1";
+
+    sessionStorage.removeItem(TG_PICK);
+
+    return on;
+  } catch {
+    return false;
+  }
+}
+
+/** 「切换账号」: reload into the account picker. */
+export function requestAccountSwitch() {
+  try {
+    sessionStorage.setItem(TG_PICK, "1");
+  } catch {
+    /* ignore */
+  }
+  window.location.replace("/");
+}
+
+// ─── look & behaviour inside Telegram ───────────────────────────────
+
+/** #rrggbb of a CSS colour (computed), "" when it cannot be read. */
+function cssHex(color: string): string {
+  const c = color.trim();
+
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(c)) {
+    return (
+      "#" +
+      c
+        .slice(1)
+        .split("")
+        .map((x) => x + x)
+        .join("")
+    ).toLowerCase();
+  }
+  const m = c.match(/^rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/i);
+
+  if (!m) return "";
+
+  return (
+    "#" +
+    [m[1], m[2], m[3]]
+      .map((v) =>
+        Math.max(0, Math.min(255, Number(v)))
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
+
+/** Telegram's header / background = the panel's own --background token. */
+export function syncTelegramColors(app: TgWebApp) {
+  if (!app.isVersionAtLeast("6.1")) return;
+  window.requestAnimationFrame(() => {
+    const bg = cssHex(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        "--background",
+      ),
+    );
+
+    if (!bg) return;
+    try {
+      app.setHeaderColor(bg);
+      app.setBackgroundColor(bg);
+    } catch {
+      /* older clients */
+    }
+  });
+}
+
+export function isTelegramDesktop(app: TgWebApp | null = tgApp()): boolean {
+  return !!app && DESKTOP_PLATFORMS.has(app.platform);
+}
+
+export function canTelegramFullscreen(app: TgWebApp | null = tgApp()): boolean {
+  return (
+    !!app &&
+    isTelegramDesktop(app) &&
+    app.isVersionAtLeast("8.0") &&
+    typeof app.requestFullscreen === "function"
+  );
+}
+
+function isExternal(href: string): URL | null {
+  try {
+    const u = new URL(href, window.location.href);
+
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (u.origin === window.location.origin) return null;
+
+    return u;
+  } catch {
+    return null;
+  }
+}
+
+/** Opens a link the way Telegram allows: t.me inside Telegram, the rest in
+ * the browser (a WebView cannot open new windows). */
+export function openExternal(href: string): boolean {
+  const app = tgApp();
+
+  if (!app) return false;
+  let u: URL;
+
+  try {
+    u = new URL(href, window.location.href);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  try {
+    if (u.hostname === "t.me" || u.hostname === "telegram.me") {
+      app.openTelegramLink(u.toString());
+    } else {
+      app.openLink(u.toString());
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function copyFallback(text: string): boolean {
+  const ta = document.createElement("textarea");
+
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "-1000px";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+
+  return ok;
+}
+
+let installed = false;
+
+/** Telegram-only fixes, installed once after the script loaded:
+ * - links to other sites (target=_blank, window.open) → Telegram's openLink
+ *   / openTelegramLink (a WebView has no new windows);
+ * - clipboard writes the WebView refuses → execCommand fallback;
+ * - colour scheme / colours follow Telegram (themeChanged). */
+export function installTelegramBehaviour(
+  app: TgWebApp,
+  onScheme: (scheme: "light" | "dark") => void,
+) {
+  if (installed) return;
+  installed = true;
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (e.defaultPrevented || e.button !== 0) return;
+      const a = (e.target as Element | null)?.closest?.(
+        "a[href]",
+      ) as HTMLAnchorElement | null;
+
+      if (!a) return;
+      const href = a.getAttribute("href") || "";
+      const ext = isExternal(href);
+
+      if (!ext && a.target !== "_blank") return;
+      if (!ext && a.hasAttribute("download")) return;
+      e.preventDefault();
+      openExternal(ext ? ext.toString() : href);
+    },
+    true,
+  );
+
+  const origOpen = window.open.bind(window);
+
+  window.open = ((url?: string | URL, target?: string, features?: string) => {
+    const href = url ? String(url) : "";
+
+    if (href && openExternal(href)) return null;
+
+    return origOpen(url, target, features);
+  }) as typeof window.open;
+
+  const clip = navigator.clipboard;
+
+  if (clip && typeof clip.writeText === "function") {
+    const orig = clip.writeText.bind(clip);
+
+    try {
+      Object.defineProperty(clip, "writeText", {
+        configurable: true,
+        value: (text: string) =>
+          orig(text).catch((err: unknown) => {
+            if (copyFallback(text)) return undefined;
+            throw err;
+          }),
+      });
+    } catch {
+      /* read-only in this WebView: callers keep their own fallbacks */
+    }
+  }
+
+  onScheme(app.colorScheme === "dark" ? "dark" : "light");
+  syncTelegramColors(app);
+  app.onEvent("themeChanged", () => {
+    onScheme(app.colorScheme === "dark" ? "dark" : "light");
+    syncTelegramColors(app);
+  });
+}
