@@ -2710,6 +2710,30 @@ export default function UserPage() {
                                 )}
                               </div>
                             </div>
+                            {/* Plan 417: TG 绑定 (own row; the buttons stay as they are) */}
+                            {tgEnabled && (
+                              <div className="col-span-2 flex justify-between text-sm items-center">
+                                <span className="text-default-600 text-xs">
+                                  Telegram
+                                </span>
+                                <button
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                                    tgBound.has(user.id)
+                                      ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+                                      : "bg-default-100 text-default-600"
+                                  }`}
+                                  data-tg-bind-open={user.user}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setTgUser({ id: user.id, user: user.user });
+                                  }}
+                                >
+                                  {tgBound.has(user.id) ? "已绑定" : "未绑定"}
+                                  <span aria-hidden>›</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
                           <div className="flex gap-1.5 mt-3">
                             <Button
@@ -2764,23 +2788,6 @@ export default function UserPage() {
                             >
                               归零
                             </Button>
-                            {tgEnabled && (
-                              <Button
-                                className="flex-1 min-h-8"
-                                color={
-                                  tgBound.has(user.id) ? "primary" : "default"
-                                }
-                                data-tg-bind-open={user.user}
-                                size="sm"
-                                variant="flat"
-                                onPress={(e) => {
-                                  e?.stopPropagation();
-                                  setTgUser({ id: user.id, user: user.user });
-                                }}
-                              >
-                                TG
-                              </Button>
-                            )}
                             <Button
                               className="flex-1 min-h-8"
                               color="danger"
