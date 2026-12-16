@@ -189,6 +189,9 @@ type Manager struct {
 	menuBackoff time.Duration
 	menuRetryAt time.Time
 	prunedAt    time.Time
+	// Round 2: wrong 授权码 per chat (last ≤ 5 times) and overall.
+	codeFails  map[int64][]time.Time
+	codeGlobal relayWindowState
 
 	running  bool
 	gen      int64
@@ -972,6 +975,12 @@ func (m *Manager) NewBindCode() (string, time.Time, error) {
 	code := make([]byte, 8)
 	for i, v := range b {
 		code[i] = codeAlphabet[int(v)%len(codeAlphabet)]
+	}
+	// Plan 417: never equal to a pending user 授权码 (both are typed as
+	// /start <8 chars>); a clash is ~1e-12, then simply draw again.
+	if h := HashUserCode(string(code)); h != "" && m.hooks.Panel != nil && m.hooks.Panel.CodeTaken(h) {
+		m.mu.Unlock()
+		return m.NewBindCode()
 	}
 	m.code = string(code)
 	m.codeExp = m.opt.Now().Add(m.opt.CodeTTL)

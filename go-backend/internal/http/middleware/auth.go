@@ -63,7 +63,7 @@ func JWT(opts AuthOptions) func(http.Handler) http.Handler {
 			}
 			if opts.UserState != nil {
 				uid, err := strconv.ParseInt(claims.Sub, 10, 64)
-				if err != nil || uid <= 0 || opts.UserState.Check(uid, claims.RoleID) != nil {
+				if err != nil || uid <= 0 || opts.UserState.Check(uid, claims.RoleID) != nil || opts.UserState.CheckTG(uid, claims.TG) != nil {
 					SuppressRequestLog(w)
 					authRefusals.Note("revoked_user")
 					// Same message as an expired token so the UI logs out.

@@ -64,3 +64,33 @@ Brief: `/root/flvx-workers/runs/tg-miniapp-417/brief.md`. Release later = fork.2
 
 ### Gates
 - vet 0; SQLite `go test ./...` ok except known flake TestLandingRateTrackerMemoryFootprint (passes alone); new tgbot tests -race ×3 ok; contract TestTelegramPanelContract + TestTelegramBotContract SQLite + PG ok; PG handler 726 s / repo 1162 s / contract 1271 s ok; tsc 0; eslint: 0 errors on new files, user.tsx 7 errors = base (pre-existing); build ok; CI 49635751683 green (b9d8d726).
+
+## Round 2 (user 12-16)
+
+Task `tg-miniapp-417-r2` (Claude xhigh, BUILD ONLY — no release, no prod, no real Telegram calls). Same branch/worktree, from 34d105ee.
+User 12-16: round 1 OK; asked for full-length framed shots, a typable 授权码, a light 「我的状态」 page first, a 「接收通知」 switch and strict send rules (「这个一定要测试准确」).
+
+### Decisions
+- 授权码 = 8 chars from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O/1/I/L), shown `ABCD-2345`; the same code in the link `?start=u_ABCD2345` and typed (`ABCD2345`, `abcd-2345`, `/bind …`, `/start …`, spaces/dashes/full-width ignored), private chats only. Hashed (SHA-256), single use, 7 days, regenerate revokes. Round-1 22-char codes are gone (never released).
+- Admin-chat `/start <CODE>` keeps working: `/start X` is matched against the pending admin code first (in memory, 10 min), then as a 授权码; a new 授权码 is never equal to the pending admin code (and a new admin code never equals a pending 授权码) → one string can never mean both.
+- Brute-force guard: per Telegram chat 5 wrong codes / 10 min → 「尝试太多，10 分钟后再试」; global 60 wrong / 10 min across all chats. Malformed text is not a try.
+- 接收通知 per Telegram user (`tg_user_pref`, default ON = no row), also remembers 「已屏蔽机器人」 (403 blocked) until the user writes to the bot again. Dropped when the Telegram user's last link goes (re-bind = default ON).
+- ONE eligibility function `tgbot.CheckSend` (policy: notice / notice incl. expired / 1-to-1 reply) used by the recipient preview, every single broadcast send (checked again right before it), the admin reply relay and any future automatic user notice.
+- Notice rule: ≥1 selected account still linked to that Telegram user, existing, not 停用, not expired (unless 「也发给已过期的用户」), AND 接收通知 ON AND not blocked. Reply rule: ≥1 linked existing non-停用 account (接收通知 / expiry ignored).
+- User delete / 解绑 (admin, user, /unbind, re-bind to another TG) in ONE transaction: link + bind code gone; if that Telegram user has no link left: its relay rows lose the Telegram id (tombstone → admin reply refused 「该用户已删除或已解绑，未发送」) and its pref row is deleted.
+- TG-issued JWT carries `tg:<telegram id>` (password tokens unchanged); the JWT middleware + WebSocket refuse it once that link is gone (same 401 as a deleted user, 5 s cache, invalidated at once).
+- 「我的状态」 = new lazy route `/tg` (no layout), one call `POST /api/v1/tg/status`; Mini App start at `/` → `/tg`; 「打开完整面板」 → `/dashboard` (`/myhome` when restricted); full panel root shows Telegram's BackButton → `/tg`.
+
+### Checklist
+- [x] R2-1. Plan section (this) + base check (branch head 34d105ee, CI green)
+- [x] R2-2. 授权码: new alphabet/normalize/hash/format, link + typed parsing (`/start`, `/bind`, plain), admin-code precedence + no-collision guard, wrong-code limiter (chat + global), plain /start guide
+- [x] R2-3. `tg_user_pref` model + repo (notify, blocked), cleanup of orphan relay rows + prefs in DeleteUserCascade / unbind / re-bind (one transaction)
+- [x] R2-4. `tgbot.CheckSend` + Panel hooks (NoticeCheck, ReplyCheck, SetNotify, MarkBlocked, ClearBlocked); broadcast re-checks before every send, skipped results, blocked memory; admin reply refused when deleted/unbound/disabled
+- [x] R2-5. Bot: /notify on|off|status + buttons, /me 「我的状态」+「打开完整面板」, relay header status tags, command menu + /notify
+- [x] R2-6. JWT `tg` claim + authstate link check (middleware + WS)
+- [x] R2-7. API: `tg/status`, `tg/notify`, recipients preview with reasons + totals + includeExpired, broadcast skipped/includeExpired, directory notify/blocked, link code view (code + text)
+- [x] R2-8. Go tests (fake TG): every case in the brief's §5 + contract test (SQLite + PG) for the delete cascade / JWT / broadcast
+- [ ] R2-9. Frontend: `/tg` status page (cards, sub client select + copy, 通知 switch, admin 管理 card + TG 绑定 list), start route, BackButton → /tg, bind dialog with 授权码, 个人中心 notify switch, broadcast dialog (checkbox, reasons, totals)
+- [ ] R2-10. Gates: vet, go test SQLite, PG handler/repo/contract, tsc, eslint (changed), build
+- [ ] R2-11. Lab on prod-DB copy: ~10 real accounts in the states, broadcast via fake TG, result table; full-length TG-framed shots (DSF 1 + one DSF 3 set), gallery update (round 1 → 「第一轮」)
+- [ ] R2-12. Resource numbers (idle + 30-recipient broadcast), push, CI green, clean lab, summary

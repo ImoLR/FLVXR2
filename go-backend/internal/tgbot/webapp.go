@@ -8,13 +8,11 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -81,6 +79,17 @@ func (w WebApp) Origin() string {
 		return ""
 	}
 	return u.Scheme + "://" + u.Host
+}
+
+// PathURL: the Mini App URL with another page path (StatusPath / FullPath),
+// same origin and query (?tgapp=1); "" when unset.
+func (w WebApp) PathURL(p string) string {
+	u, err := url.Parse(w.URL)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	u.Path = strings.TrimSuffix(u.Path, "/") + p
+	return u.String()
 }
 
 // ErrWebAppURL: the Mini App URL must be a plain https address.
@@ -233,38 +242,99 @@ func SignInitData(token string, user WebAppUser, authDate time.Time, extra map[s
 	return vals.Encode()
 }
 
-// ─── user bind codes ─────────────────────────────────────────────────
+// ─── user bind codes (授权码) ─────────────────────────────────────────
 
 // UserCodePrefix starts a user bind deep link: t.me/<bot>?start=u_<code>.
 const UserCodePrefix = "u_"
 
-// UserCodeTTL: a bind link is valid for 7 days.
+// UserCodeTTL: a 授权码 / bind link is valid for 7 days.
 const UserCodeTTL = 7 * 24 * time.Hour
 
-var userCodeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
+// UserCodeAlphabet: easy to read and type — no 0/O, 1/I/L.
+const UserCodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
-// NewUserCode returns a random 128-bit code (22 base64url chars) and the
-// hash that is stored.
+// UserCodeLen: 8 characters (31^8 ≈ 8.5·10^11), shown as ABCD-2345.
+const UserCodeLen = 8
+
+// NewUserCode returns a random 授权码 (8 chars of UserCodeAlphabet, no
+// modulo bias) and the hash that is stored.
 func NewUserCode() (code, hash string, err error) {
-	b := make([]byte, 16)
-	if _, err := io.ReadFull(rand.Reader, b); err != nil {
-		return "", "", err
+	out := make([]byte, 0, UserCodeLen)
+	buf := make([]byte, 16)
+	limit := byte(256 - 256%len(UserCodeAlphabet)) // 248: unbiased
+	for len(out) < UserCodeLen {
+		if _, err := io.ReadFull(rand.Reader, buf); err != nil {
+			return "", "", err
+		}
+		for _, b := range buf {
+			if b < limit && len(out) < UserCodeLen {
+				out = append(out, UserCodeAlphabet[int(b)%len(UserCodeAlphabet)])
+			}
+		}
 	}
-	code = base64.RawURLEncoding.EncodeToString(b)
+	code = string(out)
 	return code, HashUserCode(code), nil
 }
 
-// HashUserCode: hex SHA-256 of the code ("" for a malformed code).
+// NormalizeUserCode turns what a person typed into the code: full-width
+// letters/digits folded, upper case, spaces and dashes dropped (also a
+// leading u_ from a copied link). "" when it is not 8 characters of the
+// alphabet.
+func NormalizeUserCode(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 64 {
+		return ""
+	}
+	if len(s) > 2 && (s[:2] == UserCodePrefix || s[:2] == "U_") {
+		s = s[2:]
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if r >= 0xFF01 && r <= 0xFF5E { // full-width ASCII (ＡＢＣ１２３－)
+			r -= 0xFEE0
+		}
+		switch r {
+		case ' ', '\t', '-', '_', '\u00a0', '\u3000', '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015', '\u2212', '\u30fc':
+			continue
+		}
+		if r >= 'a' && r <= 'z' {
+			r -= 'a' - 'A'
+		}
+		if r > 0x7F || !strings.ContainsRune(UserCodeAlphabet, r) {
+			return ""
+		}
+		b.WriteRune(r)
+		if b.Len() > UserCodeLen {
+			return ""
+		}
+	}
+	if b.Len() != UserCodeLen {
+		return ""
+	}
+	return b.String()
+}
+
+// HashUserCode: hex SHA-256 of the normalized code ("" for a malformed one).
 func HashUserCode(code string) string {
-	if !userCodeRe.MatchString(code) {
+	code = NormalizeUserCode(code)
+	if code == "" {
 		return ""
 	}
 	s := sha256.Sum256([]byte("tg-user-bind:" + code))
 	return hex.EncodeToString(s[:])
 }
 
+// FormatUserCode: ABCD2345 → ABCD-2345 (how people see it).
+func FormatUserCode(code string) string {
+	if c := NormalizeUserCode(code); c != "" {
+		return c[:4] + "-" + c[4:]
+	}
+	return code
+}
+
 // UserBindLink: the deep link for a code ("" without a bot username).
 func UserBindLink(botUsername, code string) string {
+	code = NormalizeUserCode(code)
 	if botUsername == "" || code == "" {
 		return ""
 	}

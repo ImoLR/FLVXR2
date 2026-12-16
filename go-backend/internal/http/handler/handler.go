@@ -280,6 +280,8 @@ func New(repo *repo.Repository, jwtSecret string, fluxVersion string) *Handler {
 	h.bestPath.margin = h.bestSwitchMargin
 	h.ruleBest.margin = h.bestSwitchMargin
 	h.auth = newAuthGuard(repo.GetUserAuthState)
+	// Plan 417: a Telegram Mini App token needs its Telegram link.
+	h.auth.state.SetTGLookup(repo.TGLinkTGIDs)
 	h.wsServer.SetUserState(h.auth.state)
 	h.wsServer.SetUserScopeResolver(h.wsUserScope)
 	h.healthCheck = health.NewChecker(repo, h.wsServer)

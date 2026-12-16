@@ -127,20 +127,36 @@ func mustJSON(v interface{}) []byte { b, _ := json.Marshal(v); return b }
 
 func TestUserCodes(t *testing.T) {
 	seen := map[string]bool{}
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 500; i++ {
 		code, hash, err := tgbot.NewUserCode()
-		if err != nil || len(code) != 22 || len(hash) != 64 || tgbot.HashUserCode(code) != hash || seen[code] {
+		if err != nil || len(code) != 8 || len(hash) != 64 || tgbot.HashUserCode(code) != hash || seen[code] {
 			t.Fatalf("code %q hash %q %v", code, hash, err)
 		}
+		if strings.Trim(code, tgbot.UserCodeAlphabet) != "" || strings.ContainsAny(code, "0O1IL") {
+			t.Fatalf("code %q outside the alphabet", code)
+		}
 		seen[code] = true
-		if l := tgbot.UserBindLink("Fxboard_bot", code); l != "https://t.me/Fxboard_bot?start=u_"+code || len("u_"+code) > 64 {
+		if l := tgbot.UserBindLink("Fxboard_bot", code); l != "https://t.me/Fxboard_bot?start=u_"+code {
 			t.Fatalf("link %q", l)
 		}
-	}
-	for _, bad := range []string{"", "short", strings.Repeat("a", 23), "abc$efghijklmnopqrstuv"} {
-		if tgbot.HashUserCode(bad) != "" {
-			t.Fatalf("bad code %q hashed", bad)
+		if f := tgbot.FormatUserCode(code); f != code[:4]+"-"+code[4:] {
+			t.Fatalf("format %q", f)
 		}
+	}
+	// Every typed form = the same code; anything else = "".
+	for in, want := range map[string]string{
+		"ABCD2345": "ABCD2345", "abcd2345": "ABCD2345", "ABCD-2345": "ABCD2345", " abcd - 2345 ": "ABCD2345",
+		"AB CD 23 45": "ABCD2345", "ＡＢＣＤ－２３４５": "ABCD2345", "abcd—2345": "ABCD2345", "u_ABCD2345": "ABCD2345",
+		"ABCD2345\n": "ABCD2345",
+		"":           "", "ABCD234": "", "ABCD23456": "", "ABCD0345": "", "ABCDO345": "", "ABCD1345": "", "ABCDI345": "", "ABCDL345": "",
+		"ABCD$345": "", "测试测试测试测试": "", "hello123": "",
+	} {
+		if got := tgbot.NormalizeUserCode(in); got != want {
+			t.Fatalf("normalize %q = %q, want %q", in, got, want)
+		}
+	}
+	if tgbot.HashUserCode("abcd-2345") != tgbot.HashUserCode("ABCD2345") || tgbot.HashUserCode("ABCD0345") != "" {
+		t.Fatal("hash must follow the normalized code")
 	}
 	if _, err := tgbot.NormalizeWebAppURL("http://x.example.com"); err == nil {
 		t.Fatal("http URL accepted")
@@ -152,21 +168,30 @@ func TestUserCodes(t *testing.T) {
 
 // ─── fake panel ──────────────────────────────────────────────────────
 
+// fakePanel mirrors what the handler + repository do (the contract test
+// runs the real thing on SQLite + PostgreSQL).
 type fakePanel struct {
 	mu       sync.Mutex
-	codes    map[string]int64 // hash → panel user
+	codes    map[string]fakeCode // hash → panel user
 	users    map[int64]tgbot.Account
 	links    map[int64][]int64 // tg user → panel users
 	relay    map[[2]int64]int64
+	prefs    map[int64]tgbot.Prefs
 	seen     int
 	unbound  []int64
 	subsOff  bool
 	pruned   int
 	bindErrs int
+	taken    int // CodeTaken calls
+}
+
+type fakeCode struct {
+	user int64
+	exp  time.Time // zero = no expiry in the fake
 }
 
 func newFakePanel() *fakePanel {
-	return &fakePanel{codes: map[string]int64{}, links: map[int64][]int64{}, relay: map[[2]int64]int64{},
+	return &fakePanel{codes: map[string]fakeCode{}, links: map[int64][]int64{}, relay: map[[2]int64]int64{}, prefs: map[int64]tgbot.Prefs{},
 		users: map[int64]tgbot.Account{
 			11: {UserID: 11, Name: "usb", Status: 1, ExpTime: time.Date(2027, 1, 15, 12, 0, 0, 0, time.UTC).UnixMilli()},
 			12: {UserID: 12, Name: "usb2", Status: 1},
@@ -177,9 +202,79 @@ func newFakePanel() *fakePanel {
 func (p *fakePanel) addCode(userID int64) string {
 	code, hash, _ := tgbot.NewUserCode()
 	p.mu.Lock()
-	p.codes[hash] = userID
+	p.codes[hash] = fakeCode{user: userID}
 	p.mu.Unlock()
 	return code
+}
+
+func (p *fakePanel) addUser(a tgbot.Account) {
+	p.mu.Lock()
+	p.users[a.UserID] = a
+	p.mu.Unlock()
+}
+
+func (p *fakePanel) link(tg int64, ids ...int64) {
+	p.mu.Lock()
+	p.links[tg] = append(p.links[tg], ids...)
+	p.mu.Unlock()
+}
+
+// dropOrphanLocked: a Telegram user without links loses relay rows (tg id
+// → 0) and prefs, like repo.tgDropOrphansTx.
+func (p *fakePanel) dropOrphanLocked(tg int64) {
+	if len(p.links[tg]) > 0 {
+		return
+	}
+	delete(p.links, tg)
+	delete(p.prefs, tg)
+	for k, v := range p.relay {
+		if v == tg {
+			p.relay[k] = 0
+		}
+	}
+}
+
+func (p *fakePanel) unlinkUserLocked(uid int64) {
+	for tg, ids := range p.links {
+		keep := ids[:0:0]
+		for _, id := range ids {
+			if id != uid {
+				keep = append(keep, id)
+			}
+		}
+		if len(keep) != len(ids) {
+			p.links[tg] = keep
+			p.dropOrphanLocked(tg)
+		}
+	}
+}
+
+// deleteUser = DeleteUserCascade; unlinkUser = 解绑 of one account.
+func (p *fakePanel) deleteUser(uid int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.users, uid)
+	p.unlinkUserLocked(uid)
+}
+
+func (p *fakePanel) unlinkUser(uid int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.unlinkUserLocked(uid)
+}
+
+func (p *fakePanel) setStatus(uid int64, status int, exp int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := p.users[uid]
+	a.Status, a.ExpTime = status, exp
+	p.users[uid] = a
+}
+
+func (p *fakePanel) pref(tg int64) tgbot.Prefs {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.prefs[tg]
 }
 
 func (p *fakePanel) Linked(tg int64) ([]tgbot.Account, error) {
@@ -187,7 +282,9 @@ func (p *fakePanel) Linked(tg int64) ([]tgbot.Account, error) {
 	defer p.mu.Unlock()
 	out := []tgbot.Account{}
 	for _, id := range p.links[tg] {
-		out = append(out, p.users[id])
+		if a, ok := p.users[id]; ok {
+			out = append(out, a)
+		}
 	}
 	return out, nil
 }
@@ -195,16 +292,24 @@ func (p *fakePanel) Linked(tg int64) ([]tgbot.Account, error) {
 func (p *fakePanel) Bind(hash string, tg tgbot.User, now time.Time) (tgbot.Account, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	uid, ok := p.codes[hash]
+	c, ok := p.codes[hash]
 	if !ok {
 		return tgbot.Account{}, false, nil
 	}
 	delete(p.codes, hash)
+	if !c.exp.IsZero() && !now.Before(c.exp) {
+		return tgbot.Account{}, false, nil
+	}
+	uid := c.user
+	if _, ok := p.users[uid]; !ok {
+		return tgbot.Account{}, false, nil
+	}
 	for _, id := range p.links[tg.ID] {
 		if id == uid {
 			return p.users[uid], true, nil
 		}
 	}
+	p.unlinkUserLocked(uid)
 	p.links[tg.ID] = append(p.links[tg.ID], uid)
 	return p.users[uid], true, nil
 }
@@ -213,7 +318,8 @@ func (p *fakePanel) UnbindTG(tg int64) (int64, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	n := int64(len(p.links[tg]))
-	delete(p.links, tg)
+	p.links[tg] = nil
+	p.dropOrphanLocked(tg)
 	p.unbound = append(p.unbound, tg)
 	return n, nil
 }
@@ -242,13 +348,64 @@ func (p *fakePanel) RelaySave(chat, msg, tg int64, now time.Time) error {
 	return nil
 }
 
-func (p *fakePanel) RelayFind(chat, msg int64) (int64, error) {
+func (p *fakePanel) RelayFind(chat, msg int64) (int64, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.relay[[2]int64{chat, msg}], nil
+	tg, ok := p.relay[[2]int64{chat, msg}]
+	return tg, ok, nil
 }
 
 func (p *fakePanel) Prune(time.Time) { p.mu.Lock(); p.pruned++; p.mu.Unlock() }
+
+func (p *fakePanel) Recipient(tg int64, ids []int64) ([]tgbot.NoticeAccount, tgbot.Prefs, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	linked := map[int64]bool{}
+	for _, id := range p.links[tg] {
+		linked[id] = true
+	}
+	if ids == nil {
+		ids = append([]int64(nil), p.links[tg]...)
+	}
+	out := []tgbot.NoticeAccount{}
+	for _, id := range ids {
+		a, ok := p.users[id]
+		out = append(out, tgbot.NoticeAccount{UserID: id, Exists: ok, Linked: ok && linked[id], Status: a.Status, ExpTime: a.ExpTime})
+	}
+	return out, p.prefs[tg], nil
+}
+
+func (p *fakePanel) SetNotify(tg int64, on bool, now time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.links[tg]) == 0 {
+		return nil
+	}
+	pr := p.prefs[tg]
+	pr.NotifyOff = !on
+	p.prefs[tg] = pr
+	return nil
+}
+
+func (p *fakePanel) SetBlocked(tg int64, at int64) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.links[tg]) == 0 {
+		return nil
+	}
+	pr := p.prefs[tg]
+	pr.BlockedAt = at
+	p.prefs[tg] = pr
+	return nil
+}
+
+func (p *fakePanel) CodeTaken(hash string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.taken++
+	_, ok := p.codes[hash]
+	return ok
+}
 
 type panelRig struct {
 	m   *tgbot.Manager
@@ -619,7 +776,11 @@ func TestRelayBothWays(t *testing.T) {
 func TestBroadcast(t *testing.T) {
 	r := newPanelRig(t)
 	targets := []tgbot.BroadcastTarget{{TGUserID: 1}, {TGUserID: 2}, {TGUserID: 3}}
-	if err := r.m.Broadcast(context.Background(), targets, "x", nil, nil); err == nil {
+	for i, tg := range []int64{1, 2, 3} {
+		r.p.addUser(tgbot.Account{UserID: 100 + tg, Name: "u" + string(rune('a'+i)), Status: 1})
+		r.p.link(tg, 100+tg)
+	}
+	if err := r.m.Broadcast(context.Background(), targets, "x", nil, tgbot.SendNotice, nil); err == nil {
 		t.Fatal("broadcast with the switch off")
 	}
 	r.on(t)
@@ -629,7 +790,7 @@ func TestBroadcast(t *testing.T) {
 	results := map[int]tgbot.BroadcastResult{}
 	on := func(i int, res tgbot.BroadcastResult) { mu.Lock(); results[i] = res; mu.Unlock() }
 	start := time.Now()
-	if err := r.m.Broadcast(context.Background(), targets[:2], "维护通知", nil, on); err != nil {
+	if err := r.m.Broadcast(context.Background(), targets[:2], "维护通知", nil, tgbot.SendNotice, on); err != nil {
 		t.Fatal(err)
 	}
 	if time.Since(start) < 900*time.Millisecond {
@@ -646,7 +807,7 @@ func TestBroadcast(t *testing.T) {
 	results = map[int]tgbot.BroadcastResult{}
 	r.f.Fail("sendPhoto", 403, 403, "Forbidden: bot was blocked by the user", 0, 1)
 	img := &tgbot.Photo{Name: "a.png", ContentType: "image/png", Data: []byte("\x89PNG\r\n\x1a\nfake")}
-	if err := r.m.Broadcast(context.Background(), targets, "带图通知", img, on); err != nil {
+	if err := r.m.Broadcast(context.Background(), targets, "带图通知", img, tgbot.SendNotice, on); err != nil {
 		t.Fatal(err)
 	}
 	if results[0].OK || results[0].Error != "对方已屏蔽机器人" || !results[1].OK || !results[2].OK {

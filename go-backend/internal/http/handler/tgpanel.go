@@ -64,6 +64,8 @@ func (p tgPanel) Bind(codeHash string, tg tgbot.User, now time.Time) (tgbot.Acco
 	if err != nil || userID == 0 {
 		return tgbot.Account{}, false, err
 	}
+	// A Mini App token of an earlier Telegram link of this user stops now.
+	p.h.invalidateUserAuth(userID)
 	u, err := p.h.repo.GetUserByID(userID)
 	if err != nil || u == nil {
 		return tgbot.Account{UserID: userID}, true, err
@@ -71,7 +73,13 @@ func (p tgPanel) Bind(codeHash string, tg tgbot.User, now time.Time) (tgbot.Acco
 	return tgbot.Account{UserID: u.ID, Name: u.User, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime}, true, nil
 }
 
-func (p tgPanel) UnbindTG(tgUserID int64) (int64, error) { return p.h.repo.TGUnlinkTG(tgUserID) }
+func (p tgPanel) UnbindTG(tgUserID int64) (int64, error) {
+	ids, _ := p.h.repo.TGLinkedUserIDs(tgUserID)
+	n, err := p.h.repo.TGUnlinkTG(tgUserID)
+	// Mini App tokens of these accounts stop at once (authstate).
+	p.h.invalidateUserAuth(ids...)
+	return n, err
+}
 
 func (p tgPanel) Summary(userID int64, now time.Time) (tgbot.Summary, error) {
 	u, err := p.h.repo.GetUserByID(userID)
@@ -120,8 +128,57 @@ func (p tgPanel) RelaySave(adminChat, adminMsg, tgUserID int64, now time.Time) e
 	return p.h.repo.TGRelaySave(model.TGRelayMap{AdminChatID: adminChat, AdminMessageID: adminMsg, TGUserID: tgUserID, CreatedTime: now.UnixMilli()})
 }
 
-func (p tgPanel) RelayFind(adminChat, adminMsg int64) (int64, error) {
+func (p tgPanel) RelayFind(adminChat, adminMsg int64) (int64, bool, error) {
 	return p.h.repo.TGRelayFind(adminChat, adminMsg)
+}
+
+// Recipient: fresh state of the accounts a message to tgUserID is
+// addressed to (nil = all his links) + his prefs — the input of
+// tgbot.CheckSend, read right before each send.
+func (p tgPanel) Recipient(tgUserID int64, userIDs []int64) ([]tgbot.NoticeAccount, tgbot.Prefs, error) {
+	return p.h.tgRecipientState(tgUserID, userIDs)
+}
+
+func (p tgPanel) SetNotify(tgUserID int64, on bool, now time.Time) error {
+	return p.h.repo.TGPrefSetNotify(tgUserID, on, now.UnixMilli())
+}
+
+func (p tgPanel) SetBlocked(tgUserID int64, at int64) error {
+	return p.h.repo.TGPrefSetBlocked(tgUserID, at, time.Now().UnixMilli())
+}
+
+func (p tgPanel) CodeTaken(hash string) bool {
+	ok, err := p.h.repo.TGBindCodeExists(hash)
+	return err == nil && ok
+}
+
+// tgRecipientState builds the CheckSend input from the database.
+func (h *Handler) tgRecipientState(tgUserID int64, userIDs []int64) ([]tgbot.NoticeAccount, tgbot.Prefs, error) {
+	linked, err := h.repo.TGLinkedUserIDs(tgUserID)
+	if err != nil {
+		return nil, tgbot.Prefs{}, err
+	}
+	isLinked := make(map[int64]bool, len(linked))
+	for _, id := range linked {
+		isLinked[id] = true
+	}
+	if userIDs == nil {
+		userIDs = linked
+	}
+	states, err := h.repo.TGUserStates(userIDs)
+	if err != nil {
+		return nil, tgbot.Prefs{}, err
+	}
+	accs := make([]tgbot.NoticeAccount, 0, len(userIDs))
+	for _, id := range userIDs {
+		st, exists := states[id]
+		accs = append(accs, tgbot.NoticeAccount{UserID: id, Exists: exists, Linked: exists && isLinked[id], Status: st.Status, ExpTime: st.ExpTime})
+	}
+	pref, err := h.repo.TGPrefGet(tgUserID)
+	if err != nil {
+		return nil, tgbot.Prefs{}, err
+	}
+	return accs, tgbot.Prefs{NotifyOff: pref.NotifyOff, BlockedAt: pref.BlockedAt}, nil
 }
 
 func (p tgPanel) Prune(now time.Time) {
@@ -219,7 +276,9 @@ func (h *Handler) tgWebAppLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	restricted := user.ExpTime > 0 && user.ExpTime < time.Now().UnixMilli()
-	token, err := auth.GenerateToken(user.ID, user.User, user.RoleID, h.jwtSecret)
+	// Same claims as the password login + tg: the token stands on this link
+	// and stops working once it is removed (解绑 / user delete).
+	token, err := auth.GenerateTokenTG(user.ID, user.User, user.RoleID, tgUser.ID, h.jwtSecret)
 	if err != nil {
 		response.WriteJSON(w, response.Err(-2, "登录失败"))
 		return
@@ -258,6 +317,11 @@ type tgLinkView struct {
 	LastSeen    int64  `json:"lastSeen,omitempty"`
 	// A pending link exists (its code is never shown again).
 	CodeExpiresAt int64 `json:"codeExpiresAt,omitempty"`
+	// Round 2: 接收通知 of the bound Telegram user (one person, all his
+	// accounts) and whether he blocked the bot. Users change Notify on the
+	// status page / 个人中心 / bot; admins only see it.
+	Notify  bool `json:"notify"`
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // tgLinkTarget: the user a link request is about — admins may name any
@@ -310,6 +374,11 @@ func (h *Handler) tgLinkViewFor(u *model.User) (tgLinkView, error) {
 	}
 	if l != nil {
 		v.Bound, v.TGUsername, v.TGName, v.BoundTime, v.LastSeen = true, l.TGUsername, l.TGName, l.BoundTime, l.LastSeen
+		pref, err := h.repo.TGPrefGet(l.TGUserID)
+		if err != nil {
+			return v, err
+		}
+		v.Notify, v.Blocked = !pref.NotifyOff, pref.BlockedAt > 0
 	}
 	c, err := h.repo.TGBindCodeFor(u.ID)
 	if err != nil {
@@ -353,6 +422,11 @@ func (h *Handler) tgLinkCode(w http.ResponseWriter, r *http.Request) {
 	}
 	callerID, _, _ := userRoleFromRequest(r)
 	code, hash, err := tgbot.NewUserCode()
+	// Never equal to the admin chat code pending right now (both can be
+	// typed as /start <8 chars>).
+	for i := 0; err == nil && i < 5 && mgr.IsPendingAdminCode(code); i++ {
+		code, hash, err = tgbot.NewUserCode()
+	}
 	if err != nil {
 		response.WriteJSON(w, response.Err(-2, "生成失败"))
 		return
@@ -364,11 +438,21 @@ func (h *Handler) tgLinkCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link := tgbot.UserBindLink(bot, code)
+	shown := tgbot.FormatUserCode(code)
 	response.WriteJSON(w, response.OK(map[string]interface{}{
 		"link":      link,
+		"code":      shown,
 		"expiresAt": exp.UnixMilli(),
-		"text":      "点这个链接，在 Telegram 里按「开始」就绑定好了，以后在 TG 里直接打开面板：\n" + link,
+		"text":      tgBindText(bot, link, shown),
 	}))
+}
+
+// tgBindText: the ready-to-paste 简体 message with both ways to bind.
+func tgBindText(bot, link, code string) string {
+	return "在 Telegram 里绑定面板账号（二选一）：\n" +
+		"① 点这个链接，按「开始」：" + link + "\n" +
+		"② 或者在 Telegram 里找到 @" + bot + "，把授权码 " + code + " 发给它\n" +
+		"授权码 7 天内有效，只能用一次。绑定后在 Telegram 里点「打开面板」就能直接用面板。"
 }
 
 func (h *Handler) tgLinkUnbind(w http.ResponseWriter, r *http.Request) {
@@ -380,8 +464,55 @@ func (h *Handler) tgLinkUnbind(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.Err(-2, "解除失败"))
 		return
 	}
-	_ = h.repo.TGRevokeBindCode(u.ID)
+	// A Mini App token issued through this link stops at once.
+	h.invalidateUserAuth(u.ID)
 	v, _ := h.tgLinkViewFor(u)
+	response.WriteJSON(w, response.OK(v))
+}
+
+// tgNotify: POST /api/v1/tg/notify {on} — the caller switches 接收通知 of
+// his own Telegram (status page / 个人中心). Admins cannot change it for
+// others (they only see it).
+func (h *Handler) tgNotify(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		response.WriteJSON(w, response.ErrDefault("请求失败"))
+		return
+	}
+	callerID, _, err := userRoleFromRequest(r)
+	if err != nil {
+		response.WriteJSON(w, response.Err(401, "无效的token或token已过期"))
+		return
+	}
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if err := decodeJSON(r.Body, &req); err != nil || req.On == nil {
+		response.WriteJSON(w, response.ErrDefault("请求参数错误"))
+		return
+	}
+	l, err := h.repo.TGLinkForUser(callerID)
+	if err != nil {
+		response.WriteJSON(w, response.Err(-2, "读取绑定失败"))
+		return
+	}
+	if l == nil {
+		response.WriteJSON(w, response.ErrDefault("还没有绑定 Telegram"))
+		return
+	}
+	if err := h.repo.TGPrefSetNotify(l.TGUserID, *req.On, time.Now().UnixMilli()); err != nil {
+		response.WriteJSON(w, response.Err(-2, "保存失败"))
+		return
+	}
+	u, err := h.repo.GetUserByID(callerID)
+	if err != nil || u == nil {
+		response.WriteJSON(w, response.Err(-2, "读取用户失败"))
+		return
+	}
+	v, err := h.tgLinkViewFor(u)
+	if err != nil {
+		response.WriteJSON(w, response.Err(-2, "读取绑定失败"))
+		return
+	}
 	response.WriteJSON(w, response.OK(v))
 }
 
@@ -419,11 +550,16 @@ func (h *Handler) tgAdminWebApp(w http.ResponseWriter, r *http.Request) {
 }
 
 type tgDirUser struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	RoleID     int    `json:"roleId"`
-	Status     int    `json:"status"`
-	Bound      bool   `json:"bound"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	RoleID  int    `json:"roleId"`
+	Status  int    `json:"status"`
+	ExpTime int64  `json:"expTime"`
+	Bound   bool   `json:"bound"`
+	// Round 2 (bound users): 接收通知 and 已屏蔽机器人 of his Telegram user —
+	// shown to the admin, never changed by him.
+	Notify     bool   `json:"notify,omitempty"`
+	Blocked    bool   `json:"blocked,omitempty"`
 	TGUserID   int64  `json:"tgUserId,omitempty"`
 	TGUsername string `json:"tgUsername,omitempty"`
 	TGName     string `json:"tgName,omitempty"`
@@ -444,12 +580,18 @@ func (h *Handler) tgDirectory() ([]tgDirUser, map[int64]tgDirUser, error) {
 	for _, l := range links {
 		byUser[l.UserID] = l
 	}
+	prefs, err := h.repo.TGPrefsAll()
+	if err != nil {
+		return nil, nil, err
+	}
 	out := make([]tgDirUser, 0, len(users))
 	idx := make(map[int64]tgDirUser, len(users))
 	for _, u := range users {
-		d := tgDirUser{ID: u.ID, Name: u.Name, RoleID: u.RoleID, Status: u.Status}
+		d := tgDirUser{ID: u.ID, Name: u.Name, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime}
 		if l, ok := byUser[u.ID]; ok {
 			d.Bound, d.TGUserID, d.TGUsername, d.TGName, d.BoundTime, d.LastSeen = true, l.TGUserID, l.TGUsername, l.TGName, l.BoundTime, l.LastSeen
+			pr := prefs[l.TGUserID]
+			d.Notify, d.Blocked = !pr.NotifyOff, pr.BlockedAt > 0
 		}
 		out = append(out, d)
 		idx[u.ID] = d
@@ -483,6 +625,8 @@ type tgRecipientsReq struct {
 	Mode      string  `json:"mode"` // all | servers | manual
 	ServerIDs []int64 `json:"serverIds"`
 	UserIDs   []int64 `json:"userIds"`
+	// 「也发给已过期的用户」 (default off; 停用 / deleted never).
+	IncludeExpired bool `json:"includeExpired"`
 }
 
 type tgTarget struct {
@@ -490,11 +634,25 @@ type tgTarget struct {
 	TGUsername string      `json:"tgUsername"`
 	TGName     string      `json:"tgName"`
 	Users      []tgDirUser `json:"users"`
+	// Skip: why he would not get it now ("" = 将发送); the same
+	// tgbot.CheckSend runs again right before his send.
+	Skip   string `json:"skip,omitempty"`
+	Notify bool   `json:"notify"`
 }
 
 type tgRecipients struct {
 	Targets []tgTarget  `json:"targets"`
 	Unbound []tgDirUser `json:"unbound"`
+	// Totals: 将发送 Send · 跳过 Skip (skipped targets + accounts without TG).
+	Send int `json:"send"`
+	Skip int `json:"skip"`
+}
+
+func tgPolicy(includeExpired bool) tgbot.SendPolicy {
+	if includeExpired {
+		return tgbot.SendNoticeExpired
+	}
+	return tgbot.SendNotice
 }
 
 // tgResolve: the panel users of the request → one target per Telegram user
@@ -542,9 +700,30 @@ func (h *Handler) tgResolve(req tgRecipientsReq) (tgRecipients, error) {
 			continue
 		}
 		byTG[u.TGUserID] = len(out.Targets)
-		out.Targets = append(out.Targets, tgTarget{TGUserID: u.TGUserID, TGUsername: u.TGUsername, TGName: u.TGName, Users: []tgDirUser{u}})
+		out.Targets = append(out.Targets, tgTarget{TGUserID: u.TGUserID, TGUsername: u.TGUsername, TGName: u.TGName, Users: []tgDirUser{u}, Notify: u.Notify})
 	}
 	sort.SliceStable(out.Unbound, func(i, j int) bool { return out.Unbound[i].ID < out.Unbound[j].ID })
+	// The preview uses the same rule (tgbot.CheckSend) as every send.
+	pol, now := tgPolicy(req.IncludeExpired), time.Now()
+	prefs, err := h.repo.TGPrefsAll()
+	if err != nil {
+		return out, err
+	}
+	for i := range out.Targets {
+		t := &out.Targets[i]
+		accs := make([]tgbot.NoticeAccount, 0, len(t.Users))
+		for _, u := range t.Users {
+			accs = append(accs, tgbot.NoticeAccount{UserID: u.ID, Exists: true, Linked: true, Status: u.Status, ExpTime: u.ExpTime})
+		}
+		pr := prefs[t.TGUserID]
+		t.Skip = tgbot.CheckSend(accs, tgbot.Prefs{NotifyOff: pr.NotifyOff, BlockedAt: pr.BlockedAt}, pol, now)
+		if t.Skip == "" {
+			out.Send++
+		} else {
+			out.Skip++
+		}
+	}
+	out.Skip += len(out.Unbound)
 	return out, nil
 }
 
@@ -571,8 +750,8 @@ type tgBroadcastResult struct {
 	TGUsername string   `json:"tgUsername"`
 	TGName     string   `json:"tgName"`
 	Users      []string `json:"users"`
-	State      string   `json:"state"` // pending | sent | failed
-	Error      string   `json:"error,omitempty"`
+	State      string   `json:"state"`           // pending | sent | skipped | failed
+	Error      string   `json:"error,omitempty"` // skip reason / failure
 	At         int64    `json:"at,omitempty"`
 }
 
@@ -640,7 +819,9 @@ func (h *Handler) tgAdminBroadcast(w http.ResponseWriter, r *http.Request) {
 		_ = hdr
 		photo = &tgbot.Photo{Name: name, ContentType: ct, Data: data}
 	}
-	req := tgRecipientsReq{Mode: r.FormValue("mode"), ServerIDs: tgParseIDList(r.FormValue("serverIds")), UserIDs: tgParseIDList(r.FormValue("userIds"))}
+	inc := r.FormValue("includeExpired")
+	req := tgRecipientsReq{Mode: r.FormValue("mode"), ServerIDs: tgParseIDList(r.FormValue("serverIds")), UserIDs: tgParseIDList(r.FormValue("userIds")),
+		IncludeExpired: inc == "1" || inc == "true"}
 	rc, err := h.tgResolve(req)
 	if err != nil {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
@@ -648,6 +829,10 @@ func (h *Handler) tgAdminBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(rc.Targets) == 0 {
 		response.WriteJSON(w, response.ErrDefault("没有已绑定 Telegram 的收件人"))
+		return
+	}
+	if rc.Send == 0 {
+		response.WriteJSON(w, response.ErrDefault("没有符合条件的收件人（都被跳过，原因见列表）"))
 		return
 	}
 	mgr := h.tgBot()
@@ -665,15 +850,22 @@ func (h *Handler) tgAdminBroadcast(w http.ResponseWriter, r *http.Request) {
 	st.running = true
 	st.mu.Unlock()
 
-	results := make([]tgBroadcastResult, 0, len(rc.Targets))
+	// Every target is checked again right before his send (a preview skip
+	// may have changed); the accounts without Telegram are listed as skipped.
+	results := make([]tgBroadcastResult, 0, len(rc.Targets)+len(rc.Unbound))
 	targets := make([]tgbot.BroadcastTarget, 0, len(rc.Targets))
 	for _, t := range rc.Targets {
 		names := make([]string, 0, len(t.Users))
+		ids := make([]int64, 0, len(t.Users))
 		for _, u := range t.Users {
 			names = append(names, u.Name)
+			ids = append(ids, u.ID)
 		}
 		results = append(results, tgBroadcastResult{TGUserID: t.TGUserID, TGUsername: t.TGUsername, TGName: t.TGName, Users: names, State: "pending"})
-		targets = append(targets, tgbot.BroadcastTarget{TGUserID: t.TGUserID})
+		targets = append(targets, tgbot.BroadcastTarget{TGUserID: t.TGUserID, UserIDs: ids})
+	}
+	for _, u := range rc.Unbound {
+		results = append(results, tgBroadcastResult{Users: []string{u.Name}, State: "skipped", Error: tgbot.SkipUnbound})
 	}
 	by := ""
 	if callerID, _, err := userRoleFromRequest(r); err == nil {
@@ -683,7 +875,7 @@ func (h *Handler) tgAdminBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	rj, _ := json.Marshal(results)
 	row := &model.TGBroadcastLog{CreatedTime: time.Now().UnixMilli(), CreatedBy: by, Mode: req.Mode, Text: text, HasImage: photo != nil,
-		Status: "sending", Total: len(targets), Results: string(rj)}
+		Status: "sending", Total: len(results), Skipped: len(rc.Unbound), IncludeExpired: req.IncludeExpired, Results: string(rj)}
 	if err := h.repo.TGBroadcastCreate(row); err != nil {
 		st.mu.Lock()
 		st.running = false
@@ -691,11 +883,11 @@ func (h *Handler) tgAdminBroadcast(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.Err(-2, "保存发送记录失败"))
 		return
 	}
-	go h.runBroadcast(row, results, targets, text, photo)
+	go h.runBroadcast(row, results, targets, text, photo, tgPolicy(req.IncludeExpired))
 	response.WriteJSON(w, response.OK(map[string]interface{}{"id": row.ID, "total": len(targets), "unbound": rc.Unbound}))
 }
 
-func (h *Handler) runBroadcast(row *model.TGBroadcastLog, results []tgBroadcastResult, targets []tgbot.BroadcastTarget, text string, photo *tgbot.Photo) {
+func (h *Handler) runBroadcast(row *model.TGBroadcastLog, results []tgBroadcastResult, targets []tgbot.BroadcastTarget, text string, photo *tgbot.Photo, pol tgbot.SendPolicy) {
 	st := &h.tgBroadcast
 	defer func() {
 		st.mu.Lock()
@@ -712,7 +904,7 @@ func (h *Handler) runBroadcast(row *model.TGBroadcastLog, results []tgBroadcastR
 			log.Printf("[tgbot] save broadcast: %v", err)
 		}
 	}
-	err := h.tgBot().Broadcast(ctx, targets, text, photo, func(i int, res tgbot.BroadcastResult) {
+	err := h.tgBot().Broadcast(ctx, targets, text, photo, pol, func(i int, res tgbot.BroadcastResult) {
 		if i < 0 || i >= len(results) {
 			return
 		}
@@ -720,6 +912,9 @@ func (h *Handler) runBroadcast(row *model.TGBroadcastLog, results []tgBroadcastR
 		if res.OK {
 			results[i].State = "sent"
 			row.Sent++
+		} else if res.Skipped {
+			results[i].State, results[i].Error = "skipped", res.Error
+			row.Skipped++
 		} else {
 			results[i].State, results[i].Error = "failed", res.Error
 			row.Failed++
@@ -769,7 +964,7 @@ func (h *Handler) tgAdminBroadcastList(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, map[string]interface{}{"id": row.ID, "createdTime": row.CreatedTime, "finishedAt": row.FinishedAt, "createdBy": row.CreatedBy,
 			"mode": row.Mode, "text": row.Text, "hasImage": row.HasImage, "status": row.Status, "total": row.Total, "sent": row.Sent, "failed": row.Failed,
-			"results": res})
+			"skipped": row.Skipped, "includeExpired": row.IncludeExpired, "results": res})
 	}
 	response.WriteJSON(w, response.OK(map[string]interface{}{"logs": out, "running": running}))
 }
@@ -780,6 +975,8 @@ func (h *Handler) registerTelegramPanel(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/tg/link/status", h.tgLinkStatus)
 	mux.HandleFunc("/api/v1/tg/link/code", h.tgLinkCode)
 	mux.HandleFunc("/api/v1/tg/link/unbind", h.tgLinkUnbind)
+	mux.HandleFunc("/api/v1/tg/notify", h.tgNotify)
+	mux.HandleFunc("/api/v1/tg/status", h.tgStatus)
 	mux.HandleFunc("/api/v1/config/tgbot/webapp", h.tgAdminWebApp)
 	mux.HandleFunc("/api/v1/tg/admin/directory", h.tgAdminDirectory)
 	mux.HandleFunc("/api/v1/tg/admin/recipients", h.tgAdminRecipients)

@@ -47,6 +47,7 @@ type connWrap struct {
 	kind      clientKind
 	userID    int64
 	role      int
+	tgUser    int64 // plan 417: Telegram user of a Mini App token (0 = none)
 	send      chan []byte
 	done      chan struct{}
 	closeOnce sync.Once

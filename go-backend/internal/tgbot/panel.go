@@ -8,6 +8,7 @@ package tgbot
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"strconv"
@@ -35,9 +36,24 @@ type Panel interface {
 	// Seen refreshes last_seen and the Telegram name of the links.
 	Seen(tg User, now time.Time)
 	RelaySave(adminChat, adminMsg, tgUserID int64, now time.Time) error
-	RelayFind(adminChat, adminMsg int64) (int64, error)
+	// RelayFind: the Telegram user behind an admin-side message. found = it
+	// was a relayed message; tgUserID 0 = that person was deleted / unbound
+	// since (the mapping was cleared in the same transaction).
+	RelayFind(adminChat, adminMsg int64) (tgUserID int64, found bool, err error)
 	// Prune drops relay rows older than 30 days and expired bind codes.
 	Prune(now time.Time)
+
+	// Round 2.
+	// Recipient: the accounts a message to tgUserID is addressed to, as they
+	// are right now (userIDs nil = every account linked to him), and his
+	// prefs. Input of CheckSend.
+	Recipient(tgUserID int64, userIDs []int64) ([]NoticeAccount, Prefs, error)
+	// SetNotify switches 接收通知 of a Telegram user (all his accounts).
+	SetNotify(tgUserID int64, on bool, now time.Time) error
+	// SetBlocked remembers (at > 0) or forgets (0) that he blocked the bot.
+	SetBlocked(tgUserID int64, at int64) error
+	// CodeTaken: a pending 授权码 with this hash exists.
+	CodeTaken(hash string) bool
 }
 
 // Account is one panel user bound to a Telegram user.
@@ -67,6 +83,10 @@ type Sub struct {
 
 // Limits of the bot-side panel features.
 const (
+	codeTryWindow    = 10 * time.Minute
+	codeTriesPerChat = 5  // wrong 授权码 per Telegram chat and window
+	codeTriesGlobal  = 60 // wrong 授权码 of everybody together per window
+	maxCodeTypedLen  = 24 // a plain message longer than this is never a code
 	relayKeep        = 30 * 24 * time.Hour
 	noticeEvery      = 10 * time.Minute // 「请先绑定」 etc. per chat
 	relayWindow      = 10 * time.Minute
@@ -81,11 +101,24 @@ const (
 
 // Texts (简体).
 const (
-	TextUnbound   = "请先绑定：找管理员要绑定链接"
-	TextBadCode   = "链接无效或已过期，请找管理员重新要一个"
-	TextTooMany   = "消息太多了，请稍后再发"
-	TextNoAdmin   = "管理员暂时收不到消息，请直接联系管理员"
-	TextBindError = "绑定失败，请稍后再试"
+	TextUnbound      = "把管理员给你的授权码直接发过来，或者点管理员给的绑定链接"
+	TextBadCode      = "授权码不对或已过期，请核对后再发，或找管理员重新要一个"
+	TextTooManyTries = "尝试太多，10 分钟后再试"
+	TextCodeFormat   = "授权码是 8 位字母和数字，例如 ABCD-2345，直接发给我就行"
+	TextTooMany      = "消息太多了，请稍后再发"
+	TextNoAdmin      = "管理员暂时收不到消息，请直接联系管理员"
+	TextBindError    = "绑定失败，请稍后再试"
+	// Admin side: a reply to a relayed message that may not go out.
+	TextReplyGone     = "该用户已删除或已解绑，未发送"
+	TextReplyDisabled = "该用户已停用，未发送"
+)
+
+// Buttons of /me (and the status page path of the Mini App).
+const (
+	StatusButtonText = "我的状态"
+	FullButtonText   = "打开完整面板"
+	StatusPath       = "/tg"
+	FullPath         = "/dashboard"
 )
 
 // PrivateCommands is the command menu of private chats while the switch is on.
@@ -93,13 +126,17 @@ var PrivateCommands = []BotCommand{
 	{Command: "start", Description: "打开面板"},
 	{Command: "me", Description: "已用流量和到期时间"},
 	{Command: "sub", Description: "我的订阅链接"},
+	{Command: "notify", Description: "通知开关"},
 	{Command: "help", Description: "帮助"},
 }
 
-// callback data of the /unbind confirmation (own chat only).
+// callback data of the /unbind confirmation and the /notify buttons (own
+// chat only).
 const (
-	cbUnbind = "tgp:unbind"
-	cbCancel = "tgp:cancel"
+	cbUnbind    = "tgp:unbind"
+	cbCancel    = "tgp:cancel"
+	cbNotifyOn  = "tgp:notify:on"
+	cbNotifyOff = "tgp:notify:off"
 )
 
 func truncRunes(s string, n int) string {
@@ -130,6 +167,18 @@ func (m *Manager) openButton() [][]Button {
 		return nil
 	}
 	return [][]Button{{{Text: MenuText, WebApp: &WebAppInfo{URL: u}}}}
+}
+
+// meButtons: 「我的状态」 + 「打开完整面板」 (both open the Mini App).
+func (m *Manager) meButtons() [][]Button {
+	m.mu.Lock()
+	w := m.webapp
+	m.mu.Unlock()
+	st, full := w.PathURL(StatusPath), w.PathURL(FullPath)
+	if st == "" || full == "" {
+		return m.openButton()
+	}
+	return [][]Button{{{Text: StatusButtonText, WebApp: &WebAppInfo{URL: st}}, {Text: FullButtonText, WebApp: &WebAppInfo{URL: full}}}}
 }
 
 // noticeAllowed: at most one notice of kind per chat per every.
@@ -185,6 +234,68 @@ type relayWindowState struct {
 	count int
 }
 
+// codeTryAllowed: the chat may try a 授权码 now (≤ 5 wrong per chat and
+// ≤ 60 wrong overall in the last 10 minutes).
+func (m *Manager) codeTryAllowed(chat int64, now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if now.Sub(m.codeGlobal.start) < codeTryWindow && m.codeGlobal.count >= codeTriesGlobal {
+		return false
+	}
+	recent := 0
+	for _, at := range m.codeFails[chat] {
+		if now.Sub(at) < codeTryWindow {
+			recent++
+		}
+	}
+	return recent < codeTriesPerChat
+}
+
+// noteCodeFail counts one wrong 授权码 (bounded maps).
+func (m *Manager) noteCodeFail(chat int64, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if now.Sub(m.codeGlobal.start) >= codeTryWindow {
+		m.codeGlobal = relayWindowState{start: now}
+	}
+	m.codeGlobal.count++
+	if m.codeFails == nil {
+		m.codeFails = map[int64][]time.Time{}
+	}
+	keep := make([]time.Time, 0, codeTriesPerChat)
+	for _, at := range m.codeFails[chat] {
+		if now.Sub(at) < codeTryWindow {
+			keep = append(keep, at)
+		}
+	}
+	keep = append(keep, now)
+	if len(keep) > codeTriesPerChat {
+		keep = keep[len(keep)-codeTriesPerChat:]
+	}
+	if _, ok := m.codeFails[chat]; !ok && len(m.codeFails) >= maxNoticeKeys {
+		for k, v := range m.codeFails {
+			if len(v) == 0 || now.Sub(v[len(v)-1]) >= codeTryWindow {
+				delete(m.codeFails, k)
+			}
+		}
+		if len(m.codeFails) >= maxNoticeKeys {
+			m.codeFails = map[int64][]time.Time{}
+		}
+	}
+	m.codeFails[chat] = keep
+}
+
+// IsPendingAdminCode: s is the admin-chat bind code waiting right now (the
+// legacy `/start <CODE>` of 设置 → Telegram 通知).
+func (m *Manager) IsPendingAdminCode(s string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.code == "" || !m.opt.Now().Before(m.codeExp) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(s))), []byte(m.code)) == 1
+}
+
 // parseCommand: "/me@bot arg" → ("me", "arg"). forOther = a command addressed
 // to another bot.
 func parseCommand(text, botUsername string) (cmd, arg string, isCmd, forOther bool) {
@@ -201,7 +312,7 @@ func parseCommand(text, botUsername string) (cmd, arg string, isCmd, forOther bo
 		c = c[:i]
 	}
 	if len(fields) > 1 {
-		arg = fields[1]
+		arg = strings.Join(fields[1:], " ")
 	}
 	return strings.ToLower(c), arg, true, false
 }
@@ -252,6 +363,11 @@ func (m *Manager) touchSeen(tg User, now time.Time) {
 // handlePanelPrivate: a message in a private chat while the switch is on.
 // false = not ours (e.g. the admin bind code /start ABCD2345), the legacy
 // handler gets it.
+//
+// 授权码 (round 2): the same code works in the link (/start u_ABCD2345)
+// and typed: `ABCD2345`, `abcd-2345`, `/bind ABCD2345`, `/start ABCD2345`.
+// `/start X` is first compared with the admin chat code that is pending
+// right now (they can never be equal, see NewBindCode / the link handler).
 func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Message) bool {
 	if msg.Chat.Type != "private" || msg.From == nil || msg.From.IsBot || msg.From.ID != msg.Chat.ID || !m.panelOn() {
 		return false
@@ -262,16 +378,43 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 	adminChat := m.chats[msg.Chat.ID]
 	m.mu.Unlock()
 	now := m.opt.Now()
+	// He wrote to the bot: not blocking it (any more).
+	m.clearBlocked(msg.From.ID)
 	cmd, arg, isCmd, forOther := parseCommand(msg.Text, username)
 	if forOther {
 		return true
 	}
-	if isCmd && cmd == "start" && arg != "" && !strings.HasPrefix(arg, UserCodePrefix) {
-		return false // admin chat bind code
-	}
-	if isCmd && cmd == "start" && arg != "" {
-		m.bindUser(ctx, client, msg, strings.TrimPrefix(arg, UserCodePrefix), now)
+	if isCmd && (cmd == "start" || cmd == "bind") && arg != "" {
+		link := strings.HasPrefix(arg, UserCodePrefix)
+		if cmd == "start" && !link && m.IsPendingAdminCode(arg) {
+			return false // admin chat bind code
+		}
+		code := NormalizeUserCode(arg)
+		if code == "" {
+			if cmd == "start" && !link {
+				return false // not a code of ours (legacy: ignored)
+			}
+			if m.noticeAllowed("codefmt", msg.Chat.ID, 10*time.Second, now) {
+				text := TextCodeFormat
+				if link {
+					text = TextBadCode
+				}
+				_, _ = m.reply(ctx, client, msg.Chat.ID, text, nil)
+			}
+			return true
+		}
+		m.bindUser(ctx, client, msg, code, now)
 		return true
+	}
+	if isCmd && cmd == "bind" {
+		_, _ = m.reply(ctx, client, msg.Chat.ID, TextCodeFormat, nil)
+		return true
+	}
+	if !isCmd && utf8.RuneCountInString(strings.TrimSpace(msg.Text)) <= maxCodeTypedLen {
+		if code := NormalizeUserCode(msg.Text); code != "" {
+			m.bindUser(ctx, client, msg, code, now)
+			return true
+		}
 	}
 	accs, err := p.Linked(msg.From.ID)
 	if err != nil {
@@ -279,7 +422,13 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 		return true
 	}
 	if len(accs) == 0 {
-		if isCmd || !adminChat {
+		switch {
+		case isCmd && cmd == "start":
+			// Asked on purpose: always answer (a little spacing only).
+			if m.noticeAllowed("start", msg.Chat.ID, 5*time.Second, now) {
+				_, _ = m.reply(ctx, client, msg.Chat.ID, TextUnbound, nil)
+			}
+		case isCmd || !adminChat:
 			if m.noticeAllowed("unbound", msg.Chat.ID, noticeEvery, now) {
 				_, _ = m.reply(ctx, client, msg.Chat.ID, TextUnbound, nil)
 			}
@@ -301,6 +450,8 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 		m.sendMe(ctx, client, msg.Chat.ID, accs, now)
 	case "sub":
 		m.sendSubs(ctx, client, msg.Chat.ID, accs)
+	case "notify":
+		m.handleNotify(ctx, client, msg.Chat.ID, msg.From.ID, arg, now)
 	case "unbind":
 		_, _ = m.reply(ctx, client, msg.Chat.ID, UnbindAskText(accs), [][]Button{{{Text: "确定解除", Data: cbUnbind}, {Text: "取消", Data: cbCancel}}})
 	default:
@@ -309,25 +460,35 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 	return true
 }
 
+// clearBlocked: the user talked to the bot, so a remembered 「已屏蔽机器人」
+// no longer holds.
+func (m *Manager) clearBlocked(tgUserID int64) {
+	if p := m.hooks.Panel; p != nil {
+		if err := p.SetBlocked(tgUserID, 0); err != nil {
+			m.noteErr("unblock", err)
+		}
+	}
+}
+
+// bindUser: one 授权码 try (already normalized). The limiter is checked
+// before the code, so the 6th try of a chat is refused even when right.
 func (m *Manager) bindUser(ctx context.Context, client *Client, msg Message, code string, now time.Time) {
 	p := m.hooks.Panel
-	hash := HashUserCode(code)
-	if hash == "" {
-		if m.noticeAllowed("badcode", msg.Chat.ID, 10*time.Second, now) {
-			_, _ = m.reply(ctx, client, msg.Chat.ID, TextBadCode, nil)
+	if !m.codeTryAllowed(msg.Chat.ID, now) {
+		if m.noticeAllowed("tries", msg.Chat.ID, time.Minute, now) {
+			_, _ = m.reply(ctx, client, msg.Chat.ID, TextTooManyTries, nil)
 		}
 		return
 	}
-	acc, ok, err := p.Bind(hash, *msg.From, now)
+	acc, ok, err := p.Bind(HashUserCode(code), *msg.From, now)
 	if err != nil {
 		m.noteErr("bind user", err)
 		_, _ = m.reply(ctx, client, msg.Chat.ID, TextBindError, nil)
 		return
 	}
 	if !ok {
-		if m.noticeAllowed("badcode", msg.Chat.ID, 10*time.Second, now) {
-			_, _ = m.reply(ctx, client, msg.Chat.ID, TextBadCode, nil)
-		}
+		m.noteCodeFail(msg.Chat.ID, now)
+		_, _ = m.reply(ctx, client, msg.Chat.ID, TextBadCode, nil)
 		return
 	}
 	m.opt.Logf("[tgbot] panel user %d bound to Telegram", acc.UserID)
@@ -336,6 +497,51 @@ func (m *Manager) bindUser(ctx context.Context, client *Client, msg Message, cod
 		accs = []Account{acc}
 	}
 	_, _ = m.reply(ctx, client, msg.Chat.ID, WelcomeText(acc, accs), m.openButton())
+}
+
+// notifyState: 接收通知 of a Telegram user (true = on).
+func (m *Manager) notifyState(tgUserID int64) (on bool, blocked bool, err error) {
+	_, pr, err := m.hooks.Panel.Recipient(tgUserID, nil)
+	if err != nil {
+		return false, false, err
+	}
+	return !pr.NotifyOff, pr.BlockedAt > 0, nil
+}
+
+// handleNotify: /notify on|off|status (no argument = status) + a button.
+func (m *Manager) handleNotify(ctx context.Context, client *Client, chat, tgUserID int64, arg string, now time.Time) {
+	switch strings.ToLower(strings.TrimSpace(arg)) {
+	case "on", "开", "开启", "打开":
+		if err := m.hooks.Panel.SetNotify(tgUserID, true, now); err != nil {
+			m.noteErr("notify", err)
+			_, _ = m.reply(ctx, client, chat, "设置失败，请稍后再试", nil)
+			return
+		}
+	case "off", "关", "关闭":
+		if err := m.hooks.Panel.SetNotify(tgUserID, false, now); err != nil {
+			m.noteErr("notify", err)
+			_, _ = m.reply(ctx, client, chat, "设置失败，请稍后再试", nil)
+			return
+		}
+	case "", "status", "状态":
+	default:
+		_, _ = m.reply(ctx, client, chat, "用法：/notify on 开启 · /notify off 关闭 · /notify 查看", nil)
+		return
+	}
+	on, _, err := m.notifyState(tgUserID)
+	if err != nil {
+		m.noteErr("notify", err)
+		_, _ = m.reply(ctx, client, chat, "暂时读不到，请稍后再试", nil)
+		return
+	}
+	_, _ = m.reply(ctx, client, chat, NotifyText(on), notifyButtons(on))
+}
+
+func notifyButtons(on bool) [][]Button {
+	if on {
+		return [][]Button{{{Text: "关闭通知", Data: cbNotifyOff}}}
+	}
+	return [][]Button{{{Text: "开启通知", Data: cbNotifyOn}}}
 }
 
 func (m *Manager) sendMe(ctx context.Context, client *Client, chat int64, accs []Account, now time.Time) {
@@ -350,7 +556,7 @@ func (m *Manager) sendMe(ctx context.Context, client *Client, chat int64, accs [
 		}
 		blocks = append(blocks, MeText(s, now))
 	}
-	_, _ = m.reply(ctx, client, chat, truncRunes(strings.Join(blocks, "\n\n"), maxMessageRunes), m.openButton())
+	_, _ = m.reply(ctx, client, chat, truncRunes(strings.Join(blocks, "\n\n"), maxMessageRunes), m.meButtons())
 }
 
 func (m *Manager) sendSubs(ctx context.Context, client *Client, chat int64, accs []Account) {
@@ -384,7 +590,26 @@ func (m *Manager) handlePanelCallback(ctx context.Context, client *Client, cq Ca
 		_ = client.AnswerCallback(cctx, cq.ID, "这个按钮已失效")
 		return
 	}
+	m.clearBlocked(cq.From.ID)
 	switch cq.Data {
+	case cbNotifyOn, cbNotifyOff:
+		accs, err := m.hooks.Panel.Linked(cq.From.ID)
+		if err != nil || len(accs) == 0 {
+			_ = client.AnswerCallback(cctx, cq.ID, "还没有绑定面板账号")
+			return
+		}
+		on := cq.Data == cbNotifyOn
+		if err := m.hooks.Panel.SetNotify(cq.From.ID, on, m.opt.Now()); err != nil {
+			m.noteErr("notify", err)
+			_ = client.AnswerCallback(cctx, cq.ID, "设置失败，请稍后再试")
+			return
+		}
+		_ = client.EditMessage(cctx, cq.Message.Chat.ID, cq.Message.MessageID, NotifyText(on), notifyButtons(on))
+		if on {
+			_ = client.AnswerCallback(cctx, cq.ID, "已开启通知")
+		} else {
+			_ = client.AnswerCallback(cctx, cq.ID, "已关闭通知")
+		}
 	case cbUnbind:
 		n, err := m.hooks.Panel.UnbindTG(cq.From.ID)
 		if err != nil {
@@ -392,7 +617,7 @@ func (m *Manager) handlePanelCallback(ctx context.Context, client *Client, cq Ca
 			_ = client.AnswerCallback(cctx, cq.ID, "解除失败，请稍后再试")
 			return
 		}
-		_ = client.EditMessage(cctx, cq.Message.Chat.ID, cq.Message.MessageID, "已解除绑定。以后要用请找管理员重新要绑定链接。", nil)
+		_ = client.EditMessage(cctx, cq.Message.Chat.ID, cq.Message.MessageID, "已解除绑定。以后要用请找管理员重新要授权码。", nil)
 		_ = client.AnswerCallback(cctx, cq.ID, "已解除")
 		m.opt.Logf("[tgbot] Telegram user unbound itself (%d accounts)", n)
 	default:
@@ -414,13 +639,25 @@ func relayKind(msg Message) (ok, captionable bool) {
 	return false, false
 }
 
-// RelayHeader: 「💬 来自 usb、usb2（@name）」.
-func RelayHeader(accs []Account, tg User) string {
+// RelayHeader: 「💬 来自 usb、usb2（@name）」; an expired / 停用 account
+// is marked for the admin: 「usb（已过期）」.
+func RelayHeader(accs []Account, tg User, now time.Time) string {
 	who := "@" + tg.Username
 	if tg.Username == "" {
 		who = oneLine(tg.DisplayName(), 40)
 	}
-	return "💬 来自 " + accountNames(accs) + "（" + who + "）"
+	names := make([]string, 0, len(accs))
+	for _, a := range accs {
+		n := oneLine(a.Name, 40)
+		switch {
+		case a.Status == 0:
+			n += "（已停用）"
+		case a.ExpTime > 0 && a.ExpTime <= now.UnixMilli():
+			n += "（已过期）"
+		}
+		names = append(names, n)
+	}
+	return "💬 来自 " + strings.Join(names, "、") + "（" + who + "）"
 }
 
 func (m *Manager) relayToAdmins(ctx context.Context, client *Client, msg Message, accs []Account, now time.Time) {
@@ -439,7 +676,7 @@ func (m *Manager) relayToAdmins(ctx context.Context, client *Client, msg Message
 		m.noteErr("relay", err)
 		return
 	}
-	header := RelayHeader(accs, *msg.From)
+	header := RelayHeader(accs, *msg.From, now)
 	p := m.hooks.Panel
 	delivered := 0
 	for i, c := range chats {
@@ -519,17 +756,43 @@ func (m *Manager) handleAdminReply(ctx context.Context, client *Client, msg Mess
 	if !admin {
 		return false
 	}
-	tgUser, err := m.hooks.Panel.RelayFind(msg.Chat.ID, msg.ReplyTo.MessageID)
+	p := m.hooks.Panel
+	tgUser, found, err := p.RelayFind(msg.Chat.ID, msg.ReplyTo.MessageID)
 	if err != nil {
 		m.noteErr("relay lookup", err)
 		return true
 	}
-	if tgUser == 0 {
+	if !found {
 		return false
 	}
 	cctx, cancel := context.WithTimeout(ctx, 2*m.opt.CallTimeout)
 	defer cancel()
+	// A 1-to-1 answer: only while he is still bound and not 停用 (the same
+	// CheckSend as every other send; 接收通知 / expiry do not matter here).
+	reason := SkipUnbound
+	if tgUser != 0 {
+		accs, pr, err := p.Recipient(tgUser, nil)
+		if err != nil {
+			m.noteErr("relay reply", err)
+			_, _ = client.SendMessage(cctx, msg.Chat.ID, "没有发出去：暂时读不到用户，请稍后再试", nil)
+			return true
+		}
+		reason = CheckSend(accs, pr, SendReply, m.opt.Now())
+	}
+	if reason != "" {
+		text := TextReplyGone
+		if reason == SkipDisabled {
+			text = TextReplyDisabled
+		}
+		_, _ = client.SendMessage(cctx, msg.Chat.ID, text, nil)
+		return true
+	}
 	if _, err := client.CopyMessage(cctx, tgUser, msg.Chat.ID, msg.MessageID, nil, 0); err != nil {
+		if IsBlockedErr(err) {
+			if e := p.SetBlocked(tgUser, m.opt.Now().UnixMilli()); e != nil {
+				m.noteErr("blocked", e)
+			}
+		}
 		m.noteErr("relay reply", err)
 		_, _ = client.SendMessage(cctx, msg.Chat.ID, "没有发出去："+SendFailReason(err, m.redact), nil)
 		return true
@@ -569,6 +832,12 @@ func SendFailReason(err error, redact func(string) string) string {
 	return "连接 Telegram 失败"
 }
 
+// IsBlockedErr: Telegram refused because the user blocked the bot.
+func IsBlockedErr(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && strings.Contains(strings.ToLower(ae.Desc), "blocked")
+}
+
 // ─── texts ───────────────────────────────────────────────────────────
 
 // WelcomeText: after a successful /start u_<code>.
@@ -579,23 +848,31 @@ func WelcomeText(acc Account, accs []Account) string {
 		b.WriteString(fmt.Sprintf("（这个 Telegram 现在绑定了 %d 个账号：%s）", len(accs), accountNames(accs)))
 	}
 	b.WriteString("\n以后点下面的「打开面板」，或聊天框旁边的「打开面板」按钮，就能直接在 Telegram 里用面板。")
-	b.WriteString("\n\n/me 看流量和到期 · /sub 订阅链接 · /help 帮助")
+	b.WriteString("\n\n/me 看流量和到期 · /sub 订阅链接 · /notify 通知开关 · /help 帮助")
 	return b.String()
 }
 
 // StartText: /start of a bound user.
 func StartText(accs []Account) string {
-	return "👋 " + accountNames(accs) + "，点下面的「打开面板」就能在 Telegram 里用面板。\n\n/me 看流量和到期 · /sub 订阅链接 · /help 帮助"
+	return "👋 " + accountNames(accs) + "，点下面的「打开面板」就能在 Telegram 里用面板。\n\n/me 看流量和到期 · /sub 订阅链接 · /notify 通知开关 · /help 帮助"
 }
 
 // HelpText: /help of a bound user.
 func HelpText() string {
-	return "可用命令：\n/me — 已用流量、到期时间\n/sub — 我的订阅链接\n/unbind — 解除 Telegram 绑定\n\n直接发文字、图片或文件给我，会转给管理员；管理员的回复也会发到这里。"
+	return "可用命令：\n/me — 已用流量、到期时间\n/sub — 我的订阅链接\n/notify — 接收通知开关（on / off）\n/unbind — 解除 Telegram 绑定\n\n要绑定另一个面板账号：把它的授权码直接发给我。\n直接发文字、图片或文件给我，会转给管理员；管理员的回复也会发到这里（关掉通知也照样收得到）。"
 }
 
 // UnbindAskText: the /unbind confirmation.
 func UnbindAskText(accs []Account) string {
-	return "确定要解除这个 Telegram 和面板账号（" + accountNames(accs) + "）的绑定吗？解除后要找管理员重新要绑定链接。"
+	return "确定要解除这个 Telegram 和面板账号（" + accountNames(accs) + "）的绑定吗？解除后要找管理员重新要授权码。"
+}
+
+// NotifyText: the /notify answer.
+func NotifyText(on bool) string {
+	if on {
+		return "🔔 接收通知：开\n管理员群发的通知（维护、续费提醒等）会发到这里。\n关闭后收不到群发通知；你发给我的消息照样转给管理员，管理员的回复也照样收到。"
+	}
+	return "🔕 接收通知：关\n现在收不到管理员群发的通知。你发给我的消息照样转给管理员，管理员的回复也照样收到。"
 }
 
 func gbText(bytes int64) string {
@@ -663,26 +940,47 @@ func SubText(a Account, subs []Sub, named bool) string {
 // ─── 发送通知 ────────────────────────────────────────────────────────
 
 // BroadcastTarget is one Telegram user (one message even with several
-// linked accounts).
+// linked accounts) and the panel accounts the notice was addressed to.
 type BroadcastTarget struct {
 	TGUserID int64
+	UserIDs  []int64 // nil = every account linked to him
 }
 
-// BroadcastResult is the outcome for one target.
+// BroadcastResult is the outcome for one target: sent (OK), skipped by
+// CheckSend right before the send (Skipped + Error = reason) or failed.
 type BroadcastResult struct {
-	OK    bool
-	Error string
-	At    int64
+	OK      bool
+	Skipped bool
+	Error   string
+	At      int64
 }
 
 // ErrNoPanel: the Mini App switch is off.
 var ErrNoPanel = errors.New("TG 面板没有打开")
 
+// CheckRecipient runs CheckSend on fresh data for one Telegram user: ""
+// = may send. Used by the 发送通知 preview, every broadcast send and any
+// automatic user notice.
+func (m *Manager) CheckRecipient(tgUserID int64, userIDs []int64, pol SendPolicy) (string, error) {
+	p := m.hooks.Panel
+	if p == nil {
+		return "", ErrNoPanel
+	}
+	accs, pr, err := p.Recipient(tgUserID, userIDs)
+	if err != nil {
+		return "", err
+	}
+	return CheckSend(accs, pr, pol, m.opt.Now()), nil
+}
+
 // Broadcast sends text (+ an optional photo, uploaded once and then re-sent
-// by file id) to every target one by one: SendGap between sends, a 429
-// retry_after is honoured (≤ 60 s, two retries), a blocked bot / unknown
-// chat fails that target only. onResult is called after every target.
-func (m *Manager) Broadcast(ctx context.Context, targets []BroadcastTarget, text string, photo *Photo, onResult func(i int, r BroadcastResult)) error {
+// by file id) to the targets one by one. Right before EACH send the target
+// is checked again with CheckSend (pol): a user deleted, unbound, 停用,
+// expired, with 接收通知 off or known to block the bot meanwhile is skipped.
+// SendGap between sends, a 429 retry_after is honoured (≤ 60 s, two
+// retries), a blocked bot / unknown chat fails that target only (blocked is
+// remembered). onResult is called after every target.
+func (m *Manager) Broadcast(ctx context.Context, targets []BroadcastTarget, text string, photo *Photo, pol SendPolicy, onResult func(i int, r BroadcastResult)) error {
 	m.Reconcile()
 	m.mu.Lock()
 	token := m.token
@@ -693,6 +991,9 @@ func (m *Manager) Broadcast(ctx context.Context, targets []BroadcastTarget, text
 	}
 	if !on {
 		return ErrNoPanel
+	}
+	if pol == SendReply {
+		pol = SendNotice // a broadcast is never a reply
 	}
 	client := NewClient(m.opt.APIBase, token, m.opt.HTTPClient)
 	buttons := m.openButton()
@@ -731,11 +1032,29 @@ func (m *Manager) Broadcast(ctx context.Context, targets []BroadcastTarget, text
 		}
 		return err
 	}
+	var lastSend time.Time // real time: SendGap counts from the last send
 	for i, t := range targets {
-		if i > 0 && !sleepCtx(ctx, m.opt.SendGap) {
+		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		var err error
+		if !lastSend.IsZero() {
+			if wait := m.opt.SendGap - time.Since(lastSend); wait > 0 && !sleepCtx(ctx, wait) {
+				return ctx.Err()
+			}
+		}
+		// Checked again right before this single send.
+		reason, err := m.CheckRecipient(t.TGUserID, t.UserIDs, pol)
+		if err != nil || reason != "" {
+			r := BroadcastResult{Skipped: err == nil, Error: reason, At: m.opt.Now().UnixMilli()}
+			if err != nil {
+				m.noteErr("broadcast check", err)
+				r.Error = "读取用户失败"
+			}
+			if onResult != nil {
+				onResult(i, r)
+			}
+			continue
+		}
 		for attempt := 0; ; attempt++ {
 			err = sendOne(t.TGUserID)
 			if err == nil || ctx.Err() != nil {
@@ -759,9 +1078,16 @@ func (m *Manager) Broadcast(ctx context.Context, targets []BroadcastTarget, text
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		lastSend = time.Now()
 		r := BroadcastResult{OK: err == nil, At: m.opt.Now().UnixMilli()}
 		if err != nil {
 			r.Error = SendFailReason(err, m.redact)
+			if IsBlockedErr(err) {
+				// Remembered: skipped (已屏蔽机器人) until he writes again.
+				if e := m.hooks.Panel.SetBlocked(t.TGUserID, r.At); e != nil {
+					m.noteErr("blocked", e)
+				}
+			}
 		} else {
 			m.mu.Lock()
 			m.stats.Sends++

@@ -236,11 +236,15 @@ func (s *Server) resolveScope(userID int64) *NodeScope {
 	return &sc
 }
 
-func (s *Server) checkUser(userID int64, role int) error {
+func (s *Server) checkUser(userID int64, role int, tgUserID int64) error {
 	s.mu.RLock()
 	us := s.userState
 	s.mu.RUnlock()
-	return us.Check(userID, role)
+	if err := us.Check(userID, role); err != nil {
+		return err
+	}
+	// Plan 417: a Telegram Mini App token also needs its link.
+	return us.CheckTG(userID, tgUserID)
 }
 
 // publicEnabled reads the 「登录页显示监控链接」 switch (cached 10 s).
@@ -369,7 +373,7 @@ func (s *Server) serveBrowser(w http.ResponseWriter, r *http.Request, typeVal, s
 		return
 	}
 	kind := kindPublic
-	var userID int64
+	var userID, tgUser int64
 	role := -1
 	if typeVal == "0" {
 		if secret == "" {
@@ -390,11 +394,11 @@ func (s *Server) serveBrowser(w http.ResponseWriter, r *http.Request, typeVal, s
 			s.refuse(w, http.StatusForbidden, refusalReasonToken)
 			return
 		}
-		if err := s.checkUser(uid, claims.RoleID); err != nil {
+		if err := s.checkUser(uid, claims.RoleID, claims.TG); err != nil {
 			s.refuse(w, http.StatusForbidden, refusalReasonRevoked)
 			return
 		}
-		userID, role = uid, claims.RoleID
+		userID, role, tgUser = uid, claims.RoleID, claims.TG
 		kind = kindUser
 		if claims.RoleID == 0 {
 			kind = kindAdmin
@@ -435,6 +439,7 @@ func (s *Server) serveBrowser(w http.ResponseWriter, r *http.Request, typeVal, s
 		kind:   kind,
 		userID: userID,
 		role:   role,
+		tgUser: tgUser,
 		send:   make(chan []byte, size),
 		done:   make(chan struct{}),
 	}
@@ -527,7 +532,7 @@ func (s *Server) stillAllowed(cw *connWrap) bool {
 	case kindPublic:
 		return s.publicEnabled()
 	case kindAdmin, kindUser:
-		if err := s.checkUser(cw.userID, cw.role); err != nil {
+		if err := s.checkUser(cw.userID, cw.role, cw.tgUser); err != nil {
 			return false
 		}
 		if cw.kind == kindUser {

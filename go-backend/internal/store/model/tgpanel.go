@@ -59,7 +59,24 @@ type TGBroadcastLog struct {
 	Total       int    `gorm:"column:total;not null;default:0" json:"total"`
 	Sent        int    `gorm:"column:sent;not null;default:0" json:"sent"`
 	Failed      int    `gorm:"column:failed;not null;default:0" json:"failed"`
-	Results     string `gorm:"column:results;type:text;not null" json:"-"`
+	// Round 2: skipped by the send rules right before the send.
+	Skipped        int    `gorm:"column:skipped;not null;default:0" json:"skipped"`
+	IncludeExpired bool   `gorm:"column:include_expired;not null;default:false" json:"includeExpired"`
+	Results        string `gorm:"column:results;type:text;not null" json:"-"`
 }
 
 func (TGBroadcastLog) TableName() string { return "tg_broadcast_log" }
+
+// TGUserPref (round 2) holds one Telegram user's settings — one person,
+// whatever number of panel accounts he has: 接收通知 (no row = on) and
+// whether the bot was refused with 「blocked」 (kept until he writes to the
+// bot again). Deleted with his last link.
+type TGUserPref struct {
+	ID          int64 `gorm:"primaryKey;autoIncrement" json:"-"`
+	TGUserID    int64 `gorm:"column:tg_user_id;not null;uniqueIndex:idx_tg_user_pref_tg" json:"tgUserId"`
+	NotifyOff   bool  `gorm:"column:notify_off;not null;default:false" json:"notifyOff"`
+	BlockedAt   int64 `gorm:"column:blocked_at;not null;default:0" json:"blockedAt"`
+	UpdatedTime int64 `gorm:"column:updated_time;not null;default:0" json:"updatedTime"`
+}
+
+func (TGUserPref) TableName() string { return "tg_user_pref" }

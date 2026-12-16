@@ -82,6 +82,29 @@ type Fake struct {
 	fails   map[string][]failure
 	wake    chan struct{}
 	paths   []string
+	// Plan 417 round 2: chats that blocked the bot (every send to them is
+	// refused 403 「bot was blocked by the user」) and a hook run for each
+	// call before it is answered (tests change the panel mid-broadcast).
+	blocked map[int64]bool
+	onCall  func(Call)
+}
+
+// BlockChat makes every send to chat fail as 「blocked by the user」 (on) or
+// work again (off).
+func (f *Fake) BlockChat(chat int64, on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.blocked == nil {
+		f.blocked = map[int64]bool{}
+	}
+	f.blocked[chat] = on
+}
+
+// OnCall sets a hook run synchronously for every call (nil = none).
+func (f *Fake) OnCall(fn func(Call)) {
+	f.mu.Lock()
+	f.onCall = fn
+	f.mu.Unlock()
 }
 
 // New starts a fake for one bot token.
@@ -250,8 +273,17 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		f.fails[method] = q[1:]
 		fail = &fl
 	}
-	f.calls = append(f.calls, Call{Method: method, Params: params, At: time.Now(), Failed: fail != nil})
+	call := Call{Method: method, Params: params, At: time.Now(), Failed: fail != nil}
+	if fail == nil && f.blocked != nil && (method == "sendMessage" || method == "sendPhoto" || method == "copyMessage") && f.blocked[call.Int("chat_id")] {
+		fail = &failure{status: 403, code: 403, desc: "Forbidden: bot was blocked by the user"}
+		call.Failed = true
+	}
+	f.calls = append(f.calls, call)
+	hook := f.onCall
 	f.mu.Unlock()
+	if hook != nil {
+		hook(call)
+	}
 	if strings.TrimPrefix(parts[0], "bot") != f.Token {
 		writeJSON(w, 401, map[string]interface{}{"ok": false, "error_code": 401, "description": "Unauthorized"})
 		return

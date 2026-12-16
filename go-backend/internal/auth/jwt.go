@@ -22,6 +22,10 @@ type Claims struct {
 	User   string `json:"user"`
 	Name   string `json:"name"`
 	RoleID int    `json:"role_id"`
+	// TG (plan 417): set only on tokens issued by the Telegram Mini App
+	// login — the Telegram user id whose link the token stands on. Absent on
+	// password tokens (byte-for-byte as before).
+	TG int64 `json:"tg,omitempty"`
 }
 
 type tokenHeader struct {
@@ -30,6 +34,17 @@ type tokenHeader struct {
 }
 
 func GenerateToken(userID int64, username string, roleID int, secret string) (string, error) {
+	return generateToken(userID, username, roleID, 0, secret)
+}
+
+// GenerateTokenTG is GenerateToken for a Telegram Mini App login: the same
+// claims plus tg = the Telegram user id, so the token stops working when
+// that link is removed (解绑 / user delete).
+func GenerateTokenTG(userID int64, username string, roleID int, tgUserID int64, secret string) (string, error) {
+	return generateToken(userID, username, roleID, tgUserID, secret)
+}
+
+func generateToken(userID int64, username string, roleID int, tgUserID int64, secret string) (string, error) {
 	now := time.Now()
 	header := tokenHeader{Alg: algorithm, Typ: "JWT"}
 	claims := Claims{
@@ -39,6 +54,7 @@ func GenerateToken(userID int64, username string, roleID int, secret string) (st
 		User:   username,
 		Name:   username,
 		RoleID: roleID,
+		TG:     tgUserID,
 	}
 
 	headerPart, err := encodeJSON(header)
