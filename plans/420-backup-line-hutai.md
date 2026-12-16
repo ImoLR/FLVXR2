@@ -14,7 +14,7 @@ IPv4 port map (same port → 10.3.100.20) stays as it is, so the port number mus
   `inPort`) to a free node-48 port; the panel re-sends it paused (`markServicesPaused` + PauseService).
 - New forward on the old tunnel (umrrr t79, khalilgao t78) bound to a new per-user TCS SS2022 node (tunnels 78/79 block
   TLS, so Reality is refused there), port = the old port.
-- Subscription: old 沪台 item replaced in place by the new forward's IPv4 entry (`48|paid-v4.bgp1.leikwanhost.com`).
+- Subscription: old 沪台 item removed, the new forward's IPv4 entry appended at the end (`48|paid-v4.bgp1.leikwanhost.com`).
   IPv6 item not added: all node-48 entries render the same entry name 「Leikwanhost 沪台IPLC」, so a v4 + v6 pair
   would only be told apart by ①/② (the users never had the v6 entry in their subs either).
 
