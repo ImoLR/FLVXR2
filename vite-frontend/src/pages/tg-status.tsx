@@ -1,7 +1,8 @@
 // Plan 417 round 2 「我的状态」 (/tg): the light page the Telegram Mini App
 // opens first. Plan 419 redesign in the panel's 主页 look, top → bottom:
 // 账号 header (role / state / small 到期 / an eye-catching 切换账号) →
-// 订阅 (copy per client) → 流量 (总流量 → 入口服务器 → 落地服务器 → 节点) →
+// 订阅 (copy per client) → 流量 (总流量 → 入口服务器 → 落地服务器 → 节点;
+// round 2: three separate cards, see tg-traffic.tsx) →
 // 状态 → 接收通知 → 管理 (admins) → 「打开完整面板」.
 // One API call (POST /api/v1/tg/status) on open + a manual 刷新, no timers;
 // its own lazy chunk; existing pages are not touched.
@@ -15,14 +16,11 @@ import {
   Activity,
   ArrowLeftRight,
   Bell,
-  CalendarClock,
-  ChartColumn,
+  CalendarDays,
   Copy,
   LayoutDashboard,
   Link2,
   Megaphone,
-  RefreshCw,
-  Send,
   Shield,
   Users,
 } from "lucide-react";
@@ -32,8 +30,12 @@ import { subLinkURL } from "@/api/sub-link";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
-import { TgNotifyRow, tgWho } from "@/components/tg/tg-bind-panel";
-import { ServerTraffic, TotalFlow } from "@/components/tg/tg-traffic";
+import { TgNotifyRow } from "@/components/tg/tg-bind-panel";
+import {
+  EntryCard,
+  LandingCard,
+  TotalFlowCard,
+} from "@/components/tg/tg-traffic";
 import {
   Avatar,
   Section,
@@ -187,50 +189,38 @@ export default function TgStatusPage() {
       className="min-h-screen bg-background text-foreground"
     >
       <div className="mx-auto max-w-md space-y-3 px-3 pb-28 pt-3">
-        {/* 1. 账号 */}
+        {/* 1. 账号 (round 2: 📅 到期 is a tinted tag right next to the state) */}
         <Card className={HEADER_CARD} data-tg-status-card="account">
           <CardBody className="p-3.5">
             <div className="flex items-start gap-3">
               <Avatar id={u.id} name={u.name} />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-lg font-semibold leading-6">
-                  {u.name}
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-lg font-semibold leading-6">
+                    {u.name}
+                  </span>
+                  {multi ? (
+                    <Button
+                      data-tg-switch
+                      className="shrink-0 gap-1.5 font-semibold ring-1 ring-secondary-300/70 dark:ring-secondary-500/40"
+                      color="secondary"
+                      size="sm"
+                      startContent={<ArrowLeftRight className="h-4 w-4" />}
+                      variant="flat"
+                      onPress={requestAccountSwitch}
+                    >
+                      切换账号
+                    </Button>
+                  ) : null}
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <Tag tone={admin ? "blue" : "teal"}>
-                    {admin ? "管理员" : "用户"}
-                  </Tag>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  {admin ? <Tag tone="blue">管理员</Tag> : null}
                   <Tag tone={state.tone}>{state.text}</Tag>
+                  <Tag icon={<CalendarDays />} tone={exp.tone}>
+                    {exp.text}
+                  </Tag>
                 </div>
               </div>
-              {multi ? (
-                <Button
-                  data-tg-switch
-                  className="shrink-0 gap-1.5 font-semibold ring-1 ring-secondary-300/70 dark:ring-secondary-500/40"
-                  color="secondary"
-                  size="sm"
-                  startContent={<ArrowLeftRight className="h-4 w-4" />}
-                  variant="flat"
-                  onPress={requestAccountSwitch}
-                >
-                  切换账号
-                </Button>
-              ) : null}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <Tag icon={<CalendarClock />} tone={exp.tone}>
-                {exp.text}
-              </Tag>
-              {multi ? (
-                <Tag icon={<Users />} tone="violet">
-                  此 TG 绑定 {accounts.length} 个账号
-                </Tag>
-              ) : null}
-              {st.tg.bound ? (
-                <Tag icon={<Send />} tone="sky">
-                  {tgWho(st.tg.tgUsername, st.tg.tgName)}
-                </Tag>
-              ) : null}
             </div>
           </CardBody>
         </Card>
@@ -262,37 +252,10 @@ export default function TgStatusPage() {
           </Section>
         ) : null}
 
-        {/* 3. 流量 */}
-        <Section
-          action={
-            <Button
-              isIconOnly
-              aria-label="刷新"
-              className="h-8 w-8 min-w-8"
-              color="primary"
-              isDisabled={busy}
-              size="sm"
-              variant="flat"
-              onPress={() => void load()}
-            >
-              <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-            </Button>
-          }
-          extra={
-            st.traffic?.periodStart ? (
-              <Tag tone="cyan">本期 {st.traffic.periodStart.slice(5)} 起</Tag>
-            ) : null
-          }
-          icon={<ChartColumn />}
-          name="flow"
-          title="流量"
-          tone="teal"
-        >
-          <TotalFlow st={st} />
-          <div className="mt-4">
-            <ServerTraffic st={st} />
-          </div>
-        </Section>
+        {/* 3. 流量 (round 2: three calm cards) */}
+        <TotalFlowCard busy={busy} st={st} onRefresh={() => void load()} />
+        <EntryCard st={st} />
+        <LandingCard st={st} />
 
         {/* 4. 状态 */}
         <Section icon={<Activity />} name="state" title="状态" tone="orange">

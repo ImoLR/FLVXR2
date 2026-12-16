@@ -70,6 +70,28 @@ export function Tag({
   );
 }
 
+/** Round 2: a card title as one tinted pill (入口服务器 / 落地服务器). */
+export function TitlePill({
+  tone,
+  icon,
+  children,
+}: {
+  tone: TgTone;
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <h2
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold leading-5 ${toneClass[tone]}`}
+    >
+      <span aria-hidden className="flex shrink-0 [&>svg]:h-4 [&>svg]:w-4">
+        {icon}
+      </span>
+      {children}
+    </h2>
+  );
+}
+
 // Icon tile colours of the section cards (MetricCard style).
 const tileClass: Record<TgTone, string> = {
   green: "bg-green-100 text-green-600 dark:bg-green-500/20 dark:text-green-400",
@@ -166,13 +188,17 @@ export function Bar({
   level = "normal",
   label,
   thick = false,
+  size,
 }: {
   percent: number;
   level?: BarLevel;
   label: string;
   thick?: boolean;
+  /** round 2: "thin" = the node rows under a 落地 server */
+  size?: "thin";
 }) {
   const width = Math.max(0, Math.min(100, percent));
+  const height = thick ? "h-2.5" : size === "thin" ? "h-1" : "h-1.5";
 
   return (
     <div
@@ -180,7 +206,7 @@ export function Bar({
       aria-valuemax={100}
       aria-valuemin={0}
       aria-valuenow={Math.round(width)}
-      className={`${thick ? "h-2.5" : "h-1.5"} w-full overflow-hidden rounded-full ${barTrack[level]}`}
+      className={`${height} w-full overflow-hidden rounded-full ${barTrack[level]}`}
       role="meter"
     >
       <div
@@ -290,10 +316,14 @@ export interface ExpiryInfo {
   warn: boolean;
 }
 
-/** 「到期 2027-02-02 · 还有 48 天」: red when expired, amber ≤ 7 天. */
+/** More than this many days left reads 「长期有效」 (round 2: not 「还有 10762 天」). */
+export const LONG_TERM_DAYS = 3650;
+
+/** 「到期 2027-02-02 · 还有 48 天」: red when expired, amber ≤ 7 天, else
+ *  sky (round 2: a clearly tinted tag next to the status tag). */
 export function expiryInfo(expTime: number, now = Date.now()): ExpiryInfo {
   if (!expTime || expTime <= 0)
-    return { tone: "violet", text: "永久有效", warn: false };
+    return { tone: "sky", text: "永久有效", warn: false };
   const day = twDate(expTime);
 
   if (expTime <= now)
@@ -307,8 +337,10 @@ export function expiryInfo(expTime: number, now = Date.now()): ExpiryInfo {
       warn: true,
     };
   }
+  if (left > LONG_TERM_DAYS)
+    return { tone: "sky", text: "长期有效", warn: false };
 
-  return { tone: "cyan", text: `到期 ${day} · 还有 ${left} 天`, warn: false };
+  return { tone: "sky", text: `到期 ${day} · 还有 ${left} 天`, warn: false };
 }
 
 /** Account state: 正常 / 已过期 / 已停用. */

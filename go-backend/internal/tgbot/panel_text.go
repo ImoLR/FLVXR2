@@ -23,6 +23,8 @@ const (
 	meRows  = 10        // 入口 / 落地 rows listed, the rest summed up
 	// A list longer than this many lines folds into an expandable quote.
 	foldLines = 4
+	// longTermDays: more days left than this reads 「长期有效」 (round 2).
+	longTermDays = 3650
 )
 
 // commandsLine: the short command list under /start and the welcome.
@@ -121,7 +123,7 @@ func daysLeft(exp int64, now time.Time) int64 {
 	return (ms + dayMs - 1) / dayMs
 }
 
-// expiryText: 「📅 到期 2027-02-02 · 还有 48 天」.
+// expiryText: 「📅 到期 2027-02-02 · 还有 48 天」 (> 10 years: 「📅 长期有效」).
 func expiryText(exp int64, now time.Time) string {
 	if exp <= 0 {
 		return "📅 永久有效"
@@ -130,10 +132,39 @@ func expiryText(exp int64, now time.Time) string {
 	if exp <= now.UnixMilli() {
 		return "📅 已于 " + Bold(d) + " 到期"
 	}
-	return "📅 到期 " + Bold(d) + " · 还有 <b>" + strconv.FormatInt(daysLeft(exp, now), 10) + "</b> 天"
+	left := daysLeft(exp, now)
+	if left > longTermDays {
+		return "📅 长期有效"
+	}
+	return "📅 到期 " + Bold(d) + " · 还有 <b>" + strconv.FormatInt(left, 10) + "</b> 天"
 }
 
-// usageLine: 「<b>12.30</b> / 100 GB · 剩 87.70 GB」 or 「<b>0.50 GB</b> · 不限」.
+// resetText (round 2, = the 「18 天后重置」 tag of 我的状态 with its ⓘ text
+// written out): 「🔄 18 天后重置（每月 4 号）」; "" when the account never resets.
+func resetText(day int, next string, now time.Time) string {
+	if day <= 0 {
+		return ""
+	}
+	monthly := "每月 " + strconv.Itoa(day) + " 号"
+	n, err := time.ParseInLocation("2006-01-02", next, renewal.Zone)
+	if err != nil {
+		return "🔄 " + monthly + "重置"
+	}
+	y, m, dd := now.In(renewal.Zone).Date()
+	today := time.Date(y, m, dd, 0, 0, 0, 0, renewal.Zone)
+	left := int(math.Round(n.Sub(today).Hours() / 24))
+	when := strconv.Itoa(left) + " 天后"
+	switch {
+	case left <= 0:
+		when = "今天"
+	case left == 1:
+		when = "明天"
+	}
+	return "🔄 " + when + "重置（" + monthly + "）"
+}
+
+// usageLine: 「<b>12.30</b> / 100 GB」, 「… · 🔴 已用完」 or 「<b>0.50 GB</b> · 不限」
+// (round 2: no 「剩 …」 — the page shows name + used / limit + bar only).
 func usageLine(used, limit int64, exhausted bool) string {
 	if limit <= 0 {
 		return "<b>" + gbText(used) + "</b> · 不限"
@@ -142,7 +173,7 @@ func usageLine(used, limit int64, exhausted bool) string {
 	if exhausted || used >= limit {
 		return s + " · 🔴 已用完"
 	}
-	return s + " · 剩 " + gbText(limit-used)
+	return s
 }
 
 // quote: lines as a blockquote; long lists fold (expandable).
@@ -242,7 +273,7 @@ func MeText(s Summary, now time.Time) string {
 	b.WriteString("👤 " + Bold(EscLine(s.Name, 40)) + " · " + role)
 	b.WriteString("\n" + StatusMark(s.Account, now) + " · " + expiryText(s.ExpTime, now))
 
-	// 总流量
+	// 总流量 (round 2: used / total + bar + %, one reset line; no 剩余 / ↑↓)
 	b.WriteString("\n" + Sep + "\n📊 <b>总流量</b>")
 	switch {
 	case s.FlowGB >= 99999:
@@ -255,19 +286,11 @@ func MeText(s Summary, now time.Time) string {
 			b.WriteString("\n" + TextBar(pct) + " <b>" + pctText(pct) + "</b>")
 			if s.UsedBytes >= total {
 				b.WriteString(" · 🔴 已用完")
-			} else {
-				b.WriteString(" · 剩余 <b>" + gbText(total-s.UsedBytes) + "</b>")
 			}
 		}
 	}
-	b.WriteString("\n↑ " + gbText(s.InBytes) + " · ↓ " + gbText(s.OutBytes))
-	if s.ResetDay > 0 {
-		b.WriteString(" · 🔄 每月 " + strconv.Itoa(s.ResetDay) + " 号重置")
-		if len(s.NextReset) == len("2006-01-02") {
-			b.WriteString("（下次 " + Esc(s.NextReset[5:]) + "）")
-		}
-	} else {
-		b.WriteString(" · 🔄 不自动重置")
+	if r := resetText(s.ResetDay, s.NextReset, now); r != "" {
+		b.WriteString("\n" + r)
 	}
 
 	// 入口服务器

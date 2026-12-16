@@ -139,11 +139,11 @@ func TestMeTextUsb2(t *testing.T) {
 	checkHTML(t, "me", me)
 	// Same order as 我的状态: 账号 + 状态 + 到期 → 总流量 → 入口 → 落地 → 节点.
 	order := []string{"👤 <b>usb2</b> · 用户", "🟢 正常", "📅 到期 <b>2027-02-01</b> · 还有 <b>48</b> 天",
-		"📊 <b>总流量</b> · 已用 <b>123.45 GB</b> / 1000 GB", "<code>▰▱▱▱▱▱▱▱▱▱</code> <b>12.3%</b> · 剩余 <b>876.55 GB</b>",
-		"↑ 3.00 GB · ↓ 120.45 GB · 🔄 每月 1 号重置（下次 01-01）",
-		"🚪 <b>入口服务器</b> · 2 台", "沪台IPLC · <b>12.30</b> / 100 GB · 剩 87.70 GB", "<code>▰▱▱▱▱▱▱▱▱▱</code> 12.3%",
-		"Dmit Nathan · <b>0.50</b> / 100 GB · 剩 99.50 GB",
-		"🛬 <b>落地服务器 → 节点</b> · 1 台 · 2 个节点", "🖥 <b>Boil Hinet 158</b> · <b>200.00</b> / 1000 GB · 剩 800.00 GB",
+		"📊 <b>总流量</b> · 已用 <b>123.45 GB</b> / 1000 GB", "\n<code>▰▱▱▱▱▱▱▱▱▱</code> <b>12.3%</b>\n",
+		"🔄 16 天后重置（每月 1 号）\n",
+		"🚪 <b>入口服务器</b> · 2 台", "沪台IPLC · <b>12.30</b> / 100 GB\n", "<code>▰▱▱▱▱▱▱▱▱▱</code> 12.3%",
+		"Dmit Nathan · <b>0.50</b> / 100 GB\n",
+		"🛬 <b>落地服务器 → 节点</b> · 1 台 · 2 个节点", "🖥 <b>Boil Hinet 158</b> · <b>200.00</b> / 1000 GB\n",
 		"<code>▰▰▱▱▱▱▱▱▱▱</code> 20.0%", "├ usb2-hinet-a · 120.00 GB", "└ usb2-hinet-b · 80.00 GB", "🧩 转发规则 <b>3</b> 条 · 落地节点 <b>2</b> 个"}
 	at := 0
 	for _, want := range order {
@@ -152,6 +152,12 @@ func TestMeTextUsb2(t *testing.T) {
 			t.Fatalf("/me missing (or out of order) %q after byte %d:\n%s", want, at, me)
 		}
 		at += i + len(want)
+	}
+	// Round 2 (owner 12-17): no 本期起 / 剩余 / ↑↓ / per-row 剩 / 下次 any more.
+	for _, gone := range []string{"剩", "↑", "↓", "下次", "本期", "不自动重置"} {
+		if strings.Contains(me, gone) {
+			t.Fatalf("/me still has %q:\n%s", gone, me)
+		}
 	}
 	// Status markers.
 	for _, c := range []struct {
@@ -290,5 +296,35 @@ func TestLongMessageCapped(t *testing.T) {
 	checkHTML(t, "long sub", txt)
 	if n := tgbot.VisibleLen(txt); n > 4000 || !strings.HasSuffix(tgbot.StripHTML(txt), "…") {
 		t.Fatalf("visible %d, tail %q", n, txt[len(txt)-40:])
+	}
+}
+
+// Round 2: the reset line = the page's 「18 天后重置」 tag with its ⓘ text
+// written out; no reset → no line; > 10 years left → 「长期有效」.
+func TestMeTextResetAndLongTerm(t *testing.T) {
+	now := time.Date(2026, 12, 16, 17, 0, 0, 0, time.UTC) // 12-17 01:00 UTC+8
+	s := usb2Summary(now)
+	for next, want := range map[string]string{
+		"2027-01-04": "\n🔄 18 天后重置（每月 1 号）",
+		"2026-12-18": "\n🔄 明天重置（每月 1 号）",
+		"2026-12-17": "\n🔄 今天重置（每月 1 号）",
+		"":           "\n🔄 每月 1 号重置",
+	} {
+		s.NextReset = next
+		if me := tgbot.MeText(s, now); !strings.Contains(me, want) {
+			t.Fatalf("next %q: want %q:\n%s", next, want, me)
+		}
+	}
+	s.ResetDay, s.NextReset = 0, ""
+	if me := tgbot.MeText(s, now); strings.Contains(me, "🔄") || strings.Contains(me, "重置") {
+		t.Fatalf("no reset still says so:\n%s", me)
+	}
+	s.ExpTime = now.Add(10762 * 24 * time.Hour).UnixMilli()
+	if me := tgbot.MeText(s, now); !strings.Contains(me, "🟢 正常 · 📅 长期有效") || strings.Contains(me, "10762") {
+		t.Fatalf("long term:\n%s", me)
+	}
+	s.ExpTime = now.Add(3650 * 24 * time.Hour).UnixMilli()
+	if me := tgbot.MeText(s, now); !strings.Contains(me, "还有 <b>3650</b> 天") {
+		t.Fatalf("10 years exactly:\n%s", me)
 	}
 }
