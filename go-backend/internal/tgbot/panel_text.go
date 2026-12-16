@@ -306,9 +306,11 @@ func SubText(a Account, subs []Sub, named bool) string {
 		}
 		b.WriteString("\n🔗 " + Bold(Esc(name)) + "\n" + Code(s.URL))
 	}
-	b.WriteString("\n<i>点一下链接即可复制，粘贴到客户端的「从 URL 导入」</i>")
 	return b.String()
 }
+
+// SubCopyHint: once under /sub when it lists at least one link.
+const SubCopyHint = "<i>点一下链接即可复制，粘贴到客户端的「从 URL 导入」</i>"
 
 // joinAccounts: several accounts' blocks, clearly separated.
 func joinAccounts(blocks []string) string {

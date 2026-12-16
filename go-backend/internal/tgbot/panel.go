@@ -630,6 +630,7 @@ func (m *Manager) sendSubs(ctx context.Context, client *Client, chat int64, accs
 	origin := m.webapp.Origin()
 	m.mu.Unlock()
 	blocks := make([]string, 0, len(accs))
+	links := 0
 	for _, a := range accs {
 		subs, enabled, err := p.Subscriptions(a.UserID, origin)
 		if err != nil {
@@ -641,9 +642,14 @@ func (m *Manager) sendSubs(ctx context.Context, client *Client, chat int64, accs
 			_, _ = m.reply(ctx, client, chat, TextSubOff, nil)
 			return
 		}
+		links += len(subs)
 		blocks = append(blocks, SubText(a, subs, len(accs) > 1))
 	}
-	_, _ = m.reply(ctx, client, chat, joinAccounts(blocks), nil)
+	text := joinAccounts(blocks)
+	if links > 0 {
+		text += "\n\n" + SubCopyHint
+	}
+	_, _ = m.reply(ctx, client, chat, text, nil)
 }
 
 // handlePanelCallback: the /unbind confirmation buttons (the presser's own
