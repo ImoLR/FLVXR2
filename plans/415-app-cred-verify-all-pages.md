@@ -136,3 +136,7 @@ Checklist (round 2):
   from round 1; 86 DSF 1 + 7 DSF 3 shots; checks 41/41 (r2 DSF 1) + 6/6 (r2 DSF 3) + round-1 s4/s5.
 - Cleanup: /root/.cache/leikwan-android-build back to signing/ + env.sh, /root/.gradle (re-made by this build), the
   worktree's app/build + .gradle, lab DB copies / paneld / dists removed.
+
+## Release (plan 416)
+- [x] RELEASED 12-13 22:01 TW as `3.0.27-fork.212` (tag → c418972b, branch maintenance/3.0.27-fork.212-app-cred-verify) with the
+      coordinator nav change ecd8bf99 (App nav 主页 first, 利群汇聚 second); App private prerelease `v1.0.15-panel` → 60747be.
