@@ -103,3 +103,9 @@ User 12-16: round 1 OK; asked for full-length framed shots, a typable 授权码,
 - Lab (prod-DB copy, netns, fake Telegram): 11 accounts bound by typed 授权码 (7 forms), 39/39 checks; broadcasts A (default) / B (也发给已过期) / C (by server Seednet) tables in the gallery. Gallery: http://104.145.236.29:8791/tg-miniapp-417/ (round 1 → r1.html).
 - Measured (lab, switch on, 30 bound, fake Telegram 25 s polls): idle 10 min RSS 45.5 → 52.5 MB, goroutines 37, threads 8, fds 11–12; 30-recipient broadcast with image 29.8 s (1 upload + 29 file_id), RSS ≈ 48.9 MB during.
 - Gates (r2): vet 0; SQLite `go test ./...` 30 packages ok; PG handler 456 s ok, repo 544 s ok, contract 1749 s ok except the known flake `TestUserAccessCleanupContract/postgres` line 284 (plan 321 code; failed 1/40 on the base in app-phone-entry-one-r2; passes 3/3 alone here); TG contracts SQLite + PG ok; tgbot + authstate `-race` ×3 ok; tsc 0; eslint 0 on the 8 changed frontend files; build ok; CI green. Switch-OFF idle 10 min: RSS 45.3 → 50.3 MB, goroutines 37. NOT released — fork.213 after the user OKs the round-2 screens.
+
+## Release
+- [x] Released in **fork.213** (plan 418) 12-16 21:02 TW, panel only, no OTA; switch 「TG 面板（Mini App）」 ON 21:18 TW;
+  one 授权码 generated for imolr (owner tries binding himself). Real-Telegram checks (window sizes, CN reachability,
+  initData from real clients, web TG, file pickers, 👌) are with the owner.
+
