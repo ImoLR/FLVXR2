@@ -1,20 +1,46 @@
 // Plan 417 round 2 「我的状态」 (/tg): the light page the Telegram Mini App
-// opens first — account, traffic, expiry, subscriptions (copy per client),
-// forwards / landing nodes, 接收通知, an admin card, and 「打开完整面板」.
-// One API call (POST /api/v1/tg/status), its own lazy chunk, the panel's
-// own tokens (follows light / dark); existing pages are not touched.
+// opens first. Plan 419 redesign in the panel's 主页 look, top → bottom:
+// 账号 header (role / state / small 到期 / an eye-catching 切换账号) →
+// 订阅 (copy per client) → 流量 (总流量 → 入口服务器 → 落地服务器 → 节点) →
+// 状态 → 接收通知 → 管理 (admins) → 「打开完整面板」.
+// One API call (POST /api/v1/tg/status) on open + a manual 刷新, no timers;
+// its own lazy chunk; existing pages are not touched.
 
 import type { TgStatus } from "@/api/tgpanel";
 
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import {
+  Activity,
+  ArrowLeftRight,
+  Bell,
+  CalendarClock,
+  ChartColumn,
+  Copy,
+  LayoutDashboard,
+  Link2,
+  Megaphone,
+  RefreshCw,
+  Send,
+  Shield,
+  Users,
+} from "lucide-react";
 
 import { getTgStatus } from "@/api/tgpanel";
 import { subLinkURL } from "@/api/sub-link";
 import { Button } from "@/shadcn-bridge/heroui/button";
+import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import { TgNotifyRow, tgWho } from "@/components/tg/tg-bind-panel";
+import { ServerTraffic, TotalFlow } from "@/components/tg/tg-traffic";
+import {
+  Avatar,
+  Section,
+  Tag,
+  accountState,
+  expiryInfo,
+} from "@/components/tg/tg-ui";
 import { copyToClipboard } from "@/pages/landing/link-card";
 import { isRestricted } from "@/utils/session";
 import {
@@ -29,75 +55,6 @@ const TgBroadcastDialog = lazy(() =>
   })),
 );
 const TgLinksDialog = lazy(() => import("@/components/tg/tg-links-dialog"));
-
-const GB = 1024 * 1024 * 1024;
-const DAY = 86_400_000;
-
-const CARD = "rounded-2xl border border-divider bg-content1 p-4 shadow-sm";
-const LABEL = "text-xs text-default-500";
-const PILL =
-  "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium leading-4";
-const TONE = {
-  green:
-    "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300",
-  red: "bg-red-500/15 text-red-700 dark:bg-red-400/20 dark:text-red-300",
-  amber:
-    "bg-amber-500/15 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300",
-  slate:
-    "bg-slate-500/10 text-slate-600 dark:bg-slate-400/15 dark:text-slate-300",
-  sky: "bg-sky-500/15 text-sky-700 dark:bg-sky-400/20 dark:text-sky-300",
-};
-
-function Pill({
-  tone,
-  children,
-}: {
-  tone: keyof typeof TONE;
-  children: React.ReactNode;
-}) {
-  return <span className={`${PILL} ${TONE[tone]}`}>{children}</span>;
-}
-
-/** Same units as the 主页 cards: B / KB / MB / GB, 2 decimals. */
-function bytes(v: number) {
-  if (!v || v <= 0) return "0 B";
-  if (v < 1024) return `${v} B`;
-  if (v < 1024 * 1024) return `${(v / 1024).toFixed(2)} KB`;
-  if (v < GB) return `${(v / (1024 * 1024)).toFixed(2)} MB`;
-
-  return `${(v / GB).toFixed(2)} GB`;
-}
-
-/** yyyy-mm-dd in Taiwan time (the panel's dates). */
-function twDate(ms: number) {
-  const p = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Taipei",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date(ms));
-  const g = (t: string) => p.find((x) => x.type === t)?.value ?? "";
-
-  return `${g("year")}-${g("month")}-${g("day")}`;
-}
-
-/** 「x 天后重置」 like the 主页 card (day of month, 0 = 不重置). */
-function resetText(day: number) {
-  if (!day) return "不重置";
-  const now = new Date();
-  let days: number;
-
-  if (day > now.getDate()) days = day - now.getDate();
-  else {
-    const next = new Date(now.getFullYear(), now.getMonth() + 1, day);
-
-    days = Math.ceil((next.getTime() - now.getTime()) / DAY);
-  }
-  const when =
-    days <= 0 ? "今天重置" : days === 1 ? "明天重置" : `${days} 天后重置`;
-
-  return `每月 ${day} 号 · ${when}`;
-}
 
 /** Client formats of a subscription link (?t=, as the panel serves them). */
 const CLIENTS: { t: string; label: string }[] = [
@@ -120,12 +77,23 @@ function SubRow({ sub }: { sub: TgStatus["subs"][number] }) {
   };
 
   return (
-    <div className="space-y-2" data-tg-status-sub={sub.id}>
-      <div className="truncate text-base font-medium">{sub.name || "订阅"}</div>
-      <div className="flex gap-2">
+    <div
+      className="rounded-lg border border-divider bg-content1 p-2.5"
+      data-tg-status-sub={sub.id}
+    >
+      <div className="flex items-center gap-1.5">
+        <Link2
+          aria-hidden
+          className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400"
+        />
+        <span className="min-w-0 truncate text-sm font-semibold text-foreground">
+          {sub.name || "订阅"}
+        </span>
+      </div>
+      <div className="mt-2 flex gap-2">
         <select
           aria-label="客户端"
-          className="h-10 min-w-0 flex-1 rounded-xl border border-default-200 bg-default-100 px-3 text-sm text-foreground outline-none focus:border-primary"
+          className="h-9 min-w-0 flex-1 rounded-lg border-0 bg-violet-500/10 px-2.5 text-sm font-medium text-violet-800 outline-none focus:ring-2 focus:ring-violet-400/50 dark:bg-violet-400/15 dark:text-violet-200"
           value={t}
           onChange={(e) => setT(e.target.value)}
         >
@@ -137,8 +105,10 @@ function SubRow({ sub }: { sub: TgStatus["subs"][number] }) {
           ))}
         </select>
         <Button
-          className="h-10 shrink-0 px-4"
+          className="h-9 shrink-0 gap-1.5 px-3.5 font-semibold"
           color="primary"
+          size="sm"
+          startContent={<Copy className="h-4 w-4" />}
           onPress={() => void copy()}
         >
           复制订阅
@@ -148,15 +118,21 @@ function SubRow({ sub }: { sub: TgStatus["subs"][number] }) {
   );
 }
 
+const HEADER_CARD =
+  "border border-teal-200/80 bg-gradient-to-br from-teal-50/90 via-background to-sky-50/80 shadow-md dark:border-teal-500/25 dark:from-teal-950/30 dark:via-background dark:to-sky-950/20";
+
 export default function TgStatusPage() {
   const navigate = useNavigate();
   const [st, setSt] = useState<TgStatus | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"" | "broadcast" | "links">("");
 
   const load = useCallback(async () => {
+    setBusy(true);
     const res = await getTgStatus();
 
+    setBusy(false);
     if (res.code === 0 && res.data) {
       setSt(res.data);
       setError("");
@@ -176,7 +152,12 @@ export default function TgStatusPage() {
           <div className="text-center">
             <p className="text-sm text-danger">{error}</p>
             <div className="mt-4 flex justify-center gap-2">
-              <Button size="sm" variant="flat" onPress={() => void load()}>
+              <Button
+                color="primary"
+                size="sm"
+                variant="flat"
+                onPress={() => void load()}
+              >
                 重试
               </Button>
               <Button color="primary" size="sm" onPress={openPanel}>
@@ -192,188 +173,204 @@ export default function TgStatusPage() {
   }
 
   const u = st.user;
-  const used = u.inFlow + u.outFlow;
-  const unlimited = u.flowGb >= 99999;
-  const total = u.flowGb * GB;
-  const pct = !unlimited && total > 0 ? (used / total) * 100 : 0;
-  const now = Date.now();
-  const daysLeft = u.expTime > 0 ? Math.ceil((u.expTime - now) / DAY) : 0;
-  const multi = isTelegramMode() && tgLinkedAccounts().length > 1;
+  const accounts = isTelegramMode() ? tgLinkedAccounts() : [];
+  const multi = accounts.length > 1;
+  const state = accountState(u.status, u.expTime);
+  const exp = expiryInfo(u.expTime);
   const f = st.forwards;
   const l = st.landings;
+  const admin = u.roleId === 0;
 
   return (
     <div
       data-tg-status-page
       className="min-h-screen bg-background text-foreground"
     >
-      <div className="mx-auto max-w-md space-y-3 px-4 pb-28 pt-4">
-        {/* 账号 */}
-        <section className={CARD} data-tg-status-card="account">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="truncate text-xl font-semibold">{u.name}</div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <Pill tone={u.roleId === 0 ? "sky" : "slate"}>
-                  {u.roleId === 0 ? "管理员" : "用户"}
-                </Pill>
-                {u.status === 0 ? (
-                  <Pill tone="slate">已停用</Pill>
-                ) : u.expired ? (
-                  <Pill tone="red">已过期</Pill>
-                ) : (
-                  <Pill tone="green">正常</Pill>
-                )}
-              </div>
-              {st.tg.bound ? (
-                <div className="mt-1.5 truncate text-xs text-default-500">
-                  Telegram：{tgWho(st.tg.tgUsername, st.tg.tgName)}
+      <div className="mx-auto max-w-md space-y-3 px-3 pb-28 pt-3">
+        {/* 1. 账号 */}
+        <Card className={HEADER_CARD} data-tg-status-card="account">
+          <CardBody className="p-3.5">
+            <div className="flex items-start gap-3">
+              <Avatar id={u.id} name={u.name} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-lg font-semibold leading-6">
+                  {u.name}
                 </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <Tag tone={admin ? "blue" : "teal"}>
+                    {admin ? "管理员" : "用户"}
+                  </Tag>
+                  <Tag tone={state.tone}>{state.text}</Tag>
+                </div>
+              </div>
+              {multi ? (
+                <Button
+                  data-tg-switch
+                  className="shrink-0 gap-1.5 font-semibold ring-1 ring-secondary-300/70 dark:ring-secondary-500/40"
+                  color="secondary"
+                  size="sm"
+                  startContent={<ArrowLeftRight className="h-4 w-4" />}
+                  variant="flat"
+                  onPress={requestAccountSwitch}
+                >
+                  切换账号
+                </Button>
               ) : null}
             </div>
-            {multi ? (
-              <Button size="sm" variant="flat" onPress={requestAccountSwitch}>
-                切换账号
-              </Button>
-            ) : null}
-          </div>
-        </section>
-
-        {/* 流量 */}
-        <section className={CARD} data-tg-status-card="flow">
-          <div className={LABEL}>流量</div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-semibold">{bytes(used)}</span>
-            <span className="text-sm text-default-500">
-              / {unlimited ? "无限制" : `${u.flowGb} GB`}
-            </span>
-          </div>
-          {!unlimited ? (
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-default-100">
-              <div
-                className={`h-full rounded-full ${
-                  pct >= 90
-                    ? "bg-danger"
-                    : pct >= 75
-                      ? "bg-warning"
-                      : "bg-primary"
-                }`}
-                style={{ width: `${Math.min(100, pct)}%` }}
-              />
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <Tag icon={<CalendarClock />} tone={exp.tone}>
+                {exp.text}
+              </Tag>
+              {multi ? (
+                <Tag icon={<Users />} tone="violet">
+                  此 TG 绑定 {accounts.length} 个账号
+                </Tag>
+              ) : null}
+              {st.tg.bound ? (
+                <Tag icon={<Send />} tone="sky">
+                  {tgWho(st.tg.tgUsername, st.tg.tgName)}
+                </Tag>
+              ) : null}
             </div>
-          ) : null}
-          <div className="mt-2 flex items-center justify-between gap-2 text-sm text-default-600">
-            <span>{!unlimited ? `已用 ${pct.toFixed(1)}%` : "已用"}</span>
-            <span>{resetText(u.resetDay)}</span>
-          </div>
-          <div className="mt-1 flex items-center justify-between gap-2 text-sm text-default-500">
-            <span>上传 / 下载</span>
-            <span>
-              ↑{bytes(u.inFlow)} ↓{bytes(u.outFlow)}
-            </span>
-          </div>
-        </section>
+          </CardBody>
+        </Card>
 
-        {/* 到期 */}
-        <section className={CARD} data-tg-status-card="expiry">
-          <div className={LABEL}>到期</div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="text-lg font-semibold">
-              {u.expTime > 0 ? twDate(u.expTime) : "永久"}
-            </span>
-            {u.expTime > 0 ? (
-              u.expired ? (
-                <span className="text-sm font-medium text-danger">已过期</span>
-              ) : (
-                <span
-                  className={`text-sm ${daysLeft <= 7 ? "font-medium text-warning-600 dark:text-warning-400" : "text-default-500"}`}
-                >
-                  {daysLeft <= 1 ? "1 天内到期" : `${daysLeft} 天后到期`}
-                </span>
-              )
-            ) : null}
-          </div>
-        </section>
-
-        {/* 订阅 */}
+        {/* 2. 订阅 */}
         {st.subEnabled ? (
-          <section className={CARD} data-tg-status-card="subs">
-            <div className={`${LABEL} mb-2`}>订阅</div>
+          <Section
+            extra={
+              st.subs.length > 0 ? (
+                <Tag tone="violet">{st.subs.length} 条</Tag>
+              ) : null
+            }
+            icon={<Link2 />}
+            name="subs"
+            title="订阅"
+            tone="violet"
+          >
             {st.subs.length === 0 ? (
               <p className="text-sm text-default-500">
                 还没有订阅链接，可以在完整面板「订阅」页生成。
               </p>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-2">
                 {st.subs.map((s) => (
                   <SubRow key={s.id} sub={s} />
                 ))}
               </div>
             )}
-          </section>
+          </Section>
         ) : null}
 
-        {/* 状态 */}
-        <section className={CARD} data-tg-status-card="state">
-          <div className={`${LABEL} mb-2`}>状态</div>
+        {/* 3. 流量 */}
+        <Section
+          action={
+            <Button
+              isIconOnly
+              aria-label="刷新"
+              className="h-8 w-8 min-w-8"
+              color="primary"
+              isDisabled={busy}
+              size="sm"
+              variant="flat"
+              onPress={() => void load()}
+            >
+              <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
+            </Button>
+          }
+          extra={
+            st.traffic?.periodStart ? (
+              <Tag tone="cyan">本期 {st.traffic.periodStart.slice(5)} 起</Tag>
+            ) : null
+          }
+          icon={<ChartColumn />}
+          name="flow"
+          title="流量"
+          tone="teal"
+        >
+          <TotalFlow st={st} />
+          <div className="mt-4">
+            <ServerTraffic st={st} />
+          </div>
+        </Section>
+
+        {/* 4. 状态 */}
+        <Section icon={<Activity />} name="state" title="状态" tone="orange">
           {f.total + l.total === 0 ? (
             <p className="text-sm text-default-500">还没有转发规则和落地节点</p>
           ) : (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm">转发规则 {f.total} 条</span>
+                <span className="text-sm">
+                  转发规则 <span className="font-semibold">{f.total}</span> 条
+                </span>
                 <span className="flex flex-wrap justify-end gap-1">
-                  <Pill tone="green">运行 {f.running}</Pill>
-                  {f.offline ? <Pill tone="red">离线 {f.offline}</Pill> : null}
-                  {f.paused ? <Pill tone="slate">暂停 {f.paused}</Pill> : null}
+                  <Tag tone="green">运行 {f.running}</Tag>
+                  {f.offline ? <Tag tone="red">离线 {f.offline}</Tag> : null}
+                  {f.paused ? <Tag tone="slate">暂停 {f.paused}</Tag> : null}
                   {f.abnormal ? (
-                    <Pill tone="amber">异常 {f.abnormal}</Pill>
+                    <Tag tone="amber">异常 {f.abnormal}</Tag>
                   ) : null}
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm">落地节点 {l.total} 个</span>
+                <span className="text-sm">
+                  落地节点 <span className="font-semibold">{l.total}</span> 个
+                </span>
                 <span className="flex flex-wrap justify-end gap-1">
-                  <Pill tone="green">在线 {l.online}</Pill>
-                  {l.offline ? <Pill tone="red">离线 {l.offline}</Pill> : null}
+                  <Tag tone="green">在线 {l.online}</Tag>
+                  {l.offline ? <Tag tone="red">离线 {l.offline}</Tag> : null}
                   {l.disabled ? (
-                    <Pill tone="slate">停用 {l.disabled}</Pill>
+                    <Tag tone="slate">停用 {l.disabled}</Tag>
                   ) : null}
                 </span>
               </div>
             </div>
           )}
-        </section>
+        </Section>
 
-        {/* 通知 */}
+        {/* 5. 通知 */}
         {st.tg.bound ? (
-          <TgNotifyRow
-            className={CARD}
-            self={true}
-            view={st.tg}
-            onChanged={(v) =>
-              setSt((cur) =>
-                cur
-                  ? {
-                      ...cur,
-                      tg: {
-                        ...cur.tg,
-                        notify: v.notify !== false,
-                        blocked: v.blocked,
-                      },
-                    }
-                  : cur,
-              )
+          <Section
+            extra={
+              <Tag tone={st.tg.notify ? "green" : "slate"}>
+                {st.tg.notify ? "已开启" : "已关闭"}
+              </Tag>
             }
-          />
+            icon={<Bell />}
+            name="notify"
+            title="通知"
+            tone="amber"
+          >
+            <TgNotifyRow
+              className=""
+              self={true}
+              view={st.tg}
+              onChanged={(v) =>
+                setSt((cur) =>
+                  cur
+                    ? {
+                        ...cur,
+                        tg: {
+                          ...cur.tg,
+                          notify: v.notify !== false,
+                          blocked: v.blocked,
+                        },
+                      }
+                    : cur,
+                )
+              }
+            />
+          </Section>
         ) : st.tg.enabled ? (
-          <section className={CARD} data-tg-status-card="unbound">
-            <div className={LABEL}>通知</div>
-            <p className="mt-1 text-sm text-default-600">
-              还没有绑定 Telegram，绑定后可以在 Telegram 里收通知。
-            </p>
-            <div className="mt-2 flex justify-end">
+          <Section icon={<Bell />} name="unbound" title="通知" tone="amber">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-default-600">
+                还没有绑定 Telegram，绑定后可以在 Telegram 里收通知。
+              </p>
               <Button
+                className="shrink-0"
+                color="primary"
                 size="sm"
                 variant="flat"
                 onPress={() => navigate("/profile")}
@@ -381,31 +378,43 @@ export default function TgStatusPage() {
                 去绑定
               </Button>
             </div>
-          </section>
+          </Section>
         ) : null}
 
-        {/* 管理（只有管理员） */}
+        {/* 6. 管理（只有管理员） */}
         {st.admin ? (
-          <section className={CARD} data-tg-status-card="admin">
-            <div className={LABEL}>管理</div>
-            <p className="mt-1 text-sm text-default-600">
-              已绑定 {st.admin.people} 人（{st.admin.boundAccounts} 个账号）
-              {st.admin.notifyOff ? ` · 关闭通知 ${st.admin.notifyOff}` : ""}
-              {st.admin.blocked ? ` · 屏蔽机器人 ${st.admin.blocked}` : ""}
-            </p>
+          <Section icon={<Shield />} name="admin" title="管理" tone="blue">
+            <div className="flex flex-wrap gap-1.5">
+              <Tag tone="sky">已绑定 {st.admin.people} 人</Tag>
+              <Tag tone="teal">{st.admin.boundAccounts} 个账号</Tag>
+              {st.admin.notifyOff ? (
+                <Tag tone="amber">关闭通知 {st.admin.notifyOff}</Tag>
+              ) : null}
+              {st.admin.blocked ? (
+                <Tag tone="red">屏蔽机器人 {st.admin.blocked}</Tag>
+              ) : null}
+            </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Button
-                color="primary"
+                className="gap-1.5 font-semibold"
+                color="success"
+                startContent={<Megaphone className="h-4 w-4" />}
                 variant="flat"
                 onPress={() => setDialog("broadcast")}
               >
                 发送通知
               </Button>
-              <Button variant="flat" onPress={() => setDialog("links")}>
+              <Button
+                className="gap-1.5 font-semibold"
+                color="secondary"
+                startContent={<Users className="h-4 w-4" />}
+                variant="flat"
+                onPress={() => setDialog("links")}
+              >
                 用户 TG 绑定
               </Button>
             </div>
-          </section>
+          </Section>
         ) : null}
       </div>
 
@@ -413,9 +422,10 @@ export default function TgStatusPage() {
         <div className="mx-auto max-w-md">
           <Button
             data-tg-open-panel
-            className="w-full"
+            className="w-full gap-2 font-semibold"
             color="primary"
             size="lg"
+            startContent={<LayoutDashboard className="h-5 w-5" />}
             onPress={openPanel}
           >
             打开完整面板

@@ -223,10 +223,11 @@ func oneLineCap(s string, max int) string {
 // ─── Mini App login ──────────────────────────────────────────────────
 
 type tgAccountView struct {
-	UserID int64  `json:"userId"`
-	Name   string `json:"name"`
-	RoleID int    `json:"roleId"`
-	Status int    `json:"status"`
+	UserID  int64  `json:"userId"`
+	Name    string `json:"name"`
+	RoleID  int    `json:"roleId"`
+	Status  int    `json:"status"`
+	ExpTime int64  `json:"expTime"` // plan 419: the picker shows 已过期 / 快到期
 }
 
 // tgWebAppLogin: POST /api/v1/tg/webapp/login {initData, userId?}. The
@@ -278,7 +279,7 @@ func (h *Handler) tgWebAppLogin(w http.ResponseWriter, r *http.Request) {
 	accounts := make([]tgAccountView, 0, len(links))
 	var pick *repo.TGLinkedUser
 	for i := range links {
-		accounts = append(accounts, tgAccountView{UserID: links[i].UserID, Name: links[i].Name, RoleID: links[i].RoleID, Status: links[i].Status})
+		accounts = append(accounts, tgAccountView{UserID: links[i].UserID, Name: links[i].Name, RoleID: links[i].RoleID, Status: links[i].Status, ExpTime: links[i].ExpTime})
 		if req.UserID > 0 && links[i].UserID == req.UserID {
 			pick = &links[i]
 		}

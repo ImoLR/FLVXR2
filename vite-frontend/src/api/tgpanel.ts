@@ -111,7 +111,48 @@ export interface TgBroadcastLog {
 }
 
 /** 第二轮「我的状态」(/tg) 一次拿全 */
+/** Plan 419: one of the user's landing nodes (我的节点) — 本期已用 / 限额. */
+export interface TgTrafficNode {
+  id: number;
+  name: string;
+  used: number;
+  /** 0 = 不限 */
+  limit: number;
+}
+
+/** Plan 419: one 入口 / 落地 server row (= the 主页 「服务器流量」 numbers). */
+export interface TgTrafficRow {
+  kind: "node" | "landing";
+  refId: number;
+  name: string;
+  entry?: boolean;
+  landing?: boolean;
+  used: number;
+  /** 0 = 不限 */
+  limit: number;
+  exhausted?: boolean;
+  poolName?: string;
+  poolLimit?: number;
+  poolUsed?: number;
+  poolPaused?: boolean;
+  /** 落地: the user's nodes there, most used first */
+  nodes?: TgTrafficNode[];
+}
+
+export interface TgTraffic {
+  /** YYYY-MM-DD; "" = never resets */
+  periodStart: string;
+  nextReset: string;
+  entries: TgTrafficRow[];
+  landings: TgTrafficRow[];
+  nodeCount: number;
+  hiddenEntries?: number;
+  hiddenLandings?: number;
+}
+
 export interface TgStatus {
+  /** plan 419 (absent on older panels) */
+  traffic?: TgTraffic;
   user: {
     id: number;
     name: string;
