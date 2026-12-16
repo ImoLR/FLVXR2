@@ -50,3 +50,21 @@ Release later = fork.214 after the owner OKs the screens.
 - CI 49844619854 green (6b3fb1b8). Status call in the lab: 5–16 ms per open (fork.213 2–8 ms), measured while PG tests loaded the box.
 - NOT released. Release later = fork.214 (panel only, no OTA, no schema change).
 
+
+## Round 2 (owner 12-17)
+Task `tg-status-redesign-419-r2` (Claude xhigh, BUILD ONLY). Owner: 方案 A OK, rest of the page + bot fine, but the 流量 area is too busy (too many small bits, weak hierarchy).
+Decisions: 流量 → three cards (总流量 / 🚪 入口服务器 / 🛬 落地服务器, title = tinted pill, one accent per card); 总流量 = used / total + bar + % only, reset = one tag 「18 天后重置」 + ⓘ 「每月 4 号重置」 (no reset → no tag); 本期起 / 剩余 / ↑↓ removed; server rows = bold name + used / limit (不限) + bar, divider between servers, nodes indented + lighter (no 占 %, no boxes); 到期 = tinted 📅 tag next to the status tag (amber ≤ 7 天, red expired), > 10 years → 「长期有效」; bot /me drops the same fields, reset 「18 天后重置（每月 4 号）」. Defaults kept: 方案 A only, top 5 nodes / 6 servers, bot lists folded, no online/offline on node rows.
+
+- [x] R2-1. Frontend: 流量 split into 总流量 / 入口服务器 / 落地服务器 cards; clutter removed; reset tag + ⓘ
+- [x] R2-2. Frontend: server/node hierarchy (bold server + bar, dividers, lighter indented nodes); header 📅 到期 tag next to status, 长期有效
+- [x] R2-3. Backend: bot /me drops 剩余 / ↑↓ / per-row 剩, reset 「x 天后重置（每月 N 号）」, 长期有效; tests updated
+- [x] R2-4. Lab on a fresh read-only prod copy (r2 head vs r1 75647b8c), checks, delete copy afterwards
+- [x] R2-5. Gallery: 第二轮 on top (usb2 r1 vs r2, imolr + picker, ns-robot, ns-pccly, light + dark, DSF 1 + 1.25, ⓘ open, desktop TG, /me before/after); round 1 kept as r1.html
+- [ ] R2-6. Gates: tsc, eslint (changed), build, vet, go test SQLite + PG handler/repo/contract
+- [ ] R2-7. Push, CI green, summary (runs/tg-status-redesign-419-r2/summary.md); NOT released
+
+### Round 2 notes
+- Code 004ac467: `components/tg/tg-traffic.tsx` (TotalFlowCard / EntryCard / LandingCard; PillCard title = TitlePill; ServerHead = bold name + used / limit + bar; light NodeRow on a Tailwind tree line; 「另有 n 台」 → ⓘ), `tg-ui.tsx` (TitlePill, Bar size thin, expiryInfo sky / amber / red + 「长期有效」 > 3650 天), `pages/tg-status.tsx` (header: 管理员 only for admins, state + 📅 到期 tag, no 「此 TG 绑定 n 个账号」 / @tg tags; 流量 = 3 cards, 刷新 on 总流量), `tgbot/panel_text.go` (resetText, usageLine without 剩, MeText without 剩余 / ↑↓ / 不自动重置, expiryText 长期有效) + tests (TestMeTextUsb2 pins, TestMeTextResetAndLongTerm). /tg chunk 19.57 kB (6.76 kB gz; round 1 21.12 / 7.13). No API / schema change, no new requests or timers.
+- Lab (runs/tg-status-redesign-419-r2/lab): fresh read-only prod copy (backup API) 12-16 20:43 UTC, netns + fake Telegram, r2 head (paneld + dist-r2) vs r1 75647b8c (paneld-r1 + dist-r1) on the same data; 21/21 checks, 25 shots; copy, binaries and lab secrets deleted afterwards.
+- Gallery: http://104.145.236.29:8791/tg-status-419/ = 第二轮 on top; round 1 moved to r1.html (images unchanged in img/), round 2 images in img/r2/.
+- Seen, not changed: ns-pccly entry Dmit Echo 本期 339.63 GB > account 229.93 GB (same server-period numbers as the 主页 「服务器流量」).
