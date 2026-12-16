@@ -24,10 +24,16 @@ export interface TgLinkView {
   lastSeen?: number;
   /** 有一个还没用的绑定链接（链接本身不会再显示） */
   codeExpiresAt?: number;
+  /** 第二轮：这个 Telegram 的「接收通知」（一个人所有账号共用） */
+  notify?: boolean;
+  /** 发通知时 Telegram 说对方屏蔽了机器人（他再给机器人发消息就清除） */
+  blocked?: boolean;
 }
 
 export interface TgBindLink {
   link: string;
+  /** 授权码 ABCD-2345（链接里也是它，可以直接发给机器人） */
+  code: string;
   expiresAt: number;
   text: string;
 }
@@ -37,7 +43,12 @@ export interface TgDirUser {
   name: string;
   roleId: number;
   status: number;
+  /** ms，0 = 永久 */
+  expTime?: number;
   bound: boolean;
+  /** 接收通知（只看，管理员不能改） */
+  notify?: boolean;
+  blocked?: boolean;
   tgUserId?: number;
   tgUsername?: string;
   tgName?: string;
@@ -59,11 +70,17 @@ export interface TgTarget {
   tgUsername: string;
   tgName: string;
   users: TgDirUser[];
+  /** 为什么现在发不了（空 = 将发送）；发送时每一条前面还会再查一次 */
+  skip?: string;
+  notify?: boolean;
 }
 
 export interface TgRecipients {
   targets: TgTarget[];
   unbound: TgDirUser[];
+  /** 将发送 send 人 · 跳过 skip 人（含没绑定 TG 的账号） */
+  send: number;
+  skip: number;
 }
 
 export interface TgBroadcastResult {
@@ -71,7 +88,7 @@ export interface TgBroadcastResult {
   tgUsername: string;
   tgName: string;
   users: string[];
-  state: "pending" | "sent" | "failed";
+  state: "pending" | "sent" | "skipped" | "failed";
   error?: string;
   at?: number;
 }
@@ -88,7 +105,70 @@ export interface TgBroadcastLog {
   total: number;
   sent: number;
   failed: number;
+  skipped?: number;
+  includeExpired?: boolean;
   results: TgBroadcastResult[];
+}
+
+/** 第二轮「我的状态」(/tg) 一次拿全 */
+export interface TgStatus {
+  user: {
+    id: number;
+    name: string;
+    roleId: number;
+    status: number;
+    expTime: number;
+    expired: boolean;
+    flowGb: number;
+    inFlow: number;
+    outFlow: number;
+    resetDay: number;
+  };
+  subEnabled: boolean;
+  subs: { id: number; name: string; token: string; format: string }[];
+  forwards: {
+    total: number;
+    running: number;
+    offline: number;
+    paused: number;
+    abnormal: number;
+  };
+  landings: {
+    total: number;
+    online: number;
+    offline: number;
+    disabled: number;
+  };
+  tg: {
+    enabled: boolean;
+    botUsername: string;
+    bound: boolean;
+    tgUsername?: string;
+    tgName?: string;
+    notify: boolean;
+    blocked?: boolean;
+  };
+  admin?: {
+    boundAccounts: number;
+    people: number;
+    notifyOff: number;
+    blocked: number;
+  };
+}
+
+export const getTgStatus = () => Network.post<TgStatus>("/tg/status", {});
+
+/** 自己的「接收通知」（管理员也不能改别人的） */
+export const setTgNotify = (on: boolean) =>
+  Network.post<TgLinkView>("/tg/notify", { on });
+
+/** 发送通知被跳过 / 失败的原因 → 管理员看得懂的一行 */
+export function tgResultLabel(r: Pick<TgBroadcastResult, "state" | "error">) {
+  if (r.state === "sent") return "已发送";
+  if (r.state === "pending") return "等待发送";
+  if (r.state === "skipped") return `跳过：${r.error || "不符合条件"}`;
+
+  return `发送失败（${r.error || "未知原因"}）`;
 }
 
 export const getTgFeature = () => Network.post<TgFeature>("/tg/feature", {});
@@ -110,6 +190,7 @@ export const getTgRecipients = (body: {
   mode: TgRecipientMode;
   serverIds?: number[];
   userIds?: number[];
+  includeExpired?: boolean;
 }) => Network.post<TgRecipients>("/tg/admin/recipients", body);
 
 export const getTgBroadcasts = () =>

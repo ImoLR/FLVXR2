@@ -87,9 +87,12 @@ func TestCheckSendRules(t *testing.T) {
 		{"account reason before notify", acc(disabled), off, N, tgbot.SkipDisabled},
 	}
 	for _, c := range cases {
-		if got := tgbot.CheckSend(c.accs, c.p, c.pol, now); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
-		}
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			if got := tgbot.CheckSend(c.accs, c.p, c.pol, now); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 

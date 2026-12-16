@@ -2,6 +2,11 @@
 // on chosen 落地服务器 / picked by hand), text + optional image, one message
 // per Telegram user, sent one by one in the background with a per-recipient
 // result list; the last 20 sends stay listed.
+//
+// Round 2: who gets it follows ONE server rule (tgbot.CheckSend), checked in
+// the preview and again right before every single send — 已关闭通知 / 已过期
+// (unless 「也发给已过期的用户」) / 已停用 / 已删除 / 未绑定 / 已屏蔽机器人 are
+// skipped, each with its reason; totals 将发送 n · 跳过 m.
 
 import type {
   TgBroadcastLog,
@@ -53,6 +58,25 @@ const MODE_LABEL: Record<string, string> = {
 type View = "compose" | "result" | "history";
 
 function StatePill({ state, error }: { state: string; error?: string }) {
+  if (state === "skipped") {
+    return (
+      <span
+        className={`${PILL} bg-amber-500/15 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300`}
+        data-tg-skip={error}
+      >
+        跳过：{error || "不符合条件"}
+      </span>
+    );
+  }
+  if (state === "send") {
+    return (
+      <span
+        className={`${PILL} bg-sky-500/15 text-sky-700 dark:bg-sky-400/20 dark:text-sky-300`}
+      >
+        将发送
+      </span>
+    );
+  }
   if (state === "sent") {
     return (
       <span
@@ -68,7 +92,7 @@ function StatePill({ state, error }: { state: string; error?: string }) {
         className={`${PILL} bg-red-500/15 text-red-700 dark:bg-red-400/20 dark:text-red-300`}
         title={error}
       >
-        失败{error ? `：${error}` : ""}
+        发送失败{error ? `（${error}）` : ""}
       </span>
     );
   }
@@ -83,7 +107,8 @@ function StatePill({ state, error }: { state: string; error?: string }) {
 }
 
 function ResultList({ log }: { log: TgBroadcastLog }) {
-  const done = log.sent + log.failed;
+  const skipped = log.skipped ?? 0;
+  const done = log.sent + log.failed + skipped;
   const pct = log.total ? Math.round((done / log.total) * 100) : 0;
 
   return (
@@ -99,6 +124,7 @@ function ResultList({ log }: { log: TgBroadcastLog }) {
           </span>
           <span className="text-default-500">
             已发送 {log.sent} / {log.total}
+            {skipped ? ` · 跳过 ${skipped}` : ""}
             {log.failed ? ` · 失败 ${log.failed}` : ""}
           </span>
         </div>
@@ -112,17 +138,23 @@ function ResultList({ log }: { log: TgBroadcastLog }) {
           {log.hasImage ? "🖼 " : ""}
           {log.text}
         </div>
+        {log.includeExpired ? (
+          <div className="mt-1 text-[11px] text-default-400">
+            已勾选「也发给已过期的用户」
+          </div>
+        ) : null}
       </div>
       <div className="max-h-72 overflow-auto rounded-xl border border-divider">
-        {log.results.map((r) => (
+        {log.results.map((r, i) => (
           <div
-            key={r.tgUserId}
+            key={r.tgUserId || `u${i}`}
             className="flex items-center gap-2 border-b border-divider px-3 py-2 last:border-b-0"
+            data-tg-result={r.state}
           >
             <div className="w-0 min-w-0 flex-1">
               <div className="truncate text-sm">{r.users.join("、")}</div>
               <div className="truncate text-[11px] text-default-400">
-                {tgWho(r.tgUsername, r.tgName)}
+                {r.tgUserId ? tgWho(r.tgUsername, r.tgName) : "没有 Telegram"}
               </div>
             </div>
             <StatePill error={r.error} state={r.state} />
@@ -148,6 +180,8 @@ export function TgBroadcastDialog({
   const [query, setQuery] = useState("");
   const [rc, setRc] = useState<TgRecipients | null>(null);
   const [rcLoading, setRcLoading] = useState(false);
+  // 「也发给已过期的用户」 (renewal-type notices); 停用 / deleted never.
+  const [includeExpired, setIncludeExpired] = useState(false);
   const [text, setText] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [imageURL, setImageURL] = useState("");
@@ -179,12 +213,12 @@ export function TgBroadcastDialog({
     if (!isOpen) return;
     const t = window.setTimeout(() => {
       if (mode === "servers" && servers.size === 0) {
-        setRc({ targets: [], unbound: [] });
+        setRc({ targets: [], unbound: [], send: 0, skip: 0 });
 
         return;
       }
       if (mode === "manual" && picked.size === 0) {
-        setRc({ targets: [], unbound: [] });
+        setRc({ targets: [], unbound: [], send: 0, skip: 0 });
 
         return;
       }
@@ -193,6 +227,7 @@ export function TgBroadcastDialog({
         mode,
         serverIds: [...servers],
         userIds: [...picked],
+        includeExpired,
       }).then((res) => {
         setRcLoading(false);
         if (res.code === 0 && res.data) setRc(res.data);
@@ -200,7 +235,7 @@ export function TgBroadcastDialog({
     }, 250);
 
     return () => window.clearTimeout(t);
-  }, [isOpen, mode, servers, picked]);
+  }, [isOpen, mode, servers, picked, includeExpired]);
 
   // Result view: follow the running send.
   const currentLog = logs.find((l) => l.id === current) ?? null;
@@ -247,12 +282,14 @@ export function TgBroadcastDialog({
     [bound, q],
   );
   const targets = rc?.targets ?? [];
+  const sendCount = rc?.send ?? 0;
+  const skipCount = rc?.skip ?? 0;
   const accountCount = targets.reduce((n, t) => n + t.users.length, 0);
   const unboundList = mode === "manual" ? unboundAll : (rc?.unbound ?? []);
   const textLen = [...text].length;
   const canSend =
     !!dir?.enabled &&
-    targets.length > 0 &&
+    sendCount > 0 &&
     text.trim().length > 0 &&
     textLen <= MAX_TEXT &&
     !sending;
@@ -279,6 +316,7 @@ export function TgBroadcastDialog({
     form.append("mode", mode);
     form.append("serverIds", [...servers].join(","));
     form.append("userIds", [...picked].join(","));
+    form.append("includeExpired", includeExpired ? "1" : "0");
     if (image) form.append("image", image);
     setSending(true);
     const res = await sendTgBroadcast(form);
@@ -387,6 +425,11 @@ export function TgBroadcastDialog({
                     </div>
                     <span className="shrink-0 text-xs text-default-500">
                       {l.sent}/{l.total}
+                      {l.skipped ? (
+                        <span className="ml-1 text-amber-600 dark:text-amber-300">
+                          跳过 {l.skipped}
+                        </span>
+                      ) : null}
                       {l.failed ? (
                         <span className="ml-1 text-red-600 dark:text-red-300">
                           失败 {l.failed}
@@ -479,6 +522,11 @@ export function TgBroadcastDialog({
                             />
                             <span className="w-0 min-w-0 flex-1 truncate text-sm">
                               {u.name}
+                              {u.notify === false ? (
+                                <span className="ml-1.5 text-[11px] text-amber-600 dark:text-amber-300">
+                                  已关闭通知
+                                </span>
+                              ) : null}
                             </span>
                             <span className="truncate text-[11px] text-default-400">
                               {tgWho(u.tgUsername, u.tgName)}
@@ -489,22 +537,86 @@ export function TgBroadcastDialog({
                     </div>
                   </div>
                 ) : null}
+                <div className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    data-tg-include-expired
+                    aria-label="也发给已过期的用户"
+                    id="tg-include-expired"
+                    isSelected={includeExpired}
+                    size="sm"
+                    onValueChange={setIncludeExpired}
+                  />
+                  <label
+                    className="cursor-pointer"
+                    htmlFor="tg-include-expired"
+                  >
+                    也发给已过期的用户
+                    <span className="block text-[11px] text-default-400">
+                      续费提醒这类通知用；停用、已删除的账号永远不发
+                    </span>
+                  </label>
+                </div>
                 <div
                   className="text-xs text-default-600"
-                  data-tg-recipients={targets.length}
+                  data-tg-recipients={sendCount}
+                  data-tg-skips={skipCount}
                 >
                   {rcLoading ? (
                     "计算收件人…"
                   ) : (
                     <>
-                      将发给 <b>{targets.length}</b> 个 Telegram
+                      将发送 <b>{sendCount}</b> 人 · 跳过 <b>{skipCount}</b> 人
                       {accountCount > targets.length
                         ? `（${accountCount} 个账号，同一个人只收一条）`
                         : ""}
+                      <span className="block text-[11px] text-default-400">
+                        发送时每一条前面都会再检查一次（这期间被删除、停用、关闭通知的会跳过）
+                      </span>
                     </>
                   )}
                 </div>
-                {unboundList.length > 0 ? (
+                {!rcLoading &&
+                targets.length + (rc?.unbound.length ?? 0) > 0 ? (
+                  <div
+                    data-tg-recipient-list
+                    className="max-h-56 overflow-auto rounded-xl border border-divider"
+                  >
+                    {targets.map((tg) => (
+                      <div
+                        key={tg.tgUserId}
+                        className="flex items-center gap-2 border-b border-divider px-3 py-1.5 last:border-b-0"
+                      >
+                        <div className="w-0 min-w-0 flex-1">
+                          <div className="truncate text-sm">
+                            {tg.users.map((u) => u.name).join("、")}
+                          </div>
+                          <div className="truncate text-[11px] text-default-400">
+                            {tgWho(tg.tgUsername, tg.tgName)}
+                          </div>
+                        </div>
+                        <StatePill
+                          error={tg.skip}
+                          state={tg.skip ? "skipped" : "send"}
+                        />
+                      </div>
+                    ))}
+                    {(rc?.unbound ?? []).map((u) => (
+                      <div
+                        key={`u${u.id}`}
+                        className="flex items-center gap-2 border-b border-divider px-3 py-1.5 last:border-b-0"
+                      >
+                        <div className="w-0 min-w-0 flex-1">
+                          <div className="truncate text-sm">{u.name}</div>
+                          <div className="truncate text-[11px] text-default-400">
+                            没有 Telegram
+                          </div>
+                        </div>
+                        <StatePill error="未绑定" state="skipped" />
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {mode === "manual" && unboundList.length > 0 ? (
                   <div
                     className="rounded-lg bg-default-100 px-3 py-2 text-xs text-default-600"
                     data-tg-unbound={unboundList.length}
@@ -606,7 +718,8 @@ export function TgBroadcastDialog({
             confirm ? (
               <>
                 <span className="mr-auto self-center text-xs text-default-600">
-                  确定发给 {targets.length} 个 Telegram？
+                  确定发给 {sendCount} 个 Telegram？
+                  {skipCount ? `（跳过 ${skipCount} 人）` : ""}
                 </span>
                 <Button
                   size="sm"

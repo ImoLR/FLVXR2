@@ -49,6 +49,7 @@ const {
   adminPlans: AdminPlansPage,
   adminOrders: AdminOrdersPage,
   adminPayment: AdminPaymentPage,
+  tgStatus: TgStatusPage,
 } = pages;
 
 // Plan 209 idle prefetch: the login page fetches 主页 (and its chart) while
@@ -67,7 +68,9 @@ definePrefetch("after-dashboard", [
 // for a fresh /tz visit; this route covers in-app navigation to /tz).
 const ProbeApp = lazy(() => import("@/probe/probe-app"));
 
-const RESTRICTED_PATHS = ["/myhome", "/shop", "/dashboard"];
+// Plan 417 r2: /tg = 「我的状态」 (the Telegram Mini App's first page; an
+// expired account sees it too, with 已过期).
+const RESTRICTED_PATHS = ["/myhome", "/shop", "/dashboard", "/tg"];
 
 // 简化的路由保护组件 - 使用 React Router 导航避免循环
 const ProtectedRoute = ({
@@ -386,6 +389,16 @@ function App() {
           </ProtectedRoute>
         }
         path="/admin/payment"
+      />
+      {/* Plan 417 r2: 我的状态 — light page without the panel layout (the
+          Telegram Mini App opens here first; 打开完整面板 → the panel). */}
+      <Route
+        element={
+          <ProtectedRoute skipLayout={true}>
+            <TgStatusPage />
+          </ProtectedRoute>
+        }
+        path="/tg"
       />
     </Routes>
   );

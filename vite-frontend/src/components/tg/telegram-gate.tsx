@@ -31,7 +31,10 @@ type Phase =
   | { kind: "unbound"; msg: string }
   | { kind: "error"; msg: string };
 
-const ROOT_PATHS = new Set(["/", "/dashboard", "/myhome"]);
+/** Round 2: the Mini App's own first page 「我的状态」. */
+export const TG_HOME = "/tg";
+/** Root pages of the full panel: Telegram's BackButton leads to 我的状态. */
+const PANEL_ROOTS = new Set(["/dashboard", "/myhome"]);
 
 /** BackButton + colours while the panel runs inside Telegram. */
 function TelegramBridge() {
@@ -43,7 +46,8 @@ function TelegramBridge() {
     const app = tgApp();
 
     if (!app || !app.isVersionAtLeast("6.1")) return;
-    if (ROOT_PATHS.has(location.pathname)) app.BackButton.hide();
+    if (location.pathname === TG_HOME || location.pathname === "/")
+      app.BackButton.hide();
     else app.BackButton.show();
   }, [location.pathname]);
 
@@ -54,7 +58,8 @@ function TelegramBridge() {
     const onBack = () => {
       const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
 
-      if (idx > 0) navigate(-1);
+      if (PANEL_ROOTS.has(window.location.pathname)) navigate(TG_HOME);
+      else if (idx > 0) navigate(-1);
       else
         navigate(isRestricted() ? "/myhome" : "/dashboard", { replace: true });
     };
@@ -88,8 +93,18 @@ export function TelegramGate({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (a: TgWebApp, userId?: number) => {
     const res = await telegramLogin(a.initData, userId);
 
-    if (res.state === "ok") setPhase({ kind: "ready" });
-    else if (res.state === "pick")
+    if (res.state === "ok") {
+      // Round 2: opened from the menu button (/?tgapp=1) → 「我的状态」
+      // first; a deep link (/dashboard?tgapp=1 from /me) keeps its page.
+      if (window.location.pathname === "/") {
+        try {
+          sessionStorage.setItem("login_redirect", TG_HOME);
+        } catch {
+          /* ignore */
+        }
+      }
+      setPhase({ kind: "ready" });
+    } else if (res.state === "pick")
       setPhase({ kind: "pick", accounts: res.accounts });
     else if (res.state === "unbound")
       setPhase({ kind: "unbound", msg: res.msg });
