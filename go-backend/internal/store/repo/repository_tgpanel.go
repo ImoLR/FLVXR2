@@ -428,18 +428,6 @@ func (r *Repository) TGRelayPrune(before, now int64) error {
 	return r.db.Where("expires_at <= ?", now).Delete(&model.TGUserBindCode{}).Error
 }
 
-// TGUserCounts: the user's forwards and live landing nodes (bot /me).
-func (r *Repository) TGUserCounts(userID int64) (forwards int64, landings int64, err error) {
-	if r == nil || r.db == nil {
-		return 0, 0, errors.New("repository not initialized")
-	}
-	if err = r.db.Model(&model.Forward{}).Where("user_id = ?", userID).Count(&forwards).Error; err != nil {
-		return
-	}
-	err = r.db.Model(&model.LandingNode{}).Where("user_id = ? AND delete_pending = ?", userID, false).Count(&landings).Error
-	return
-}
-
 // TGUsersOnLandingServers: users with a landing node on one of the servers
 // or a forward that ends at such a node (「发送通知」 by 落地服务器).
 func (r *Repository) TGUsersOnLandingServers(serverIDs []int64) ([]int64, error) {

@@ -81,6 +81,8 @@ func (p tgPanel) UnbindTG(tgUserID int64) (int64, error) {
 	return n, err
 }
 
+// Summary: the /me numbers — plan 419: built by the same code as 我的状态
+// (tgStatusCoreOf), so the chat and the page always agree.
 func (p tgPanel) Summary(userID int64, now time.Time) (tgbot.Summary, error) {
 	u, err := p.h.repo.GetUserByID(userID)
 	if err != nil {
@@ -89,18 +91,40 @@ func (p tgPanel) Summary(userID int64, now time.Time) (tgbot.Summary, error) {
 	if u == nil {
 		return tgbot.Summary{}, errors.New("user not found")
 	}
-	fw, ln, err := p.h.repo.TGUserCounts(userID)
+	c, err := p.h.tgStatusCoreOf(u, now)
 	if err != nil {
 		return tgbot.Summary{}, err
 	}
+	return tgSummaryOf(c), nil
+}
+
+func tgServerUses(rows []tgTrafficRow) []tgbot.ServerUse {
+	out := make([]tgbot.ServerUse, 0, len(rows))
+	for _, r := range rows {
+		su := tgbot.ServerUse{Name: r.Name, Entry: r.Entry, Used: r.Used, Limit: r.Limit, Exhausted: r.Exhausted, Pool: r.PoolName, PoolPaused: r.PoolPaused}
+		for _, n := range r.Nodes {
+			su.Nodes = append(su.Nodes, tgbot.NodeUse{Name: n.Name, Used: n.Used, Limit: n.Limit})
+		}
+		out = append(out, su)
+	}
+	return out
+}
+
+func tgSummaryOf(c tgStatusCore) tgbot.Summary {
+	u := c.User
 	return tgbot.Summary{
-		Account:   tgbot.Account{UserID: u.ID, Name: u.User, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime},
-		FlowGB:    u.Flow,
-		UsedBytes: u.InFlow + u.OutFlow,
-		ResetDay:  int(u.FlowResetTime),
-		Forwards:  fw,
-		Landings:  ln,
-	}, nil
+		Account:        tgbot.Account{UserID: u.ID, Name: u.Name, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime},
+		FlowGB:         u.FlowGB,
+		UsedBytes:      u.InFlow + u.OutFlow,
+		InBytes:        u.InFlow,
+		OutBytes:       u.OutFlow,
+		ResetDay:       u.ResetDay,
+		NextReset:      c.Traffic.NextReset,
+		Forwards:       int64(c.Forwards.Total),
+		Landings:       int64(c.Landings.Total),
+		Entries:        tgServerUses(c.Traffic.Entries),
+		LandingServers: tgServerUses(c.Traffic.Landings),
+	}
 }
 
 func (p tgPanel) Subscriptions(userID int64, origin string) ([]tgbot.Sub, bool, error) {
