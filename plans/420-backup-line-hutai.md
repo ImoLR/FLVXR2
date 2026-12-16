@@ -45,3 +45,8 @@ IPv4 port map (same port → 10.3.100.20) stays as it is, so the port number mus
   (41: 「🇹🇼 备用线路 · 沪台 · Leikwanhost 沪台IPLC」, 44: 「🇹🇼 备用线路 · 沪台」); all other nodes byte-identical.
 - 798/835/842/844, landing nodes 263/264/279/280/287/289, grants, other users: unchanged. TCS Core PID unchanged.
 - Run dir, rollback (`rollback.py`, dry-run default), DB backup: `/root/flvx-workers/runs/backup-line-hutai-1217/`.
+
+## Follow-up (coordinator, 2026-12-17 00:48–01:06 TW)
+- [x] User option A: IPv4 BGP + IPv6 电信 as two named entries. fwd 852/853 renamed 「备用线路 · 沪台 IPv4 BGP」; new fwd 854 (umrrr t79 :44844) / 855 (khalilgao t78 :29246) 「备用线路 · 沪台 IPv6 电信」 → TCS 297/298, sub entry `48|leikwan-hutai-ct.imgamer.top` after the IPv4 item (subs 41/44). Shadowrocket gets the current IPv6 literal (plan 302 rule; user: leave as is).
+- [x] e2e all 4 entries exit 123.204.13.46 (TCS), 3 MB OK. rollback.py also deletes 854/855.
+- [x] TG notice sent from the user's account (newbox104 session): umrrr 「yan xiao」 msg 28428, khalilgao 「Khaili Gao」 msg 28430 (01:05–01:06 TW); fac-tg-watch active again.
