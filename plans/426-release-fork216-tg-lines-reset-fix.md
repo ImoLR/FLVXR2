@@ -19,14 +19,14 @@ fork.214 + fork.215 were taken by plan 422 + hotfix 424, so this ships as **3.0.
 - [x] Push branch, CI Build Check green
 - [x] Prod-copy check (unshare -n, fork.215 vs fork.216 on copies of prod DB): subs identical, API views identical except 419 TG endpoints, schema diff none
 - [x] 425 dry run on prod copy: who the next 00:00:05 run would / would not reset; nothing changes on swap
-- [ ] Tag `3.0.27-fork.216`, Images + release green, assets = fork.215 set, PINNED/REPO ok
-- [ ] Prod backup + rollback dir pre-fork216-* (→ fork.215), prune to one per kind
-- [ ] Swap (compose image sed + .env FLUX_VERSION only)
-- [ ] Panel check: 5 busiest forwards diagnose before = after, agents online, states identical, subs via CF byte-identical (last_pull restored), logs 15 min 0 panic, pages load
-- [ ] Reality handshake counters (422) still arriving
-- [ ] TG /tg/lines as owner via web route, prod screenshot 390 px → /root/mmwx-preview/tg-status-419/prod/ + gallery link
-- [ ] 419 / 425 plan release items ticked; RELEASE-LEDGER row; memories updated
-- [ ] Plan marked complete
+- [x] Tag `3.0.27-fork.216`, Images + release green, assets = fork.215 set, PINNED/REPO ok
+- [x] Prod backup + rollback dir pre-fork216-* (→ fork.215), prune to one per kind
+- [x] Swap (compose image sed + .env FLUX_VERSION only)
+- [x] Panel check: 5 busiest forwards diagnose before = after, agents online, states identical, subs via CF byte-identical (last_pull restored), logs 15 min 0 panic, pages load
+- [x] Reality handshake counters (422) still arriving
+- [x] TG /tg/lines as owner via web route, prod screenshot 390 px → /root/mmwx-preview/tg-status-419/prod/ + gallery link
+- [x] 419 / 425 plan release items ticked; RELEASE-LEDGER row; memories updated
+- [x] Plan marked complete
 
 ## Results (round 2, 12-18 ~04:40 TW)
 - Gates on merged tree: go vet 0; SQLite all packages ok except two flakes that pass alone:
@@ -40,3 +40,20 @@ fork.214 + fork.215 were taken by plan 422 + hotfix 424, so this ships as **3.0.
 - 425 dry run: old rule skipped 49 arxiv (11-23), 80 ns-pccly (12-17), 93 ns-halifa (12-06), 96 usb (12-12);
   next run 12-19 00:00:05 TW: nobody skipped (due: 3 aminuouz2246885). 425 has no backfill: the reset job runs
   only on the daily 00:00:05 timer, never at startup, so the swap resets nobody.
+
+## Release + deploy (12-18 TW)
+- Tag `3.0.27-fork.216` → beb348dd (04:33 TW); CI Build Check 50151268541 + Build and Push Images 50151291129 green;
+  release Latest, 10 assets (same set as fork.215), PINNED_VERSION / compose images = fork.216.
+- `flvx-w-*`: only this worker running before tag and swap.
+- Swap 04:51:14–04:51:22 TW (compose image sed + .env FLUX_VERSION; oldpanel mount untouched); backend healthy,
+  version.json 3.0.27-fork.216. Rollback `/opt/flvx-svc/rollback/pre-fork216-20261217T205114Z/rollback.sh` (→ fork.215,
+  validated DB copy + local image tags); prune-backups → pre-fork215 dir + fork.214 images removed (one per kind).
+- Panel check: agents 33/35 online before = after (火山广州 / 火山上海 offline as before); node / landing node / forward
+  states identical; landing server revision +2 on Tcscloud Seednet + Boil Hinet 马年 at restart (same as the fork.215
+  swap; Core PID unchanged on both); 5 busiest forwards diagnose 3/3 before = after (#90 26.5→26.7 ms, #717 27.8→27.8,
+  #835 45.0→45.3, #156 31.1→31.1, #798 44.5→45.9); subs via CF 195/195 byte-identical, last_pull restored on 15 subs;
+  logs 15 min: 0 panic, only one shared-sync reset (server 7, recovered 16 s) + the mmwx helper's daily probe message
+  (code unchanged); 主页 / 用户 / 我的节点 / 监控 load for imolr + umrrr (pc + 390 px), no page errors;
+  Reality handshake billed sum 231.0 M → 248.3 M → 260.9 M (still arriving).
+- TG /tg/lines as the owner (signed initData, web route, no bot message): /root/mmwx-preview/tg-status-419/prod/lines-imolr.png,
+  linked at the top of :8791/tg-status-419/.

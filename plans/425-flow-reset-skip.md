@@ -53,3 +53,6 @@ local day, from 00:00 up to the job time)**:
 - Merges cleanly onto `3.0.27-fork.214` and onto `feature/3.0.27-419-tg-status-redesign`
   (`git merge-tree`); the only caller of `ResetUserMonthlyFlow` is jobs.go in both.
 - Release: none from this branch; ships in fork.215 = fork.214 + 419 + 425.
+
+## Release
+- [x] RELEASED in **3.0.27-fork.216** (12-18 04:51 TW, plan 426, panel only). No backfill: users skipped earlier (49 arxiv 11-23, 80 ns-pccly 12-17, 93 ns-halifa 12-06, 96 usb 12-12) reset again on their next reset day unless the owner resets them by hand.
