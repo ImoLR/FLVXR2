@@ -337,10 +337,18 @@ func keyboard(rows [][]Button) interface{} {
 // SendMessage sends plain text (no parse mode: names stay literal) and
 // returns the message id.
 func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, buttons [][]Button) (int64, error) {
+	return c.sendMessage(ctx, chatID, text, "", buttons)
+}
+
+// sendMessage: parseMode "" = plain text, "HTML" = Telegram's HTML subset.
+func (c *Client) sendMessage(ctx context.Context, chatID int64, text, parseMode string, buttons [][]Button) (int64, error) {
 	params := map[string]interface{}{
 		"chat_id":                  chatID,
 		"text":                     text,
 		"disable_web_page_preview": true,
+	}
+	if parseMode != "" {
+		params["parse_mode"] = parseMode
 	}
 	if len(buttons) > 0 {
 		params["reply_markup"] = keyboard(buttons)
@@ -355,12 +363,19 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, but
 // EditMessage replaces a message's text and buttons (nil = remove them). A
 // "message is not modified" refusal counts as success.
 func (c *Client) EditMessage(ctx context.Context, chatID, messageID int64, text string, buttons [][]Button) error {
+	return c.editMessage(ctx, chatID, messageID, text, "", buttons)
+}
+
+func (c *Client) editMessage(ctx context.Context, chatID, messageID int64, text, parseMode string, buttons [][]Button) error {
 	params := map[string]interface{}{
 		"chat_id":                  chatID,
 		"message_id":               messageID,
 		"text":                     text,
 		"disable_web_page_preview": true,
 		"reply_markup":             keyboard(buttons),
+	}
+	if parseMode != "" {
+		params["parse_mode"] = parseMode
 	}
 	err := c.call(ctx, "editMessageText", params, nil)
 	var ae *APIError

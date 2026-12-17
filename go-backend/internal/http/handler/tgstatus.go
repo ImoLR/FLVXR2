@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go-backend/internal/http/response"
+	"go-backend/internal/store/model"
 )
 
 type tgStatusUser struct {
@@ -50,6 +51,7 @@ type tgStatusAdmin struct {
 
 type tgStatusView struct {
 	User       tgStatusUser   `json:"user"`
+	Traffic    tgTraffic      `json:"traffic"` // plan 419
 	SubEnabled bool           `json:"subEnabled"`
 	Subs       []tgStatusSub  `json:"subs"`
 	Forwards   tgForwardCount `json:"forwards"`
@@ -73,6 +75,60 @@ type tgLandingCount struct {
 	Disabled int `json:"disabled"`
 }
 
+// tgStatusCore is what 我的状态 (/tg) and the bot's /me share: account,
+// 流量 (总 / 入口 / 落地 → 节点) and the forward / landing node counts. One
+// builder, so the page and the chat always show the same numbers.
+type tgStatusCore struct {
+	User     tgStatusUser
+	Traffic  tgTraffic
+	Forwards tgForwardCount
+	Landings tgLandingCount
+}
+
+func (h *Handler) tgStatusCoreOf(u *model.User, now time.Time) (tgStatusCore, error) {
+	c := tgStatusCore{User: tgStatusUser{ID: u.ID, Name: u.User, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime,
+		Expired: u.ExpTime > 0 && u.ExpTime <= now.UnixMilli(), FlowGB: u.Flow, InFlow: u.InFlow, OutFlow: u.OutFlow,
+		ResetDay: int(u.FlowResetTime)}}
+	fc, err := h.repo.TGForwardCounts(u.ID)
+	if err != nil {
+		return c, err
+	}
+	c.Forwards = tgForwardCount{Total: fc.Total, Running: fc.Running, Offline: fc.Offline, Paused: fc.Paused, Abnormal: fc.Abnormal}
+	// Landing nodes: the same online rule as the 落地 page (its monitor
+	// snapshot of the user's own servers and nodes; nothing is probed). An
+	// admin's own nodes may sit on any server: read the admin scope and keep
+	// only his nodes (his 我的节点), never other users'.
+	admin := u.RoleID == 0
+	data, err := h.repo.LandingMonitorSnapshot(u.ID, admin, now)
+	if err != nil {
+		data = nil
+	} else {
+		if admin {
+			own := make([]model.LandingNode, 0, 8)
+			for _, n := range data.Nodes {
+				if n.UserID == u.ID {
+					own = append(own, n)
+				}
+			}
+			data.Nodes = own
+		}
+		view := buildLandingMonitorView(data, false, h.landingRateTracker(), now, h.sharedHealth())
+		for _, s := range view.Servers {
+			c.Landings.Total += s.NodeCount
+			c.Landings.Disabled += s.NodeCount - s.ActiveNodeCount
+			if s.Online && s.Status == "active" {
+				c.Landings.Online += s.ActiveNodeCount
+			} else {
+				c.Landings.Offline += s.ActiveNodeCount
+			}
+		}
+	}
+	if c.Traffic, err = h.tgTrafficOf(u.ID, data, now); err != nil {
+		return c, err
+	}
+	return c, nil
+}
+
 // tgStatus: POST (or GET) /api/v1/tg/status — the caller's own account.
 func (h *Handler) tgStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost && r.Method != http.MethodGet {
@@ -94,12 +150,12 @@ func (h *Handler) tgStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	v := tgStatusView{
-		User: tgStatusUser{ID: u.ID, Name: u.User, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime,
-			Expired: u.ExpTime > 0 && u.ExpTime <= now.UnixMilli(), FlowGB: u.Flow, InFlow: u.InFlow, OutFlow: u.OutFlow,
-			ResetDay: int(u.FlowResetTime)},
-		Subs: []tgStatusSub{},
+	core, err := h.tgStatusCoreOf(u, now)
+	if err != nil {
+		response.WriteJSON(w, response.Err(-2, "读取状态失败"))
+		return
 	}
+	v := tgStatusView{User: core.User, Traffic: core.Traffic, Forwards: core.Forwards, Landings: core.Landings, Subs: []tgStatusSub{}}
 	if v.SubEnabled = h.subLinkEnabled(); v.SubEnabled {
 		subs, err := h.repo.ListSubscriptions(u.ID)
 		if err != nil {
@@ -108,26 +164,6 @@ func (h *Handler) tgStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, s := range subs {
 			v.Subs = append(v.Subs, tgStatusSub{ID: s.ID, Name: s.Name, Token: s.Token, Format: s.Format})
-		}
-	}
-	fc, err := h.repo.TGForwardCounts(u.ID)
-	if err != nil {
-		response.WriteJSON(w, response.Err(-2, "读取转发失败"))
-		return
-	}
-	v.Forwards = tgForwardCount{Total: fc.Total, Running: fc.Running, Offline: fc.Offline, Paused: fc.Paused, Abnormal: fc.Abnormal}
-	// Landing nodes: the same online rule as the 落地 page (its monitor
-	// snapshot of the user's own servers; nothing is probed).
-	if data, err := h.repo.LandingMonitorSnapshot(u.ID, false, now); err == nil {
-		view := buildLandingMonitorView(data, false, h.landingRateTracker(), now, h.sharedHealth())
-		for _, s := range view.Servers {
-			v.Landings.Total += s.NodeCount
-			v.Landings.Disabled += s.NodeCount - s.ActiveNodeCount
-			if s.Online && s.Status == "active" {
-				v.Landings.Online += s.ActiveNodeCount
-			} else {
-				v.Landings.Offline += s.ActiveNodeCount
-			}
 		}
 	}
 	mgr := h.tgBot()

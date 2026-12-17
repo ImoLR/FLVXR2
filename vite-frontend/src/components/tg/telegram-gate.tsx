@@ -5,15 +5,25 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ChevronRight, History as HistoryIcon } from "lucide-react";
 
 import { Button } from "@/shadcn-bridge/heroui/button";
+import { Card } from "@/shadcn-bridge/heroui/card";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
+import {
+  Avatar,
+  CARD_CLASS,
+  Tag,
+  accountState,
+  expiryInfo,
+} from "@/components/tg/tg-ui";
 import { useThemeContext } from "@/themes/context";
 import { setTelegramColorScheme } from "@/themes/registry";
 import { isRestricted } from "@/utils/session";
 import {
   cleanLaunchHash,
   installTelegramBehaviour,
+  isMenuLaunch,
   lastPickedUserId,
   loadTelegramScript,
   syncTelegramColors,
@@ -33,6 +43,8 @@ type Phase =
 
 /** Round 2: the Mini App's own first page 「我的状态」. */
 export const TG_HOME = "/tg";
+/** Round 3: the Mini App's own pages (no BackButton; the tab bar switches). */
+const TG_ROOTS = new Set(["/", TG_HOME, "/tg/lines"]);
 /** Root pages of the full panel: Telegram's BackButton leads to 我的状态. */
 const PANEL_ROOTS = new Set(["/dashboard", "/myhome"]);
 
@@ -46,8 +58,7 @@ function TelegramBridge() {
     const app = tgApp();
 
     if (!app || !app.isVersionAtLeast("6.1")) return;
-    if (location.pathname === TG_HOME || location.pathname === "/")
-      app.BackButton.hide();
+    if (TG_ROOTS.has(location.pathname)) app.BackButton.hide();
     else app.BackButton.show();
   }, [location.pathname]);
 
@@ -132,7 +143,14 @@ export function TelegramGate({ children }: { children: React.ReactNode }) {
     }
     installTelegramBehaviour(a, setTelegramColorScheme);
     cleanLaunchHash();
-    await login(a, takePickRequest() ? undefined : lastPickedUserId());
+    // Plan 419: opened from the menu button / 「📱 打开面板」 (/?tgapp=1) or
+    // 「切换账号」 → no remembered account is sent, so several linked
+    // accounts always get the picker (one account still logs in directly).
+    // Deep links (/tg, /dashboard from /me) and in-app reloads keep the
+    // last pick.
+    const pick = takePickRequest() || isMenuLaunch();
+
+    await login(a, pick ? undefined : lastPickedUserId());
   }, [login]);
 
   useEffect(() => {
@@ -158,46 +176,85 @@ export function TelegramGate({ children }: { children: React.ReactNode }) {
   }
 
   if (phase.kind === "pick") {
+    // Plan 419: the last used account first, tagged 「上次使用」.
+    const last = lastPickedUserId();
+    const accounts = [...phase.accounts].sort(
+      (a, b) => Number(b.userId === last) - Number(a.userId === last),
+    );
+
     return (
-      <Shell>
-        <h1 className="text-lg font-semibold">选择账号</h1>
-        <p className="mt-1 text-sm text-default-500">
-          这个 Telegram 绑定了 {phase.accounts.length} 个面板账号
-        </p>
-        <div className="mt-5 flex flex-col gap-2">
-          {phase.accounts.map((acc) => (
-            <button
-              key={acc.userId}
-              className="flex items-center justify-between rounded-xl border border-default-200 bg-content1 px-4 py-3 text-left transition-colors hover:bg-default-100 disabled:opacity-60"
-              data-tg-account={acc.userId}
-              disabled={phase.busy !== undefined}
-              type="button"
-              onClick={() => {
-                if (!app) return;
-                setPhase({ ...phase, busy: acc.userId });
-                void login(app, acc.userId);
-              }}
-            >
-              <span className="min-w-0">
-                <span className="block truncate text-base font-medium">
-                  {acc.name}
-                </span>
-                <span className="text-xs text-default-500">
-                  {acc.roleId === 0 ? "管理员" : "用户"}
-                  {acc.status === 0 ? " · 已停用" : ""}
-                </span>
-              </span>
-              {phase.busy === acc.userId ? (
-                <Spinner size="sm" />
-              ) : (
-                <span aria-hidden className="text-default-400">
-                  ›
-                </span>
-              )}
-            </button>
-          ))}
+      <div className="min-h-screen bg-background px-4 pb-8 pt-8 text-foreground">
+        <div data-tg-picker className="mx-auto w-full max-w-sm">
+          <div className="text-center">
+            <h1 className="text-xl font-semibold">选择账号</h1>
+            <div className="mt-2 flex justify-center">
+              <Tag tone="violet">
+                这个 Telegram 绑定了 {phase.accounts.length} 个面板账号
+              </Tag>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-col gap-2.5">
+            {accounts.map((acc) => {
+              const st = accountState(acc.status, acc.expTime ?? 0);
+              const exp = expiryInfo(acc.expTime ?? 0);
+              const isLast = acc.userId === last;
+
+              return (
+                <Card
+                  key={acc.userId}
+                  className={`${CARD_CLASS} ${isLast ? "ring-2 ring-teal-400/60 dark:ring-teal-400/40" : ""}`}
+                >
+                  <button
+                    className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-default-100/60 disabled:opacity-60"
+                    data-tg-account={acc.userId}
+                    disabled={phase.busy !== undefined}
+                    type="button"
+                    onClick={() => {
+                      if (!app) return;
+                      setPhase({ ...phase, busy: acc.userId });
+                      void login(app, acc.userId);
+                    }}
+                  >
+                    <Avatar id={acc.userId} name={acc.name} size={40} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-semibold">
+                        {acc.name}
+                      </span>
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        <Tag tone={acc.roleId === 0 ? "blue" : "teal"}>
+                          {acc.roleId === 0 ? "管理员" : "用户"}
+                        </Tag>
+                        {exp.expired && acc.status !== 0 ? null : (
+                          <Tag tone={st.tone}>{st.text}</Tag>
+                        )}
+                        {exp.warn && acc.status !== 0 ? (
+                          <Tag tone={exp.tone}>{exp.text}</Tag>
+                        ) : null}
+                        {isLast ? (
+                          <Tag icon={<HistoryIcon />} tone="amber">
+                            上次使用
+                          </Tag>
+                        ) : null}
+                      </span>
+                    </span>
+                    {phase.busy === acc.userId ? (
+                      <Spinner size="sm" />
+                    ) : (
+                      <ChevronRight
+                        aria-hidden
+                        className="h-5 w-5 shrink-0 text-teal-600 dark:text-teal-400"
+                      />
+                    )}
+                  </button>
+                </Card>
+              );
+            })}
+          </div>
+          <p className="mt-4 text-center text-xs text-default-500">
+            从菜单「打开面板」进来都会先选账号；进去以后也可以在「我的状态」右上角切换。
+          </p>
         </div>
-      </Shell>
+      </div>
     );
   }
 

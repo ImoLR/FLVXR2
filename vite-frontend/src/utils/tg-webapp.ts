@@ -65,6 +65,10 @@ declare global {
 }
 
 let tgMode: boolean | null = null;
+// Plan 419: this page load IS a launch by Telegram (its launch hash was in
+// the address at boot) — not an in-app reload — and the path it opened.
+let launchedNow = false;
+let launchPath = "";
 
 /** Called first thing at boot: remembers (for this Mini App session) that
  * the page was launched by Telegram. */
@@ -75,6 +79,8 @@ export function captureTelegramLaunch(): boolean {
     if (hash.includes("tgWebAppData=")) {
       sessionStorage.setItem(TG_FLAG, "1");
       sessionStorage.setItem(TG_LAUNCH, hash.slice(1));
+      launchedNow = true;
+      launchPath = window.location.pathname;
     }
     tgMode = sessionStorage.getItem(TG_FLAG) === "1";
   } catch {
@@ -82,6 +88,17 @@ export function captureTelegramLaunch(): boolean {
   }
 
   return tgMode;
+}
+
+/**
+ * Plan 419: opened right now from the chat menu button / 「📱 打开面板」
+ * (`/?tgapp=1`) — with several linked accounts that always shows the
+ * account picker. Deep links into a page (`/tg?tgapp=1`,
+ * `/dashboard?tgapp=1` from /me) and in-app reloads (no launch hash) keep
+ * the last pick.
+ */
+export function isMenuLaunch(): boolean {
+  return launchedNow && (launchPath === "/" || launchPath === "");
 }
 
 export function isTelegramMode(): boolean {
@@ -269,6 +286,8 @@ export interface TgAccount {
   name: string;
   roleId: number;
   status: number;
+  /** plan 419: ms, 0 = 永久 (absent on older panels) */
+  expTime?: number;
 }
 
 export type TgLoginResult =

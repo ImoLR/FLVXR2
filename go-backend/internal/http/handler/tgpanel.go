@@ -81,6 +81,8 @@ func (p tgPanel) UnbindTG(tgUserID int64) (int64, error) {
 	return n, err
 }
 
+// Summary: the /me numbers — round 3: the short block only needs the user
+// row (same in + out total as 我的状态), no traffic builder per message.
 func (p tgPanel) Summary(userID int64, now time.Time) (tgbot.Summary, error) {
 	u, err := p.h.repo.GetUserByID(userID)
 	if err != nil {
@@ -89,18 +91,16 @@ func (p tgPanel) Summary(userID int64, now time.Time) (tgbot.Summary, error) {
 	if u == nil {
 		return tgbot.Summary{}, errors.New("user not found")
 	}
-	fw, ln, err := p.h.repo.TGUserCounts(userID)
-	if err != nil {
-		return tgbot.Summary{}, err
-	}
+	return tgSummaryOf(u), nil
+}
+
+func tgSummaryOf(u *model.User) tgbot.Summary {
 	return tgbot.Summary{
+		// u.User = the login name (u.Name is the admin's 用户备注: never shown).
 		Account:   tgbot.Account{UserID: u.ID, Name: u.User, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime},
 		FlowGB:    u.Flow,
 		UsedBytes: u.InFlow + u.OutFlow,
-		ResetDay:  int(u.FlowResetTime),
-		Forwards:  fw,
-		Landings:  ln,
-	}, nil
+	}
 }
 
 func (p tgPanel) Subscriptions(userID int64, origin string) ([]tgbot.Sub, bool, error) {
@@ -199,10 +199,11 @@ func oneLineCap(s string, max int) string {
 // ─── Mini App login ──────────────────────────────────────────────────
 
 type tgAccountView struct {
-	UserID int64  `json:"userId"`
-	Name   string `json:"name"`
-	RoleID int    `json:"roleId"`
-	Status int    `json:"status"`
+	UserID  int64  `json:"userId"`
+	Name    string `json:"name"`
+	RoleID  int    `json:"roleId"`
+	Status  int    `json:"status"`
+	ExpTime int64  `json:"expTime"` // plan 419: the picker shows 已过期 / 快到期
 }
 
 // tgWebAppLogin: POST /api/v1/tg/webapp/login {initData, userId?}. The
@@ -254,7 +255,7 @@ func (h *Handler) tgWebAppLogin(w http.ResponseWriter, r *http.Request) {
 	accounts := make([]tgAccountView, 0, len(links))
 	var pick *repo.TGLinkedUser
 	for i := range links {
-		accounts = append(accounts, tgAccountView{UserID: links[i].UserID, Name: links[i].Name, RoleID: links[i].RoleID, Status: links[i].Status})
+		accounts = append(accounts, tgAccountView{UserID: links[i].UserID, Name: links[i].Name, RoleID: links[i].RoleID, Status: links[i].Status, ExpTime: links[i].ExpTime})
 		if req.UserID > 0 && links[i].UserID == req.UserID {
 			pick = &links[i]
 		}
@@ -977,6 +978,8 @@ func (h *Handler) registerTelegramPanel(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/tg/link/unbind", h.tgLinkUnbind)
 	mux.HandleFunc("/api/v1/tg/notify", h.tgNotify)
 	mux.HandleFunc("/api/v1/tg/status", h.tgStatus)
+	mux.HandleFunc("/api/v1/tg/lines", h.tgLines)
+	mux.HandleFunc("/api/v1/tg/lines/diagnose", h.tgLineDiagnose)
 	mux.HandleFunc("/api/v1/config/tgbot/webapp", h.tgAdminWebApp)
 	mux.HandleFunc("/api/v1/tg/admin/directory", h.tgAdminDirectory)
 	mux.HandleFunc("/api/v1/tg/admin/recipients", h.tgAdminRecipients)

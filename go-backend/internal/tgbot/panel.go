@@ -10,13 +10,10 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"go-backend/internal/renewal"
 )
 
 // Panel is what the bot needs from the panel (the handler implements it).
@@ -65,14 +62,12 @@ type Account struct {
 	ExpTime int64 // ms, 0 = 永久
 }
 
-// Summary is what /me shows for one account.
+// Summary is what /me shows for one account. Round 3: only the short block
+// (state + 到期 + 总流量 used / total); the details are on the Mini App pages.
 type Summary struct {
 	Account
 	FlowGB    int64 // 99999 = 无限制
-	UsedBytes int64
-	ResetDay  int // day of month, 0 = 不归零
-	Forwards  int64
-	Landings  int64
+	UsedBytes int64 // in + out, the number 我的状态 shows
 }
 
 // Sub is one subscription link.
@@ -99,25 +94,39 @@ const (
 	broadcastMaxWait = 60 * time.Second // longest 429 retry_after honoured
 )
 
-// Texts (简体).
+// Texts (简体). Plan 419: the user-facing ones are parse_mode=HTML (icon +
+// bold title, short); the admin-side refusals stay plain.
 const (
-	TextUnbound      = "把管理员给你的授权码直接发过来，或者点管理员给的绑定链接"
-	TextBadCode      = "授权码不对或已过期，请核对后再发，或找管理员重新要一个"
-	TextTooManyTries = "尝试太多，10 分钟后再试"
-	TextCodeFormat   = "授权码是 8 位字母和数字，例如 ABCD-2345，直接发给我就行"
-	TextTooMany      = "消息太多了，请稍后再发"
-	TextNoAdmin      = "管理员暂时收不到消息，请直接联系管理员"
-	TextBindError    = "绑定失败，请稍后再试"
+	TextUnbound      = "🔑 <b>还没有绑定面板账号</b>\n把管理员给你的 <b>授权码</b> 直接发过来，或者点管理员给的绑定链接。"
+	TextBadCode      = "❌ <b>授权码不对或已过期</b>\n请核对后再发，或找管理员重新要一个。"
+	TextTooManyTries = "⏳ <b>尝试太多</b>\n10 分钟后再试。"
+	TextCodeFormat   = "🔑 授权码是 <b>8 位字母和数字</b>，例如 <code>ABCD-2345</code>，直接发给我就行。"
+	TextTooMany      = "⏳ <b>消息太多了</b>，请稍后再发。"
+	TextNoAdmin      = "⚠️ <b>管理员暂时收不到消息</b>\n请直接联系管理员。"
+	TextBindError    = "⚠️ <b>绑定失败</b>，请稍后再试。"
+	TextSetFailed    = "⚠️ <b>设置失败</b>，请稍后再试。"
+	TextReadFailed   = "⚠️ <b>暂时读不到</b>，请稍后再试。"
+	TextNotifyUsage  = "🔔 用法：<code>/notify on</code> 开启 · <code>/notify off</code> 关闭 · <code>/notify</code> 查看"
+	TextSubOff       = "📎 <b>订阅功能已关闭</b>"
+	TextUnbindDone   = "✅ <b>已解除绑定</b>\n以后要用请找管理员重新要授权码。"
+	TextUnbindCancel = "↩️ <b>已取消</b>，绑定不变。"
 	// Admin side: a reply to a relayed message that may not go out.
 	TextReplyGone     = "该用户已删除或已解绑，未发送"
 	TextReplyDisabled = "该用户已停用，未发送"
 )
 
-// Buttons of /me (and the status page path of the Mini App).
+// Inline buttons (plan 419: with icons) and the Mini App paths. The chat
+// menu button keeps MenuText. Round 3: the short /start, /me and welcome end
+// with 📊 流量与订阅 (→ 我的状态) · 🛰 线路状态 (→ the new page) · 📎 订阅
+// (= /sub here) · 📱 完整面板.
 const (
-	StatusButtonText = "我的状态"
-	FullButtonText   = "打开完整面板"
+	OpenButtonText   = "📱 打开面板"
+	StatusButtonText = "📊 流量与订阅"
+	LinesButtonText  = "🛰 线路状态"
+	FullButtonText   = "📱 完整面板"
+	SubButtonText    = "📎 订阅"
 	StatusPath       = "/tg"
+	LinesPath        = "/tg/lines"
 	FullPath         = "/dashboard"
 )
 
@@ -137,6 +146,10 @@ const (
 	cbCancel    = "tgp:cancel"
 	cbNotifyOn  = "tgp:notify:on"
 	cbNotifyOff = "tgp:notify:off"
+	// plan 419: the quick buttons under /start, the welcome and /me.
+	cbMe     = "tgp:me"
+	cbSub    = "tgp:sub"
+	cbNotify = "tgp:notify"
 )
 
 func truncRunes(s string, n int) string {
@@ -158,7 +171,7 @@ func (m *Manager) panelOn() bool {
 	return m.panelOnLocked()
 }
 
-// openButton: the inline 「打开面板」 Mini App button.
+// openButton: the inline 「📱 打开面板」 Mini App button.
 func (m *Manager) openButton() [][]Button {
 	m.mu.Lock()
 	u := m.webapp.URL
@@ -166,19 +179,25 @@ func (m *Manager) openButton() [][]Button {
 	if u == "" {
 		return nil
 	}
-	return [][]Button{{{Text: MenuText, WebApp: &WebAppInfo{URL: u}}}}
+	return [][]Button{{{Text: OpenButtonText, WebApp: &WebAppInfo{URL: u}}}}
 }
 
-// meButtons: 「我的状态」 + 「打开完整面板」 (both open the Mini App).
-func (m *Manager) meButtons() [][]Button {
+// mainButtons (round 3): 「📊 流量与订阅 · 🛰 线路状态」 (Mini App pages)
+// and 「📎 订阅 · 📱 完整面板」 under /start, /me and the welcome. Without a
+// usable Mini App URL: 「📱 打开面板」 + 📎 订阅.
+func (m *Manager) mainButtons() [][]Button {
 	m.mu.Lock()
 	w := m.webapp
 	m.mu.Unlock()
-	st, full := w.PathURL(StatusPath), w.PathURL(FullPath)
-	if st == "" || full == "" {
-		return m.openButton()
+	sub := Button{Text: SubButtonText, Data: cbSub}
+	st, lines, full := w.PathURL(StatusPath), w.PathURL(LinesPath), w.PathURL(FullPath)
+	if st == "" || lines == "" || full == "" {
+		return append(m.openButton(), []Button{sub})
 	}
-	return [][]Button{{{Text: StatusButtonText, WebApp: &WebAppInfo{URL: st}}, {Text: FullButtonText, WebApp: &WebAppInfo{URL: full}}}}
+	return [][]Button{
+		{{Text: StatusButtonText, WebApp: &WebAppInfo{URL: st}}, {Text: LinesButtonText, WebApp: &WebAppInfo{URL: lines}}},
+		{sub, {Text: FullButtonText, WebApp: &WebAppInfo{URL: full}}},
+	}
 }
 
 // noticeAllowed: at most one notice of kind per chat per every.
@@ -317,10 +336,13 @@ func parseCommand(text, botUsername string) (cmd, arg string, isCmd, forOther bo
 	return strings.ToLower(c), arg, true, false
 }
 
+// reply sends a user-facing panel message: parse_mode=HTML (every dynamic
+// value escaped by the text builders), visible length capped, plain-text
+// fallback when Telegram refuses the markup.
 func (m *Manager) reply(ctx context.Context, client *Client, chat int64, text string, buttons [][]Button) (int64, error) {
 	cctx, cancel := context.WithTimeout(ctx, m.opt.CallTimeout)
 	defer cancel()
-	id, err := client.SendMessage(cctx, chat, text, buttons)
+	id, err := client.SendHTML(cctx, chat, CapHTML(text, maxMessageRunes), buttons)
 	if err != nil {
 		m.noteErr("reply", err)
 		return 0, err
@@ -335,6 +357,15 @@ func accountNames(accs []Account) string {
 	names := make([]string, 0, len(accs))
 	for _, a := range accs {
 		names = append(names, oneLine(a.Name, 40))
+	}
+	return strings.Join(names, "、")
+}
+
+// accountNamesHTML: the names escaped and bold, 「、」 between.
+func accountNamesHTML(accs []Account) string {
+	names := make([]string, 0, len(accs))
+	for _, a := range accs {
+		names = append(names, Bold(EscLine(a.Name, 40)))
 	}
 	return strings.Join(names, "、")
 }
@@ -445,7 +476,7 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 	}
 	switch cmd {
 	case "start":
-		_, _ = m.reply(ctx, client, msg.Chat.ID, StartText(accs), m.openButton())
+		_, _ = m.reply(ctx, client, msg.Chat.ID, StartText(m.shortBody(accs, now)), m.mainButtons())
 	case "me":
 		m.sendMe(ctx, client, msg.Chat.ID, accs, now)
 	case "sub":
@@ -453,7 +484,7 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 	case "notify":
 		m.handleNotify(ctx, client, msg.Chat.ID, msg.From.ID, arg, now)
 	case "unbind":
-		_, _ = m.reply(ctx, client, msg.Chat.ID, UnbindAskText(accs), [][]Button{{{Text: "确定解除", Data: cbUnbind}, {Text: "取消", Data: cbCancel}}})
+		_, _ = m.reply(ctx, client, msg.Chat.ID, UnbindAskText(accs), [][]Button{{{Text: "🔓 确定解除", Data: cbUnbind}, {Text: "↩️ 取消", Data: cbCancel}}})
 	default:
 		_, _ = m.reply(ctx, client, msg.Chat.ID, HelpText(), nil)
 	}
@@ -496,7 +527,14 @@ func (m *Manager) bindUser(ctx context.Context, client *Client, msg Message, cod
 	if err != nil || len(accs) == 0 {
 		accs = []Account{acc}
 	}
-	_, _ = m.reply(ctx, client, msg.Chat.ID, WelcomeText(acc, accs), m.openButton())
+	// The account just bound first, then the others of this Telegram.
+	ordered := append(make([]Account, 0, len(accs)), acc)
+	for _, a := range accs {
+		if a.UserID != acc.UserID {
+			ordered = append(ordered, a)
+		}
+	}
+	_, _ = m.reply(ctx, client, msg.Chat.ID, WelcomeText(m.shortBody(ordered, now)), m.mainButtons())
 }
 
 // notifyState: 接收通知 of a Telegram user (true = on).
@@ -514,24 +552,24 @@ func (m *Manager) handleNotify(ctx context.Context, client *Client, chat, tgUser
 	case "on", "开", "开启", "打开":
 		if err := m.hooks.Panel.SetNotify(tgUserID, true, now); err != nil {
 			m.noteErr("notify", err)
-			_, _ = m.reply(ctx, client, chat, "设置失败，请稍后再试", nil)
+			_, _ = m.reply(ctx, client, chat, TextSetFailed, nil)
 			return
 		}
 	case "off", "关", "关闭":
 		if err := m.hooks.Panel.SetNotify(tgUserID, false, now); err != nil {
 			m.noteErr("notify", err)
-			_, _ = m.reply(ctx, client, chat, "设置失败，请稍后再试", nil)
+			_, _ = m.reply(ctx, client, chat, TextSetFailed, nil)
 			return
 		}
 	case "", "status", "状态":
 	default:
-		_, _ = m.reply(ctx, client, chat, "用法：/notify on 开启 · /notify off 关闭 · /notify 查看", nil)
+		_, _ = m.reply(ctx, client, chat, TextNotifyUsage, nil)
 		return
 	}
 	on, _, err := m.notifyState(tgUserID)
 	if err != nil {
 		m.noteErr("notify", err)
-		_, _ = m.reply(ctx, client, chat, "暂时读不到，请稍后再试", nil)
+		_, _ = m.reply(ctx, client, chat, TextReadFailed, nil)
 		return
 	}
 	_, _ = m.reply(ctx, client, chat, NotifyText(on), notifyButtons(on))
@@ -539,24 +577,29 @@ func (m *Manager) handleNotify(ctx context.Context, client *Client, chat, tgUser
 
 func notifyButtons(on bool) [][]Button {
 	if on {
-		return [][]Button{{{Text: "关闭通知", Data: cbNotifyOff}}}
+		return [][]Button{{{Text: "🔕 关闭通知", Data: cbNotifyOff}}}
 	}
-	return [][]Button{{{Text: "开启通知", Data: cbNotifyOn}}}
+	return [][]Button{{{Text: "🔔 开启通知", Data: cbNotifyOn}}}
 }
 
-func (m *Manager) sendMe(ctx context.Context, client *Client, chat int64, accs []Account, now time.Time) {
+// shortBody (round 3): the 2-line block of every linked account.
+func (m *Manager) shortBody(accs []Account, now time.Time) string {
 	p := m.hooks.Panel
 	blocks := make([]string, 0, len(accs))
 	for _, a := range accs {
 		s, err := p.Summary(a.UserID, now)
 		if err != nil {
 			m.noteErr("summary", err)
-			blocks = append(blocks, "👤 "+oneLine(a.Name, 40)+"\n暂时读不到，请稍后再试")
+			blocks = append(blocks, "👤 "+Bold(EscLine(a.Name, 40))+"\n"+TextReadFailed)
 			continue
 		}
 		blocks = append(blocks, MeText(s, now))
 	}
-	_, _ = m.reply(ctx, client, chat, truncRunes(strings.Join(blocks, "\n\n"), maxMessageRunes), m.meButtons())
+	return joinShort(blocks)
+}
+
+func (m *Manager) sendMe(ctx context.Context, client *Client, chat int64, accs []Account, now time.Time) {
+	_, _ = m.reply(ctx, client, chat, m.shortBody(accs, now), m.mainButtons())
 }
 
 func (m *Manager) sendSubs(ctx context.Context, client *Client, chat int64, accs []Account) {
@@ -565,20 +608,26 @@ func (m *Manager) sendSubs(ctx context.Context, client *Client, chat int64, accs
 	origin := m.webapp.Origin()
 	m.mu.Unlock()
 	blocks := make([]string, 0, len(accs))
+	links := 0
 	for _, a := range accs {
 		subs, enabled, err := p.Subscriptions(a.UserID, origin)
 		if err != nil {
 			m.noteErr("subscriptions", err)
-			blocks = append(blocks, "📎 "+oneLine(a.Name, 40)+"\n暂时读不到，请稍后再试")
+			blocks = append(blocks, "📎 "+Bold(EscLine(a.Name, 40))+"\n"+TextReadFailed)
 			continue
 		}
 		if !enabled {
-			_, _ = m.reply(ctx, client, chat, "订阅功能已关闭", nil)
+			_, _ = m.reply(ctx, client, chat, TextSubOff, nil)
 			return
 		}
+		links += len(subs)
 		blocks = append(blocks, SubText(a, subs, len(accs) > 1))
 	}
-	_, _ = m.reply(ctx, client, chat, truncRunes(strings.Join(blocks, "\n\n"), maxMessageRunes), nil)
+	text := joinAccounts(blocks)
+	if links > 0 {
+		text += "\n\n" + SubCopyHint
+	}
+	_, _ = m.reply(ctx, client, chat, text, nil)
 }
 
 // handlePanelCallback: the /unbind confirmation buttons (the presser's own
@@ -592,6 +641,24 @@ func (m *Manager) handlePanelCallback(ctx context.Context, client *Client, cq Ca
 	}
 	m.clearBlocked(cq.From.ID)
 	switch cq.Data {
+	case cbMe, cbSub, cbNotify:
+		// Plan 419 quick buttons: the same answer as the command, as a new
+		// message in this chat.
+		accs, err := m.hooks.Panel.Linked(cq.From.ID)
+		if err != nil || len(accs) == 0 {
+			_ = client.AnswerCallback(cctx, cq.ID, "还没有绑定面板账号")
+			return
+		}
+		_ = client.AnswerCallback(cctx, cq.ID, "")
+		chat, now := cq.Message.Chat.ID, m.opt.Now()
+		switch cq.Data {
+		case cbMe:
+			m.sendMe(ctx, client, chat, accs, now)
+		case cbSub:
+			m.sendSubs(ctx, client, chat, accs)
+		default:
+			m.handleNotify(ctx, client, chat, cq.From.ID, "", now)
+		}
 	case cbNotifyOn, cbNotifyOff:
 		accs, err := m.hooks.Panel.Linked(cq.From.ID)
 		if err != nil || len(accs) == 0 {
@@ -604,7 +671,7 @@ func (m *Manager) handlePanelCallback(ctx context.Context, client *Client, cq Ca
 			_ = client.AnswerCallback(cctx, cq.ID, "设置失败，请稍后再试")
 			return
 		}
-		_ = client.EditMessage(cctx, cq.Message.Chat.ID, cq.Message.MessageID, NotifyText(on), notifyButtons(on))
+		_ = client.EditHTML(cctx, cq.Message.Chat.ID, cq.Message.MessageID, NotifyText(on), notifyButtons(on))
 		if on {
 			_ = client.AnswerCallback(cctx, cq.ID, "已开启通知")
 		} else {
@@ -617,11 +684,11 @@ func (m *Manager) handlePanelCallback(ctx context.Context, client *Client, cq Ca
 			_ = client.AnswerCallback(cctx, cq.ID, "解除失败，请稍后再试")
 			return
 		}
-		_ = client.EditMessage(cctx, cq.Message.Chat.ID, cq.Message.MessageID, "已解除绑定。以后要用请找管理员重新要授权码。", nil)
+		_ = client.EditHTML(cctx, cq.Message.Chat.ID, cq.Message.MessageID, TextUnbindDone, nil)
 		_ = client.AnswerCallback(cctx, cq.ID, "已解除")
 		m.opt.Logf("[tgbot] Telegram user unbound itself (%d accounts)", n)
 	default:
-		_ = client.EditMessage(cctx, cq.Message.Chat.ID, cq.Message.MessageID, "已取消，绑定不变。", nil)
+		_ = client.EditHTML(cctx, cq.Message.Chat.ID, cq.Message.MessageID, TextUnbindCancel, nil)
 		_ = client.AnswerCallback(cctx, cq.ID, "")
 	}
 }
@@ -736,7 +803,7 @@ func (m *Manager) relayToAdmins(ctx context.Context, client *Client, msg Message
 	defer cancel()
 	if delivered == 0 {
 		if m.noticeAllowed("noadmin", msg.Chat.ID, noticeEvery, now) {
-			_, _ = client.SendMessage(cctx, msg.Chat.ID, TextNoAdmin, nil)
+			_, _ = client.SendHTML(cctx, msg.Chat.ID, TextNoAdmin, nil)
 		}
 		return
 	}
@@ -839,103 +906,6 @@ func IsBlockedErr(err error) bool {
 }
 
 // ─── texts ───────────────────────────────────────────────────────────
-
-// WelcomeText: after a successful /start u_<code>.
-func WelcomeText(acc Account, accs []Account) string {
-	var b strings.Builder
-	b.WriteString("✅ 绑定好了：" + oneLine(acc.Name, 40))
-	if len(accs) > 1 {
-		b.WriteString(fmt.Sprintf("（这个 Telegram 现在绑定了 %d 个账号：%s）", len(accs), accountNames(accs)))
-	}
-	b.WriteString("\n以后点下面的「打开面板」，或聊天框旁边的「打开面板」按钮，就能直接在 Telegram 里用面板。")
-	b.WriteString("\n\n/me 看流量和到期 · /sub 订阅链接 · /notify 通知开关 · /help 帮助")
-	return b.String()
-}
-
-// StartText: /start of a bound user.
-func StartText(accs []Account) string {
-	return "👋 " + accountNames(accs) + "，点下面的「打开面板」就能在 Telegram 里用面板。\n\n/me 看流量和到期 · /sub 订阅链接 · /notify 通知开关 · /help 帮助"
-}
-
-// HelpText: /help of a bound user.
-func HelpText() string {
-	return "可用命令：\n/me — 已用流量、到期时间\n/sub — 我的订阅链接\n/notify — 接收通知开关（on / off）\n/unbind — 解除 Telegram 绑定\n\n要绑定另一个面板账号：把它的授权码直接发给我。\n直接发文字、图片或文件给我，会转给管理员；管理员的回复也会发到这里（关掉通知也照样收得到）。"
-}
-
-// UnbindAskText: the /unbind confirmation.
-func UnbindAskText(accs []Account) string {
-	return "确定要解除这个 Telegram 和面板账号（" + accountNames(accs) + "）的绑定吗？解除后要找管理员重新要授权码。"
-}
-
-// NotifyText: the /notify answer.
-func NotifyText(on bool) string {
-	if on {
-		return "🔔 接收通知：开\n管理员群发的通知（维护、续费提醒等）会发到这里。\n关闭后收不到群发通知；你发给我的消息照样转给管理员，管理员的回复也照样收到。"
-	}
-	return "🔕 接收通知：关\n现在收不到管理员群发的通知。你发给我的消息照样转给管理员，管理员的回复也照样收到。"
-}
-
-func gbText(bytes int64) string {
-	gb := float64(bytes) / (1024 * 1024 * 1024)
-	return strconv.FormatFloat(gb, 'f', 2, 64) + " GB"
-}
-
-// MeText: one account's /me block.
-func MeText(s Summary, now time.Time) string {
-	var b strings.Builder
-	b.WriteString("👤 " + oneLine(s.Name, 40))
-	if s.Status == 0 {
-		b.WriteString("（已停用）")
-	}
-	b.WriteString("\n已用 " + gbText(s.UsedBytes) + " / ")
-	if s.FlowGB == 99999 {
-		b.WriteString("无限制")
-	} else {
-		b.WriteString(strconv.FormatInt(s.FlowGB, 10) + " GB")
-		if s.FlowGB > 0 {
-			pct := float64(s.UsedBytes) / (float64(s.FlowGB) * 1024 * 1024 * 1024) * 100
-			b.WriteString("（" + strconv.FormatFloat(pct, 'f', 1, 64) + "%）")
-		}
-	}
-	b.WriteString("\n到期：")
-	if s.ExpTime <= 0 {
-		b.WriteString("永久")
-	} else {
-		b.WriteString(time.UnixMilli(s.ExpTime).In(renewal.Zone).Format("2006-01-02"))
-		if s.ExpTime < now.UnixMilli() {
-			b.WriteString("（已过期）")
-		}
-	}
-	b.WriteString("\n重置日：")
-	if s.ResetDay <= 0 {
-		b.WriteString("不归零")
-	} else {
-		b.WriteString("每月 " + strconv.Itoa(s.ResetDay) + " 号")
-	}
-	b.WriteString(fmt.Sprintf("\n转发规则：%d 条 · 落地节点：%d 个", s.Forwards, s.Landings))
-	return b.String()
-}
-
-// SubText: one account's /sub block.
-func SubText(a Account, subs []Sub, named bool) string {
-	var b strings.Builder
-	b.WriteString("📎 我的订阅")
-	if named {
-		b.WriteString("（" + oneLine(a.Name, 40) + "）")
-	}
-	if len(subs) == 0 {
-		b.WriteString("\n还没有订阅链接，可以在面板「订阅」页生成。")
-		return b.String()
-	}
-	for _, s := range subs {
-		name := oneLine(s.Name, 40)
-		if name == "" {
-			name = "订阅"
-		}
-		b.WriteString("\n· " + name + "\n" + s.URL)
-	}
-	return b.String()
-}
 
 // ─── 发送通知 ────────────────────────────────────────────────────────
 

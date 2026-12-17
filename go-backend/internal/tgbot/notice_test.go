@@ -136,7 +136,7 @@ func TestTypedCodeFormats(t *testing.T) {
 	for _, c := range cases {
 		got := texts(r.f, c.chat)
 		name := "acc" + string(rune('A'+c.user-21))
-		if len(got) != 1 || !strings.HasPrefix(got[0], "✅ 绑定好了："+name) {
+		if len(got) != 1 || !strings.HasPrefix(got[0], "✅ <b>绑定成功</b>\n👤 <b>"+name+"</b> · ") {
 			t.Fatalf("chat %d: %q", c.chat, got)
 		}
 		if accs, _ := r.p.Linked(c.chat); len(accs) != 1 || accs[0].UserID != c.user {
@@ -163,7 +163,7 @@ func TestTypedCodeFormats(t *testing.T) {
 	ch, from := priv(6009, "")
 	r.f.PushMessage(ch, from, code)
 	settle(t, r.f)
-	if got := texts(r.f, 6009); len(got) != 1 || !strings.Contains(got[0], "绑定好了：grp") {
+	if got := texts(r.f, 6009); len(got) != 1 || !strings.Contains(got[0], "✅ <b>绑定成功</b>\n👤 <b>grp</b> · ") {
 		t.Fatalf("private after group %q", got)
 	}
 
@@ -181,7 +181,7 @@ func TestTypedCodeFormats(t *testing.T) {
 	if got := texts(r.f, 6010); len(got) != 3 || got[0] != tgbot.TextUnbound || got[1] != tgbot.TextUnbound || got[2] != tgbot.TextUnbound {
 		t.Fatalf("guide %q", got)
 	}
-	if tgbot.TextUnbound != "把管理员给你的授权码直接发过来，或者点管理员给的绑定链接" {
+	if tgbot.StripHTML(tgbot.TextUnbound) != "🔑 还没有绑定面板账号\n把管理员给你的 授权码 直接发过来，或者点管理员给的绑定链接。" {
 		t.Fatal("guide text changed")
 	}
 	// Malformed: a format hint, not counted as a wrong try.
@@ -239,7 +239,7 @@ func TestWrongCodeLimit(t *testing.T) {
 	c2, f2 := priv(6102, "")
 	r.f.PushMessage(c2, f2, other)
 	settle(t, r.f)
-	if g := texts(r.f, 6102); len(g) != 1 || !strings.Contains(g[0], "绑定好了：other") {
+	if g := texts(r.f, 6102); len(g) != 1 || !strings.Contains(g[0], "✅ <b>绑定成功</b>\n👤 <b>other</b> · ") {
 		t.Fatalf("other chat %q", g)
 	}
 	// 9 minutes later still limited, 10 minutes after the wrong tries it works.
@@ -252,7 +252,7 @@ func TestWrongCodeLimit(t *testing.T) {
 	r.clk.Set(r.clk.Now().Add(61 * time.Second))
 	r.f.PushMessage(ch, from, right)
 	settle(t, r.f)
-	if g := texts(r.f, 6101); len(g) != 8 || !strings.Contains(g[7], "绑定好了：lim") {
+	if g := texts(r.f, 6101); len(g) != 8 || !strings.Contains(g[7], "✅ <b>绑定成功</b>\n👤 <b>lim</b> · ") {
 		t.Fatalf("after 10 min %q", g)
 	}
 	// Used code again (another chat) and an expired code → 不对或已过期.
@@ -302,7 +302,7 @@ func TestWrongCodeGlobalCap(t *testing.T) {
 	r.clk.Set(r.clk.Now().Add(10 * time.Minute))
 	r.f.PushMessage(ch, from, right)
 	settle(t, r.f)
-	if g := texts(r.f, 6299); len(g) != 2 || !strings.Contains(g[1], "绑定好了：late") {
+	if g := texts(r.f, 6299); len(g) != 2 || !strings.Contains(g[1], "✅ <b>绑定成功</b>\n👤 <b>late</b> · ") {
 		t.Fatalf("after the window %q", g)
 	}
 }
@@ -329,13 +329,13 @@ func TestAdminChatCodeNextToUserCodes(t *testing.T) {
 	if n := len(r.m.Status().Chats); n != 2 {
 		t.Fatalf("admin chats %d", n)
 	}
-	if g := texts(r.f, 7001); len(g) != 1 || strings.Contains(g[0], "授权码") || strings.Contains(g[0], "绑定好了") {
+	if g := texts(r.f, 7001); len(g) != 1 || strings.Contains(g[0], "授权码") || strings.Contains(g[0], "绑定成功") {
 		t.Fatalf("admin chat bind reply %q", g)
 	}
 	if accs, _ := r.p.Linked(7001); len(accs) != 0 {
 		t.Fatal("admin code treated as a user code")
 	}
-	if g := texts(r.f, 7002); len(g) != 1 || !strings.Contains(g[0], "绑定好了：typed") {
+	if g := texts(r.f, 7002); len(g) != 1 || !strings.Contains(g[0], "✅ <b>绑定成功</b>\n👤 <b>typed</b> · ") {
 		t.Fatalf("user code %q", g)
 	}
 	if r.m.IsPendingAdminCode(adminCode) {
@@ -378,7 +378,7 @@ func TestNotifyCommand(t *testing.T) {
 	r.f.PushMessage(ch, from, "/notify maybe")
 	settle(t, r.f)
 	got = sends(r.f, 5001)
-	if !r.p.pref(5001).NotifyOff || len(got) != 4 || !strings.HasPrefix(got[3].Str("text"), "用法") {
+	if !r.p.pref(5001).NotifyOff || len(got) != 4 || got[3].Str("text") != tgbot.TextNotifyUsage {
 		t.Fatalf("关闭 / usage: %+v %d", r.p.pref(5001), len(got))
 	}
 	// Unbound: answered as unbound, a button press changes nothing.

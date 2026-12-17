@@ -182,7 +182,8 @@ type fakePanel struct {
 	subsOff  bool
 	pruned   int
 	bindErrs int
-	taken    int // CodeTaken calls
+	taken    int                     // CodeTaken calls
+	sums     map[int64]tgbot.Summary // plan 419: /me data per user (else the default)
 }
 
 type fakeCode struct {
@@ -327,7 +328,11 @@ func (p *fakePanel) UnbindTG(tg int64) (int64, error) {
 func (p *fakePanel) Summary(uid int64, now time.Time) (tgbot.Summary, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return tgbot.Summary{Account: p.users[uid], FlowGB: 200, UsedBytes: 50 << 30, ResetDay: 1, Forwards: 3, Landings: 2}, nil
+	if s, ok := p.sums[uid]; ok {
+		s.Account = p.users[uid]
+		return s, nil
+	}
+	return tgbot.Summary{Account: p.users[uid], FlowGB: 200, UsedBytes: 50 << 30}, nil
 }
 
 func (p *fakePanel) Subscriptions(uid int64, origin string) ([]tgbot.Sub, bool, error) {
@@ -600,7 +605,7 @@ func TestUserBindAndCommands(t *testing.T) {
 	// Bind.
 	r.f.PushMessage(chat, from, "/start u_"+code)
 	got = waitSends(t, r.f, 5001, 2)
-	if txt := got[1].Str("text"); !strings.Contains(txt, "绑定好了：usb") || webAppButton(got[1]) != "打开面板→"+webAppURL {
+	if txt := got[1].Str("text"); !strings.HasPrefix(txt, "✅ <b>绑定成功</b>\n👤 <b>usb</b> · ") || got[1].Str("parse_mode") != "HTML" || webAppButton(got[1]) != "📊 流量与订阅→https://panel.example.com/tg?tgapp=1" {
 		t.Fatalf("welcome %q button %q", txt, webAppButton(got[1]))
 	}
 	// Reused code + garbage code.
@@ -619,14 +624,15 @@ func TestUserBindAndCommands(t *testing.T) {
 	code2 := r.p.addCode(12)
 	r.f.PushMessage(chat, from, "/start u_"+code2)
 	got = waitSends(t, r.f, 5001, 5)
-	if !strings.Contains(got[4].Str("text"), "绑定了 2 个账号：usb、usb2") {
+	// The account just bound first, then the other one.
+	if w := got[4].Str("text"); !strings.HasPrefix(w, "✅ <b>绑定成功</b>\n👤 <b>usb2</b> · ") || !strings.Contains(w, "\n\n👤 <b>usb</b> · ") {
 		t.Fatalf("second %q", got[4].Str("text"))
 	}
 	// /me: one block per account.
 	r.f.PushMessage(chat, from, "/me")
 	got = waitSends(t, r.f, 5001, 6)
 	me := got[5].Str("text")
-	for _, want := range []string{"👤 usb\n已用 50.00 GB / 200 GB（25.0%）", "到期：2027-01-15", "重置日：每月 1 号", "转发规则：3 条 · 落地节点：2 个", "👤 usb2", "到期：永久"} {
+	for _, want := range []string{"👤 <b>usb</b> · ", "📊 已用 <b>50.00</b> / 200 GB", "👤 <b>usb2</b> · 🟢 正常 · 永久有效"} {
 		if !strings.Contains(me, want) {
 			t.Fatalf("/me missing %q:\n%s", want, me)
 		}
@@ -637,7 +643,7 @@ func TestUserBindAndCommands(t *testing.T) {
 	// /sub with the panel origin.
 	r.f.PushMessage(chat, from, "/sub@flvx_test_bot")
 	got = waitSends(t, r.f, 5001, 7)
-	if sub := got[6].Str("text"); !strings.Contains(sub, "https://panel.example.com/s/tokusb") || !strings.Contains(sub, "（usb2）") {
+	if sub := got[6].Str("text"); !strings.Contains(sub, "https://panel.example.com/s/tokusb") || !strings.Contains(sub, "<code>https://panel.example.com/s/tokusb") || !strings.Contains(sub, "我的订阅</b> · <b>usb2</b>") {
 		t.Fatalf("/sub %q", sub)
 	}
 	// Command for another bot: ignored.

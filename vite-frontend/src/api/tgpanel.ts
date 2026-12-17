@@ -111,7 +111,48 @@ export interface TgBroadcastLog {
 }
 
 /** 第二轮「我的状态」(/tg) 一次拿全 */
+/** Plan 419: one of the user's landing nodes (我的节点) — 本期已用 / 限额. */
+export interface TgTrafficNode {
+  id: number;
+  name: string;
+  used: number;
+  /** 0 = 不限 */
+  limit: number;
+}
+
+/** Plan 419: one 入口 / 落地 server row (= the 主页 「服务器流量」 numbers). */
+export interface TgTrafficRow {
+  kind: "node" | "landing";
+  refId: number;
+  name: string;
+  entry?: boolean;
+  landing?: boolean;
+  used: number;
+  /** 0 = 不限 */
+  limit: number;
+  exhausted?: boolean;
+  poolName?: string;
+  poolLimit?: number;
+  poolUsed?: number;
+  poolPaused?: boolean;
+  /** 落地: the user's nodes there, most used first */
+  nodes?: TgTrafficNode[];
+}
+
+export interface TgTraffic {
+  /** YYYY-MM-DD; "" = never resets */
+  periodStart: string;
+  nextReset: string;
+  entries: TgTrafficRow[];
+  landings: TgTrafficRow[];
+  nodeCount: number;
+  hiddenEntries?: number;
+  hiddenLandings?: number;
+}
+
 export interface TgStatus {
+  /** plan 419 (absent on older panels) */
+  traffic?: TgTraffic;
   user: {
     id: number;
     name: string;
@@ -157,6 +198,106 @@ export interface TgStatus {
 }
 
 export const getTgStatus = () => Network.post<TgStatus>("/tg/status", {});
+
+/** Plan 419 r3 「线路状态」: hop / link / line states. */
+export type TgLineState = "ok" | "warn" | "down" | "unknown" | "paused";
+
+export interface TgLineHop {
+  role: "entry" | "relay" | "landing";
+  /** landing: panel = a 落地 node of the panel, own = the user's own target */
+  kind?: "panel" | "own";
+  name: string;
+  /** panel landing: the node's name */
+  sub?: string;
+  nodes: { name: string; status: TgLineState }[];
+  status: TgLineState;
+  /** index into servers (landing hops), -1 = none */
+  server: number;
+}
+
+export interface TgLineLink {
+  status: TgLineState;
+  ms?: number;
+  /** 诊断 only, % */
+  loss?: number;
+}
+
+export interface TgLine {
+  id: number;
+  name: string;
+  state: "running" | "paused" | "abnormal";
+  status: TgLineState;
+  /** the whole path, only when every link is known */
+  ms?: number;
+  /** one plain sentence (none when fine) */
+  note?: string;
+  hops: TgLineHop[];
+  /** links[i] = hops[i] → hops[i+1] */
+  links: TgLineLink[];
+  /** 诊断 offered */
+  diag: boolean;
+  diagnosed?: boolean;
+  at?: number;
+}
+
+export interface TgLineServer {
+  key: string;
+  name: string;
+  role: "entry" | "landing" | "both";
+  online: boolean;
+  cpu: number | null;
+  mem: number | null;
+  /** bytes/s */
+  rx: number | null;
+  tx: number | null;
+  /** round 4: the 监控 整机连接 — the whole machine (every user), null =
+   *  unknown; the 整机兜底 cap (null = none / off); refusing new ones now */
+  conns: number | null;
+  connCap: number | null;
+  connFull?: boolean;
+}
+
+/** Round 4b 「我的节点」: one of the user's landing nodes as the panel sees
+ *  it (server / Core / config state; the user → node hop is not tested). */
+export interface TgMyNode {
+  id: number;
+  name: string;
+  /** protocol label: SS2022 / VLESS Reality / AnyTLS … */
+  protocol: string;
+  /** 「仅中转」: 禁止大陆直连 covers the node */
+  relayOnly?: boolean;
+  /** index into servers */
+  server: number;
+  status: TgLineState;
+  /** one plain reason, absent = 正常 */
+  reason?: string;
+  inUse: boolean;
+  /** live client connections / online IPs / ↑+↓ bytes/s (absent = unknown) */
+  conns?: number;
+  onlineIps?: number;
+  rate?: number;
+  /** 本期已用 / the node's limit (0 = 不限), as 我的状态 */
+  used: number;
+  limit: number;
+}
+
+export interface TgLines {
+  generatedAt: number;
+  refreshMs: number;
+  lines: TgLine[];
+  servers: TgLineServer[];
+  /** round 4b (absent from an older panel) */
+  nodes?: TgMyNode[];
+}
+
+/** Short timeout: the page asks again every few seconds while visible. */
+export const getTgLines = (signal?: AbortSignal) =>
+  Network.post<TgLines>("/tg/lines", {}, { timeout: 10000, signal });
+
+/** The existing per-forward 诊断 (owner only; once per 10 s per line; the
+ *  panel gives up after 2 minutes). */
+export const diagnoseTgLine = (id: number) =>
+  Network.post<TgLine>("/tg/lines/diagnose", { id }, { timeout: 130000 });
 
 /** 自己的「接收通知」（管理员也不能改别人的） */
 export const setTgNotify = (on: boolean) =>

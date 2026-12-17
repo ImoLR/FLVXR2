@@ -157,7 +157,7 @@ func TestTelegramPanelContract(t *testing.T) {
 			waitTG(t, "old code refused", func() bool { return lastText(fake, tgA.ID) == tgbot.TextBadCode })
 			clk.Set(clk.Now().Add(11 * time.Second)) // past the bad-code reply gap
 			fake.PushMessage(chatA, fromA, "/start u_"+code2)
-			waitTG(t, "bound", func() bool { return strings.Contains(lastText(fake, tgA.ID), "绑定好了：usb") })
+			waitTG(t, "bound", func() bool { return strings.Contains(lastText(fake, tgA.ID), "✅ <b>绑定成功</b>\n👤 <b>usb</b> · ") })
 			// Single use.
 			clk.Set(clk.Now().Add(11 * time.Second))
 			fake.PushMessage(chatA, fromA, "/start u_"+code2)
