@@ -422,7 +422,9 @@ function ConnValue({ s }: { s: TgLineServer }) {
       data-tg-conn-level={cap > 0 || s.connFull ? level : "none"}
     >
       {s.conns}
-      {cap > 0 ? <span className="font-medium opacity-70">/{cap}</span> : null}
+      {cap > 0 ? (
+        <span className="text-xs font-medium opacity-70">/{cap}</span>
+      ) : null}
     </span>
   );
 }
@@ -441,7 +443,7 @@ export function ServerRow({ s }: { s: TgLineServer }) {
         {live ? null : <Tag tone="red">离线</Tag>}
         <Tag tone={roleTag[s.role].tone}>{roleTag[s.role].text}</Tag>
       </div>
-      <div className="mt-2 grid grid-cols-[minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.35fr)_minmax(0,1.2fr)] gap-1.5 pl-[18px]">
+      <div className="mt-2 grid grid-cols-[minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,1.3fr)_minmax(0,1.35fr)] gap-1.5 pl-[18px]">
         <Stat
           className={pctTone(live ? s.cpu : null)}
           label="负载"
