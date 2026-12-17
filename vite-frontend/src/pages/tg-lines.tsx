@@ -10,6 +10,10 @@
 // page-bottom filler; tinted header + chevron + 「收起」), the first line
 // open; a 诊断 (running or answered) stays across fold / reopen until × or
 // reload (the page keeps it, not the row).
+// Round 4b: lines sorted 不通 → 注意 → 正常 → 已暂停 when the page loads (or
+// the account changes) and the first one opens; later answers (5 s refresh,
+// 诊断) never move a row (tg-order.ts). New section 「我的节点」 between the
+// lines and the servers (tg-my-nodes.tsx), same sort-once rule.
 
 import type { TgLine, TgLines } from "@/api/tgpanel";
 
@@ -39,6 +43,8 @@ import {
   NoteBox,
   ServerRow,
 } from "@/components/tg/tg-lines-ui";
+import { MyNodesCard } from "@/components/tg/tg-my-nodes";
+import { byOrder, nextOrder, type TgOrder } from "@/components/tg/tg-order";
 import { TgTabBar } from "@/components/tg/tg-tabbar";
 import { CARD_CLASS, Tag, TitlePill } from "@/components/tg/tg-ui";
 import { Button } from "@/shadcn-bridge/heroui/button";
@@ -221,18 +227,29 @@ export default function TgLinesPage() {
   const [diag, setDiag] = useState<Record<number, DiagState>>({});
   const [now, setNow] = useState(() => Date.now());
   const mounted = useRef(true);
+  // Round 4b: the row order, fixed on the first answer (per account).
+  const [order, setOrder] = useState<TgOrder | null>(null);
+  const lines = useMemo(
+    () => (data && order ? byOrder(data.lines, order.lines) : []),
+    [data, order],
+  );
+  const nodes = useMemo(
+    () => (data && order ? byOrder(data.nodes ?? [], order.nodes) : []),
+    [data, order],
+  );
   // Round 4: one open line at a time (the 我的节点 / 利群汇聚 list).
-  const lineIds = useMemo(() => data?.lines.map((l) => l.id), [data]);
-  const acc = useLkAccordion<number>(lineIds);
+  const lineIds = useMemo(() => lines.map((l) => l.id), [lines]);
+  const acc = useLkAccordion<number>(data ? lineIds : undefined);
   const showLine = acc.show;
-  const firstOpened = useRef(false);
+  const openedFor = useRef<string | null>(null);
 
-  // The first line starts open (once; later refreshes keep the user's pick).
+  // The first line in that order starts open (a broken one opens by itself);
+  // once per account — later refreshes keep the user's pick.
   useLayoutEffect(() => {
-    if (firstOpened.current || !data?.lines.length) return;
-    firstOpened.current = true;
-    showLine(data.lines[0].id);
-  }, [data, showLine]);
+    if (!order || openedFor.current === order.who || !lines.length) return;
+    openedFor.current = order.who;
+    showLine(lines[0].id);
+  }, [order, lines, showLine]);
   // Plan 355 filler (page end): shrink it after every render.
   useLayoutEffect(() => trimLkFiller());
 
@@ -249,7 +266,10 @@ export default function TgLinesPage() {
 
     if (!mounted.current || signal.aborted) return;
     if (res.code === 0 && res.data) {
-      setData(res.data);
+      const answer = res.data;
+
+      setData(answer);
+      setOrder((prev) => nextOrder(prev, answer, getSessionName() || ""));
       setError("");
       setStale(false);
     } else {
@@ -345,7 +365,7 @@ export default function TgLinesPage() {
           </span>
         </div>
 
-        {data.lines.length === 0 ? (
+        {lines.length === 0 ? (
           <Card data-tg-lines-empty className={CARD_CLASS}>
             <CardBody className="items-center px-4 py-8 text-center">
               <Satellite aria-hidden className="h-8 w-8 text-sky-500" />
@@ -356,7 +376,7 @@ export default function TgLinesPage() {
             </CardBody>
           </Card>
         ) : (
-          data.lines.map((l) => (
+          lines.map((l) => (
             <LineRow
               key={l.id}
               acc={acc.item(l.id)}
@@ -371,6 +391,8 @@ export default function TgLinesPage() {
           ))
         )}
 
+        {nodes.length > 0 ? <MyNodesCard data={data} nodes={nodes} /> : null}
+
         {data.servers.length > 0 ? (
           <Card data-tg-servers className={CARD_CLASS}>
             <CardBody className="p-3.5">
@@ -379,7 +401,7 @@ export default function TgLinesPage() {
                   服务器
                 </TitlePill>
                 <HelpTip label="服务器">
-                  你的线路用到的入口和落地服务器。负载 = CPU 占用，内存 =
+                  你的线路和节点用到的入口和落地服务器。负载 = CPU 占用，内存 =
                   内存占用，速率 = 整台服务器当前的网速（↑ 发出 ↓ 收到）。
                 </HelpTip>
               </div>

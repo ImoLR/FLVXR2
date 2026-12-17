@@ -257,11 +257,37 @@ export interface TgLineServer {
   connFull?: boolean;
 }
 
+/** Round 4b 「我的节点」: one of the user's landing nodes as the panel sees
+ *  it (server / Core / config state; the user → node hop is not tested). */
+export interface TgMyNode {
+  id: number;
+  name: string;
+  /** protocol label: SS2022 / VLESS Reality / AnyTLS … */
+  protocol: string;
+  /** 「仅中转」: 禁止大陆直连 covers the node */
+  relayOnly?: boolean;
+  /** index into servers */
+  server: number;
+  status: TgLineState;
+  /** one plain reason, absent = 正常 */
+  reason?: string;
+  inUse: boolean;
+  /** live client connections / online IPs / ↑+↓ bytes/s (absent = unknown) */
+  conns?: number;
+  onlineIps?: number;
+  rate?: number;
+  /** 本期已用 / the node's limit (0 = 不限), as 我的状态 */
+  used: number;
+  limit: number;
+}
+
 export interface TgLines {
   generatedAt: number;
   refreshMs: number;
   lines: TgLine[];
   servers: TgLineServer[];
+  /** round 4b (absent from an older panel) */
+  nodes?: TgMyNode[];
 }
 
 /** Short timeout: the page asks again every few seconds while visible. */
