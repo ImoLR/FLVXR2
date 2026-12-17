@@ -96,7 +96,8 @@ func (p tgPanel) Summary(userID int64, now time.Time) (tgbot.Summary, error) {
 
 func tgSummaryOf(u *model.User) tgbot.Summary {
 	return tgbot.Summary{
-		Account:   tgbot.Account{UserID: u.ID, Name: u.Name, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime},
+		// u.User = the login name (u.Name is the admin's 用户备注: never shown).
+		Account:   tgbot.Account{UserID: u.ID, Name: u.User, RoleID: u.RoleID, Status: u.Status, ExpTime: u.ExpTime},
 		FlowGB:    u.Flow,
 		UsedBytes: u.InFlow + u.OutFlow,
 	}

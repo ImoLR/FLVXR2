@@ -109,7 +109,14 @@ func TestTGStatusTraffic(t *testing.T) {
 
 			// Round 3: /me is the short block (same total as the page, no
 			// per-server / per-node rows, names escaped).
+			if err := e.r.DB().Model(&model.User{}).Where("id = ?", 2).Update("name", "admin remark").Error; err != nil {
+				t.Fatal(err)
+			}
+			u, _ = e.r.GetUserByID(2)
 			me := tgbot.MeText(tgSummaryOf(u), now)
+			if !strings.HasPrefix(me, "👤 <b>pool-user-2</b> · ") || strings.Contains(me, "remark") {
+				t.Fatalf("/me name (login name, never the 备注):\n%s", me)
+			}
 			if strings.Contains(me, "Boil Hinet") || strings.Contains(me, "usb2-b") || strings.Contains(me, "入口") || strings.Count(me, "\n") > 3 {
 				t.Fatalf("/me still lists servers / nodes:\n%s", me)
 			}
