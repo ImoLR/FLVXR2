@@ -363,11 +363,6 @@ func (h *Handler) syncNativeLandingServerLocked(serverID int64) (*landingSyncSna
 			connSig += ";pm=" + strconv.Itoa(m)
 		}
 	}
-	revision, err := h.repo.TouchLandingRevision(s.ID, planHash(plan), &connSig)
-	if err != nil {
-		return nil, errors.New("落地服务器状态不可用")
-	}
-	s.Revision = revision
 	// Reality guard ports (plan 127) only for agents that apply them; older
 	// agents keep today's payload byte for byte.
 	guards := map[string]int{}
@@ -375,11 +370,25 @@ func (h *Handler) syncNativeLandingServerLocked(serverID int64) (*landingSyncSna
 		var guardWarnings []string
 		// Plan 422: agents reporting their nodes' own guard counters get one
 		// guard per node, so each node's handshake can be billed to it.
-		if guards, guardWarnings, err = h.repo.EnsureLandingGuardPorts(s.ID, node.LandingGuard >= repo.LandingGuardPerNodeVersion); err != nil {
+		perNode := node.LandingGuard >= repo.LandingGuardPerNodeVersion
+		if guards, guardWarnings, err = h.repo.EnsureLandingGuardPorts(s.ID, perNode); err != nil {
 			return nil, errors.New("落地服务器状态不可用")
 		}
 		egressWarnings = append(egressWarnings, guardWarnings...)
+		// Plan 424: the guard assignment changes the payload without changing
+		// the plan (switch to / back from per-node guards), so it must bump the
+		// revision — the agent refuses a reused revision with new content.
+		// Per-node agents only (older agents keep today's revision exactly);
+		// a rollback to an older agent drops the mark, which bumps it too.
+		if perNode {
+			connSig += landingGuardSig(guards)
+		}
 	}
+	revision, err := h.repo.TouchLandingRevision(s.ID, planHash(plan), &connSig)
+	if err != nil {
+		return nil, errors.New("落地服务器状态不可用")
+	}
+	s.Revision = revision
 	desiredNodes := []map[string]interface{}{}
 	for _, n := range nodes {
 		// The native agent renders SS2022 / VLESS (plan 253: and VLESS
@@ -613,4 +622,23 @@ func (h *Handler) syncNativeLandingOnReconnect(nodeID int64) {
 		return
 	}
 	go func() { _, _ = h.syncLandingServer(serverID) }()
+}
+
+// landingGuardSig: the per-node guard assignment (tag → port) as a short,
+// order-independent revision-signature mark (plan 424).
+func landingGuardSig(guards map[string]int) string {
+	tags := make([]string, 0, len(guards))
+	for tag := range guards {
+		tags = append(tags, tag)
+	}
+	sort.Strings(tags)
+	var b strings.Builder
+	for _, tag := range tags {
+		b.WriteString(tag)
+		b.WriteByte('=')
+		b.WriteString(strconv.Itoa(guards[tag]))
+		b.WriteByte(';')
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return ";gp=" + hex.EncodeToString(sum[:8])
 }

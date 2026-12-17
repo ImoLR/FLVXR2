@@ -328,6 +328,7 @@ func TestLandingGuardPerNodePorts(t *testing.T) {
 	}
 	chainTag := fmt.Sprintf("flvxl-%d", model.ChainAgentIDBase+1)
 	shared := desiredGuardPorts(agent.payloads[len(agent.payloads)-1])
+	revShared := payloadRevision(t, agent.payloads[len(agent.payloads)-1])
 	if shared["flvxl-1"] != 30010 || shared["flvxl-2"] != 30010 || shared[chainTag] != 30010 || shared["flvxl-3"] != 30009 {
 		t.Fatalf("shared ports = %v", shared)
 	}
@@ -340,6 +341,12 @@ func TestLandingGuardPerNodePorts(t *testing.T) {
 	// chain copy move to new ports from the top of the range.
 	if got["flvxl-1"] != 30010 || got["flvxl-3"] != 30009 || got["flvxl-2"] != 30008 || got[chainTag] != 30007 || len(got) != 4 {
 		t.Fatalf("per-node ports = %v", got)
+	}
+	// Plan 424: same plan, new guard ports → a new revision (the agent
+	// refuses a reused revision with different content).
+	revPerNode := payloadRevision(t, agent.payloads[len(agent.payloads)-1])
+	if revPerNode <= revShared {
+		t.Fatalf("per-node switch kept revision %d (shared %d)", revPerNode, revShared)
 	}
 	rev, _ := e.r.GetLandingServer(1)
 	if _, err := e.h.syncLandingServer(1); err != nil {
@@ -379,6 +386,10 @@ func TestLandingGuardPerNodePorts(t *testing.T) {
 	if back["flvxl-1"] != 30010 || back["flvxl-2"] != 30010 || back[chainTag] != 30010 || back[n.InboundTag] != 30010 || back["flvxl-3"] != 30009 {
 		t.Fatalf("regrouped ports = %v", back)
 	}
+	revNew := payloadRevision(t, agent.payloads[len(agent.payloads)-2])
+	if revBack := payloadRevision(t, agent.payloads[len(agent.payloads)-1]); revBack <= revNew {
+		t.Fatalf("rollback regroup kept revision %d (before %d)", revBack, revNew)
+	}
 	e.h.egressSyncWG.Wait()
 }
 
@@ -414,4 +425,19 @@ func TestLandingHandshakeRepoDialects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// payloadRevision: the revision of one ApplyLandingDesired payload sent to the fake agent.
+func payloadRevision(t *testing.T, payload map[string]interface{}) int64 {
+	t.Helper()
+	switch v := payload["revision"].(type) {
+	case int64:
+		return v
+	case float64:
+		return int64(v)
+	case int:
+		return int64(v)
+	}
+	t.Fatalf("payload revision %T %v", payload["revision"], payload["revision"])
+	return 0
 }
