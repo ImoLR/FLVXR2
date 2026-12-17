@@ -167,7 +167,7 @@ func TestResetUserMonthlyFlowAlsoResetsForwards(t *testing.T) {
 	nowMs := time.Now().UnixMilli()
 	seedUserFlowResetData(t, r, nowMs)
 
-	snapshots, err := r.ResetUserMonthlyFlow(15, 30, nowMs)
+	snapshots, err := r.ResetUserMonthlyFlow(15, 30, time.UnixMilli(nowMs))
 	if err != nil {
 		t.Fatalf("monthly reset: %v", err)
 	}

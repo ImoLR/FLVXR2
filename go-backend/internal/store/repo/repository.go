@@ -3783,25 +3783,43 @@ func (r *Repository) CreateStatisticsFlow(userID, flow, totalFlow int64, timeTex
 // totals of the due users and the traffic of all their forwards (with forward_traffic_reset_log
 // rows), and returns the users' totals before the reset for the user_quota_history.
 // user_tunnel counters keep their own reset day (ResetUserTunnelMonthlyFlow).
-func (r *Repository) ResetUserMonthlyFlow(day int, lastDay int, nowMs int64) ([]model.UserFlowSnapshot, error) {
+//
+// Plan 425: a due user is skipped only when he made a real purchase / renewal on the reset
+// day itself (local day of now, from 00:00 up to now) — see purchasedUserIDsBetween. Admin
+// edits (updated_time) never suppress the reset; the old UTC-truncated updated_time cut-off
+// cancelled the reset of anyone edited after 08:00 TW the day before.
+func (r *Repository) ResetUserMonthlyFlow(day int, lastDay int, now time.Time) ([]model.UserFlowSnapshot, error) {
 	if r == nil || r.db == nil {
 		return nil, errors.New("repository not initialized")
 	}
 
-	todayStart := time.Now().Truncate(24 * time.Hour).UnixMilli()
+	nowMs := now.UnixMilli()
+	dayStartMs := LocalDayStart(now).UnixMilli()
 
 	var snapshots []model.UserFlowSnapshot
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		query := tx.Model(&model.User{}).Select("id AS user_id, in_flow, out_flow").
-			Where("flow_reset_time != 0").
-			Where("updated_time IS NULL OR updated_time < ?", todayStart)
+			Where("flow_reset_time != 0")
 		if day == lastDay {
 			query = query.Where("flow_reset_time = ? OR flow_reset_time > ?", day, lastDay)
 		} else {
 			query = query.Where("flow_reset_time = ?", day)
 		}
-		if err := query.Order("id ASC").Find(&snapshots).Error; err != nil {
+		var due []model.UserFlowSnapshot
+		if err := query.Order("id ASC").Find(&due).Error; err != nil {
 			return err
+		}
+		if len(due) == 0 {
+			return nil
+		}
+		bought, err := purchasedUserIDsBetween(tx, dayStartMs, nowMs)
+		if err != nil {
+			return err
+		}
+		for _, s := range due {
+			if !bought[s.UserID] {
+				snapshots = append(snapshots, s)
+			}
 		}
 		if len(snapshots) == 0 {
 			return nil
@@ -3821,6 +3839,39 @@ func (r *Repository) ResetUserMonthlyFlow(day int, lastDay int, nowMs int64) ([]
 		return nil, err
 	}
 	return snapshots, nil
+}
+
+// LocalDayStart is 00:00 of t's calendar day in t's own location (the panel runs with
+// TZ=Asia/Shanghai). Unlike t.Truncate(24*time.Hour) it does not fall back to the UTC day.
+func LocalDayStart(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+}
+
+// purchasedUserIDsBetween returns the users with a real purchase or renewal in [fromMs, toMs]:
+// 自动购买流量 (user_traffic_buy_log), 余额续费 (user_renewal_log), 套餐开通 (package_subscription,
+// store order or admin 发放) and paid store orders (order.status = 1, pay_time in seconds).
+func purchasedUserIDsBetween(db *gorm.DB, fromMs, toMs int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	sources := []struct {
+		model    interface{}
+		where    string
+		from, to int64
+	}{
+		{&model.UserTrafficBuyLog{}, "buy_time >= ? AND buy_time <= ?", fromMs, toMs},
+		{&model.UserRenewalLog{}, "renewal_time >= ? AND renewal_time <= ?", fromMs, toMs},
+		{&model.PackageSubscription{}, "created_at >= ? AND created_at <= ?", fromMs, toMs},
+		{&model.Order{}, "status = 1 AND pay_time >= ? AND pay_time <= ?", fromMs / 1000, toMs / 1000},
+	}
+	for _, src := range sources {
+		var ids []int64
+		if err := db.Model(src.model).Where(src.where, src.from, src.to).Distinct().Pluck("user_id", &ids).Error; err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			out[id] = true
+		}
+	}
+	return out, nil
 }
 
 func (r *Repository) ResetUserTunnelMonthlyFlow(day int, lastDay int) error {
