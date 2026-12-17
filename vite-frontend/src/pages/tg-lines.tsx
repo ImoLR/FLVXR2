@@ -14,8 +14,11 @@
 // the account changes) and the first one opens; later answers (5 s refresh,
 // 诊断) never move a row (tg-order.ts). New section 「我的节点」 between the
 // lines and the servers (tg-my-nodes.tsx), same sort-once rule.
+// Round 4c: all lines in ONE 「线路」 card (title + ⓘ, divided rows) like
+// 我的节点 / 服务器; the 线路 ⓘ moved from the page header into it.
 
 import type { TgLine, TgLines } from "@/api/tgpanel";
+import type { CSSProperties } from "react";
 
 import {
   useCallback,
@@ -26,7 +29,7 @@ import {
   useState,
 } from "react";
 import toast from "react-hot-toast";
-import { Satellite, Server, Stethoscope } from "lucide-react";
+import { Route, Satellite, Server, Stethoscope } from "lucide-react";
 
 import { diagnoseTgLine, getTgLines } from "@/api/tgpanel";
 import { HelpTip } from "@/components/help-tip";
@@ -34,8 +37,6 @@ import {
   TreeGroupChevron,
   TreeGroupFooter,
   TreeGroupHeader,
-  treeGroupHeaderClass,
-  treeGroupWrapperClass,
 } from "@/components/tree-group";
 import {
   ChainVertical,
@@ -120,8 +121,10 @@ interface DiagState {
   next?: number;
 }
 
-/** One line as a foldable row (我的节点 server-box look): header = chevron
- *  + name + status pill; body = the chain, the 诊断 sentence and button. */
+/** One line as a foldable row inside the 「线路」 card (round 4c: one card
+ *  for all lines, rows divided like 服务器): header = chevron + name +
+ *  status pill (open: the tinted sticky header); body = the chain, the 诊断
+ *  sentence and button; 「收起」 footer while open. */
 function LineRow({
   line,
   acc,
@@ -145,22 +148,29 @@ function LineRow({
 
   return (
     <div
-      className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-box flvx-tg-line`}
+      className="flvx-rule-group flvx-tg-line py-1"
       data-lk-acc={acc["data-lk-acc"]}
       data-lk-acc-key={acc["data-lk-acc-key"]}
       data-lk-acc-rest=""
       data-tg-line={line.id}
       data-tg-line-open={collapsed ? undefined : ""}
+      // the chevron's centre (header -mx-1.5 px-1.5 → 0 + 28 / 2): the tree
+      // line and the chain's dot column hang from it
+      style={{ "--flvx-tree-x": "14px" } as CSSProperties}
     >
       <TreeGroupHeader
         guardTaps
-        className={treeGroupHeaderClass(collapsed)}
+        className={
+          collapsed
+            ? "-mx-1.5 flex items-center rounded-lg px-1.5 py-1.5 hover:bg-default-100/70"
+            : "flvx-rule-group-head-open sticky z-20 -mx-1.5 flex items-center rounded-lg px-1.5 py-1.5"
+        }
         collapsed={collapsed}
         onToggle={toggle}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <TreeGroupChevron collapsed={collapsed} />
-          <span className="min-w-0 flex-1 truncate text-base font-semibold">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">
             {line.name}
           </span>
           <LinePill busy={!!diag?.busy} line={shown} />
@@ -168,7 +178,7 @@ function LineRow({
       </TreeGroupHeader>
       {collapsed ? null : (
         <div
-          className="relative pb-3 pl-[calc(var(--flvx-tree-x)_-_6px)] pr-3 pt-2.5"
+          className="relative pb-3 pl-[calc(var(--flvx-tree-x)_-_6px)] pt-2.5"
           data-group-body=""
         >
           {/* the open header's tree line runs on into the first hop's dot */}
@@ -214,7 +224,9 @@ function LineRow({
         </div>
       )}
       {collapsed ? null : (
-        <TreeGroupFooter name={line.name} onToggle={toggle} />
+        <div className="-mx-1.5 mb-1 overflow-hidden rounded-lg">
+          <TreeGroupFooter name={line.name} onToggle={toggle} />
+        </div>
       )}
     </div>
   );
@@ -356,40 +368,55 @@ export default function TgLinesPage() {
                 实时
               </Tag>
             )}
-            <HelpTip label="线路状态">
-              🟢 正常 · 🟡 慢或丢包 · 🔴 不通 · ⚪
-              未知。延迟是面板最近一次测到的数值；点「诊断」会现场测一次（每条线路
-              10 秒一次）。页面打开时每{" "}
-              {Math.round((data.refreshMs || 5000) / 1000)} 秒刷新，切走就停。
-            </HelpTip>
           </span>
         </div>
 
-        {lines.length === 0 ? (
-          <Card data-tg-lines-empty className={CARD_CLASS}>
-            <CardBody className="items-center px-4 py-8 text-center">
-              <Satellite aria-hidden className="h-8 w-8 text-sky-500" />
-              <p className="mt-3 text-base font-semibold">还没有线路</p>
-              <p className="mt-1 text-sm text-default-500">
-                有了转发规则后，这里会显示每条线路通不通。
-              </p>
-            </CardBody>
-          </Card>
-        ) : (
-          lines.map((l) => (
-            <LineRow
-              key={l.id}
-              acc={acc.item(l.id)}
-              diag={diag[l.id]}
-              line={l}
-              now={now}
-              onClear={() =>
-                setDiag((d) => ({ ...d, [l.id]: { next: d[l.id]?.next } }))
-              }
-              onDiagnose={() => void runDiagnose(l.id)}
-            />
-          ))
-        )}
+        <Card data-tg-lines-card className={CARD_CLASS}>
+          <CardBody className="p-3.5">
+            <div className="flex items-center gap-1">
+              <TitlePill icon={<Route />} tone="blue">
+                线路
+              </TitlePill>
+              <HelpTip label="线路">
+                🟢 正常 · 🟡 慢或丢包 · 🔴 不通 · ⚪
+                未知。延迟是面板最近一次测到的数值；点「诊断」会现场测一次（每条线路
+                10 秒一次）。页面打开时每{" "}
+                {Math.round((data.refreshMs || 5000) / 1000)} 秒刷新，切走就停。
+              </HelpTip>
+            </div>
+            {lines.length === 0 ? (
+              <div
+                data-tg-lines-empty
+                className="flex flex-col items-center px-4 py-6 text-center"
+              >
+                <Satellite aria-hidden className="h-8 w-8 text-sky-500" />
+                <p className="mt-3 text-base font-semibold">还没有线路</p>
+                <p className="mt-1 text-sm text-default-500">
+                  有了转发规则后，这里会显示每条线路通不通。
+                </p>
+              </div>
+            ) : (
+              <div className="mt-1 divide-y divide-divider">
+                {lines.map((l) => (
+                  <LineRow
+                    key={l.id}
+                    acc={acc.item(l.id)}
+                    diag={diag[l.id]}
+                    line={l}
+                    now={now}
+                    onClear={() =>
+                      setDiag((d) => ({
+                        ...d,
+                        [l.id]: { next: d[l.id]?.next },
+                      }))
+                    }
+                    onDiagnose={() => void runDiagnose(l.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
 
         {nodes.length > 0 ? <MyNodesCard data={data} nodes={nodes} /> : null}
 
