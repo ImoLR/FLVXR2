@@ -105,6 +105,7 @@ import {
 } from "@/api";
 import { EditIcon, DeleteIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
 import { PageLoadingState } from "@/components/page-state";
+import { RealityHandshakeTip } from "@/components/reality-handshake-tip";
 import { useLocalStorageState } from "@/hooks/use-local-storage-state";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useH5Mode } from "@/hooks/useH5Mode";
@@ -240,6 +241,9 @@ const normalizeUserItem = (item: Partial<User>): UserWithHistory => {
     updatedTime: item.updatedTime ?? null,
     inFlow: Number(item.inFlow ?? 0),
     outFlow: Number(item.outFlow ?? 0),
+    // Plan 422: Reality handshake part of inFlow / outFlow (ⓘ).
+    handshakeIn: Number(item.handshakeIn ?? 0),
+    handshakeOut: Number(item.handshakeOut ?? 0),
     dailyQuotaGB: Number(item.dailyQuotaGB ?? 0),
     monthlyQuotaGB: Number(item.monthlyQuotaGB ?? 0),
     dailyUsedBytes: Number(item.dailyUsedBytes ?? 0),
@@ -2176,6 +2180,11 @@ export default function UserPage() {
                             <span className="text-sm font-medium text-primary">
                               {formatFlow(usedFlow)}
                             </span>
+                            <RealityHandshakeTip
+                              className="-my-1 ml-0"
+                              down={user.handshakeOut}
+                              up={user.handshakeIn}
+                            />
                           </div>
                           {user.flow !== 99999 && (
                             <Progress
@@ -2511,6 +2520,11 @@ export default function UserPage() {
                                 <span className="font-medium text-xs text-primary">
                                   {formatFlow(usedFlow)}
                                 </span>
+                                <RealityHandshakeTip
+                                  className="-my-1 ml-0"
+                                  down={user.handshakeOut}
+                                  up={user.handshakeIn}
+                                />
                                 <Button
                                   isIconOnly
                                   className="w-5 h-5 min-w-5"
@@ -4160,7 +4174,13 @@ export default function UserPage() {
                       </span>
                     </div>
                     <div className="flex justify-between font-medium">
-                      <span>总计：</span>
+                      <span className="inline-flex items-center">
+                        总计：
+                        <RealityHandshakeTip
+                          down={userToReset?.handshakeOut}
+                          up={userToReset?.handshakeIn}
+                        />
+                      </span>
                       <span className="font-mono text-warning-700 dark:text-warning-300">
                         {userToReset
                           ? formatFlow(calculateUserTotalUsedFlow(userToReset))

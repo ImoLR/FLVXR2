@@ -29,6 +29,7 @@ import {
   landingProtocolLabel,
   landingStatus,
 } from "@/api/landing";
+import { RealityHandshakeTip } from "@/components/reality-handshake-tip";
 import { useH5Mode } from "@/hooks/useH5Mode";
 import { MachineBreakdown } from "@/pages/node/machine-conn";
 import {
@@ -890,7 +891,15 @@ function ServerHeader({
           hint={traffic.hint}
           label="本期流量"
           tile={accent.tile}
-          value={traffic.value}
+          value={
+            <>
+              {traffic.value}
+              <RealityHandshakeTip
+                down={server.handshakeOut}
+                up={server.handshakeIn}
+              />
+            </>
+          }
         />
         {server.machine ? (
           <StatBox
@@ -1009,6 +1018,11 @@ function NodeCard({
         <Pill tone="success">
           {trafficText(node.billedBytes, node.trafficLimitBytes)}
         </Pill>
+        <RealityHandshakeTip
+          className="-my-1 ml-0"
+          down={node.handshakeOut}
+          up={node.handshakeIn}
+        />
       </div>
     </div>
   );
@@ -1040,8 +1054,9 @@ function NodeListRow({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-default-600">
         <ConnCount node={node} shared={shared} />
         <IpCount node={node} />
-        <span className="whitespace-nowrap">
+        <span className="inline-flex items-center whitespace-nowrap">
           {trafficText(node.billedBytes, node.trafficLimitBytes)}
+          <RealityHandshakeTip down={node.handshakeOut} up={node.handshakeIn} />
         </span>
         <span className="whitespace-nowrap text-default-500">
           {landingProtocolLabel(node.protocol)} · {node.port}
@@ -1138,8 +1153,12 @@ function NodeTable({
               </span>
             </TableCell>
             <TableCell>
-              <span className="whitespace-nowrap font-mono text-xs text-default-600">
+              <span className="inline-flex items-center whitespace-nowrap font-mono text-xs text-default-600">
                 {trafficText(node.billedBytes, node.trafficLimitBytes)}
+                <RealityHandshakeTip
+                  down={node.handshakeOut}
+                  up={node.handshakeIn}
+                />
               </span>
             </TableCell>
             <TableCell>

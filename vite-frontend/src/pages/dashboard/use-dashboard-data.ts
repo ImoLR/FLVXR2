@@ -30,6 +30,10 @@ export interface DashboardUserInfo {
   trafficFlow: number;
   inFlow: number;
   outFlow: number;
+  // Plan 422: the Reality handshake part of inFlow / outFlow (ⓘ), absent
+  // when there is none.
+  handshakeIn?: number;
+  handshakeOut?: number;
   num: number;
   // Plan 280: 利群 rules count only toward 利群转发数 (leikwanNum); the
   // dashboard shows 「利群转发 x / N」 for users with an active grant.

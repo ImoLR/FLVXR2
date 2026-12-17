@@ -91,6 +91,7 @@ import {
 } from "@/api/traffic-stats";
 import { LandingTreeData, landingTree } from "@/api/landing-tree";
 import { AnimatedPage } from "@/components/animated-page";
+import { RealityHandshakeTip } from "@/components/reality-handshake-tip";
 import {
   OnboardingRing,
   useOnboardingHint,
@@ -1511,6 +1512,11 @@ export default function LandingPage() {
                     ? usage(node)
                     : `已用 ${landingGB(node.billedIn + node.billedOut)} GB · 不限流量`}
                 </span>
+                <RealityHandshakeTip
+                  className="-my-1 ml-0"
+                  down={node.handshakeBilledOut}
+                  up={node.handshakeBilledIn}
+                />
               </div>
               {node.expiredAt && (
                 <p className="text-xs text-warning">
@@ -1630,6 +1636,10 @@ export default function LandingPage() {
                 "已用 / 上限",
                 <>
                   <span className="tabular-nums">{usage(node)}</span>
+                  <RealityHandshakeTip
+                    down={node.handshakeBilledOut}
+                    up={node.handshakeBilledIn}
+                  />
                   <UsageBar node={node} />
                 </>,
               )}
@@ -1847,6 +1857,15 @@ export default function LandingPage() {
           `${owner.userId}:${server.source === "shared" ? `landing:${server.id}` : `node:${server.nodeId}`}`,
         )
       : undefined;
+  // Plan 422: Σ the nodes' Reality handshake this period (inside used).
+  const handshakeOf = (nodes: LandingNode[]) =>
+    nodes.reduce(
+      (sum, n) => ({
+        in: sum.in + (n.handshakeBilledIn ?? 0),
+        out: sum.out + (n.handshakeBilledOut ?? 0),
+      }),
+      { in: 0, out: 0 },
+    );
   const meterOf = (
     group: NodeServerGroup,
     owner: CardOwner,
@@ -1981,7 +2000,12 @@ export default function LandingPage() {
               {egress}
             </div>
           )}
-          {server && <ServerTrafficBar meter={meterOf(group, owner, server)} />}
+          {server && (
+            <ServerTrafficBar
+              handshake={handshakeOf(group.nodes)}
+              meter={meterOf(group, owner, server)}
+            />
+          )}
         </div>
       </div>
     );
@@ -2289,6 +2313,11 @@ export default function LandingPage() {
       ...(user.externals.length ? [`${user.externals.length} 个外部节点`] : []),
     ];
     const used = user.nodeCount ? `已用 ${landingGB(user.used)} GB` : "";
+    // Plan 422: the Reality handshake inside 已用 (ⓘ, only when any).
+    const hs = handshakeOf(user.servers.flatMap((group) => group.nodes));
+    const usedTip = used ? (
+      <RealityHandshakeTip down={hs.out} up={hs.in} />
+    ) : null;
     const items = [
       ...user.servers.map((group) => ({
         key: group.key,
@@ -2341,11 +2370,18 @@ export default function LandingPage() {
           )}
         </>
       ),
-      meta: h5
-        ? user.nodeCount
-          ? `${user.nodeCount} 个节点`
-          : ""
-        : [...parts, ...(used ? [used] : [])].join(" · "),
+      meta: h5 ? (
+        user.nodeCount ? (
+          `${user.nodeCount} 个节点`
+        ) : (
+          ""
+        )
+      ) : (
+        <>
+          {[...parts, ...(used ? [used] : [])].join(" · ")}
+          {usedTip}
+        </>
+      ),
       // Phones: 「M 台服务器 · 已用 X GB」 + problems under the name.
       metaPhone: (
         <>
@@ -2360,6 +2396,7 @@ export default function LandingPage() {
                 ? `${user.externals.length} 个外部节点`
                 : "")}
           </span>
+          {usedTip}
         </>
       ),
       footerName: user.name,

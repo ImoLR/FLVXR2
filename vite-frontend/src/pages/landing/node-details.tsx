@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -17,6 +19,7 @@ import {
   transferLandingNode,
 } from "@/api/landing";
 import { UserApiItem } from "@/api/types";
+import { RealityHandshakeTip } from "@/components/reality-handshake-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
   Modal,
@@ -147,7 +150,7 @@ export function NodeDetails({
             : "（跟随用户）"
       }`
     : "未设置期限";
-  const rows: [string, string][] = [
+  const rows: [string, ReactNode][] = [
     ["所属用户", node.userName || `用户 ${node.userId}`],
     [
       "服务器",
@@ -162,11 +165,17 @@ export function NodeDetails({
     ["流量计算", effectiveFlow === 2 ? "双向" : "单向"],
     [
       "本期流量 / 上限",
-      `${landingGB(used)} GB / ${
-        node.trafficLimitBytes
-          ? `${landingGB(node.trafficLimitBytes)} GB`
-          : "不限"
-      }`,
+      <>
+        {`${landingGB(used)} GB / ${
+          node.trafficLimitBytes
+            ? `${landingGB(node.trafficLimitBytes)} GB`
+            : "不限"
+        }`}
+        <RealityHandshakeTip
+          down={node.handshakeBilledOut}
+          up={node.handshakeBilledIn}
+        />
+      </>,
     ],
     ["有效期", expiry],
     ["在线 IP", node.maxOnlineIps ? `最多 ${node.maxOnlineIps} 个` : "不限"],

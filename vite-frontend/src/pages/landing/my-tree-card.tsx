@@ -25,6 +25,7 @@ import {
   DropdownMenu,
   DropdownTrigger,
 } from "@/shadcn-bridge/heroui/dropdown";
+import { RealityHandshakeTip } from "@/components/reality-handshake-tip";
 import { cn } from "@/lib/utils";
 
 // Plan 339 — 我的节点 v3 server card. Every server (with or without nodes)
@@ -112,7 +113,15 @@ export function trafficMeter(
  * ≥ 80 %, red ≥ 95 %); a 流量池 says so; no limit = 「已用 X GB · 不限」 over
  * an empty track. Same size on every card.
  */
-export function ServerTrafficBar({ meter }: { meter: TrafficMeter }) {
+export function ServerTrafficBar({
+  meter,
+  handshake,
+}: {
+  meter: TrafficMeter;
+  /** Plan 422: Σ the Reality handshake of the owner's nodes here (inside
+   *  `used`); the ⓘ shows it unless the bar is a 流量池 (several servers). */
+  handshake?: { in: number; out: number };
+}) {
   const capped = meter.limit > 0;
   const pct = capped ? Math.min(100, meter.ratio * 100) : 0;
   const shown = capped
@@ -146,6 +155,13 @@ export function ServerTrafficBar({ meter }: { meter: TrafficMeter }) {
             </>
           )}
         </span>
+        {!meter.pool && handshake && (
+          <RealityHandshakeTip
+            className="-my-1 ml-0.5 shrink-0"
+            down={handshake.out}
+            up={handshake.in}
+          />
+        )}
         {capped && <span className="ml-auto shrink-0 pl-1">{shown}</span>}
       </div>
       <div aria-hidden className="flvx-traffic-track">

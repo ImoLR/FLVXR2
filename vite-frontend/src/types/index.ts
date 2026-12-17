@@ -22,6 +22,9 @@ export interface User {
   updatedTime?: number | null; // 最后修改时间（编辑时用作版本号）
   inFlow?: number; // 下载流量 (字节)
   outFlow?: number; // 上传流量 (字节)
+  // Plan 422: Reality handshake part of inFlow / outFlow, billed (ⓘ).
+  handshakeIn?: number;
+  handshakeOut?: number;
   dailyQuotaGB?: number;
   monthlyQuotaGB?: number;
   dailyUsedBytes?: number;

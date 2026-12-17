@@ -531,6 +531,9 @@ export interface UserPackageInfoApiData {
     trafficFlow: number;
     inFlow: number;
     outFlow: number;
+    /** Plan 422: Reality handshake part of inFlow / outFlow (absent = none). */
+    handshakeIn?: number;
+    handshakeOut?: number;
     num: number;
     expTime?: string;
     flowResetTime?: number;

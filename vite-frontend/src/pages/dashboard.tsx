@@ -15,6 +15,7 @@ import {
   ModalFooter,
 } from "@/shadcn-bridge/heroui/modal";
 import { PageEmptyState } from "@/components/page-state";
+import { RealityHandshakeTip } from "@/components/reality-handshake-tip";
 import { AnnouncementBanner } from "@/pages/dashboard/components/announcement-banner";
 import { FlowChartCard } from "@/pages/dashboard/components/flow-chart-card";
 import { FlowChartPlot } from "@/pages/dashboard/flow-chart-lazy";
@@ -649,25 +650,31 @@ export default function DashboardPage() {
             }
             iconClassName="bg-green-100 dark:bg-green-500/20"
             title={
-              <button
-                className="inline-flex items-center cursor-pointer hover:text-primary transition-colors"
-                title={`流量历史记录\n${USER_TOTAL_FLOW_HINT}`}
-                type="button"
-                onClick={() => setQuotaHistoryModalOpen(true)}
-              >
-                <span>已用流量</span>
-                <svg
-                  className="ml-0.5 w-3.5 h-3.5"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
+              <span className="inline-flex items-center">
+                <button
+                  className="inline-flex items-center cursor-pointer hover:text-primary transition-colors"
+                  title={`流量历史记录\n${USER_TOTAL_FLOW_HINT}`}
+                  type="button"
+                  onClick={() => setQuotaHistoryModalOpen(true)}
                 >
-                  <path
-                    clipRule="evenodd"
-                    d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                    fillRule="evenodd"
-                  />
-                </svg>
-              </button>
+                  <span>已用流量</span>
+                  <svg
+                    className="ml-0.5 w-3.5 h-3.5"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                  >
+                    <path
+                      clipRule="evenodd"
+                      d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                      fillRule="evenodd"
+                    />
+                  </svg>
+                </button>
+                <RealityHandshakeTip
+                  down={userInfo.handshakeOut}
+                  up={userInfo.handshakeIn}
+                />
+              </span>
             }
             value={formatFlow(calculateUserTotalUsedFlow())}
           />

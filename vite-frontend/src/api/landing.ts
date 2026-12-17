@@ -282,6 +282,9 @@ export interface LandingServer {
   scanCreateBlocked?: string;
   connections?: number;
   usedBytes?: number;
+  // Plan 422 (admin): Σ billed Reality handshake inside usedBytes.
+  handshakeIn?: number;
+  handshakeOut?: number;
   routeProfileId?: number;
   egress?: ServerEgressView;
   /** plan 218 (admin): this server's 禁止端口扫描 state, same as the 内置 per-server row. */
@@ -428,6 +431,12 @@ export interface LandingNode {
   downBytes: number;
   billedIn: number;
   billedOut: number;
+  // Plan 422: the Reality handshake inside up/down (raw, since the rollout)
+  // and inside billedIn/billedOut (this period); absent = none.
+  handshakeUpBytes?: number;
+  handshakeDownBytes?: number;
+  handshakeBilledIn?: number;
+  handshakeBilledOut?: number;
   connections?: number;
   routeProfileId?: number | null;
   effectiveRouteProfileId?: number;
@@ -1098,6 +1107,9 @@ export interface LandingMonitorNode {
   ageHintMs?: number;
   billedBytes: number;
   trafficLimitBytes: number;
+  // Plan 422: Reality handshake inside billedBytes (absent = none).
+  handshakeIn?: number;
+  handshakeOut?: number;
 }
 export interface LandingMonitorServer {
   id: number;
@@ -1125,6 +1137,9 @@ export interface LandingMonitorServer {
   sampleAt: number;
   ageHintMs?: number;
   billedBytes: number;
+  // Plan 422: Σ the nodes' Reality handshake (inside billedBytes).
+  handshakeIn?: number;
+  handshakeOut?: number;
   shareUsedBytes?: number;
   shareLimitBytes?: number;
   quotaUsedBytes?: number;

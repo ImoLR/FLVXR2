@@ -12,6 +12,10 @@ import {
   landingProtocolLabel,
   landingServerModeLabel,
 } from "@/api/landing";
+import {
+  formatHandshakeBytes,
+  hasHandshake,
+} from "@/components/reality-handshake-tip";
 import { compareRegions, regionFlag, regionName } from "@/utils/region";
 
 // Plan 333 — 我的节点 round 3. Levels: 地区 (or, admin 全部用户, 用户) →
@@ -263,6 +267,12 @@ export function serverInfoFacts(
     const total = server.totalConnections ?? server.connections ?? 0;
 
     facts.push(["全部用户已用", `${landingGB(server.usedBytes)} GB`]);
+    // Plan 422: the Reality handshake part of it (already counted).
+    if (hasHandshake(server.handshakeIn, server.handshakeOut))
+      facts.push([
+        "其中 Reality 握手",
+        `↑${formatHandshakeBytes(server.handshakeIn ?? 0)} ↓${formatHandshakeBytes(server.handshakeOut ?? 0)}（已计入）`,
+      ]);
     facts.push([
       "实时连接",
       server.inboundKnown
