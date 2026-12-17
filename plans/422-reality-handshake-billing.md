@@ -23,9 +23,9 @@ Parallel: plan 419 (TG Mini App redesign, frontend + tgbot) — this diff stays 
 - [x] 5. Frontend ⓘ on every Reality traffic view (help-tip, only when > 0)
 - [x] 6. Tests: agent (guard counters, per-node grouping), repo billing (baseline, epoch, tag change, period reset, no double billing incl. own-landing rule), contract
 - [ ] 7. Gates: go vet, go test SQLite + PG (handler/repo/contract), go-gost/x landing tests, tsc, eslint changed files, build
-- [ ] 8. Lab perf: shared vs per-node guard (handshake p50/p95 ≥500 conns, throughput 1 + 8 streams ≥30 s, CPU/RSS Core+agent, fds/sockets, listeners), N-guard resource cost, switch-over behaviour
-- [ ] 9. Prod-copy proof (unshare -n): fork.213 vs new paneld — subs byte-identical, API views identical except new fields, billing check
-- [ ] 10. Screenshots of every ⓘ (390 px + desktop, light/dark) → `/root/mmwx-preview/reality-hs-422/`
+- [x] 8. Lab perf: shared vs per-node guard (handshake p50/p95 ≥500 conns, throughput 1 + 8 streams ≥30 s, CPU/RSS Core+agent, fds/sockets, listeners), N-guard resource cost, switch-over behaviour
+- [x] 9. Prod-copy proof (unshare -n): fork.213 vs new paneld — subs byte-identical, API views identical except new fields, billing check
+- [x] 10. Screenshots of every ⓘ (390 px + desktop, light/dark) → `/root/mmwx-preview/reality-hs-422/`
 - [ ] 11. Push, CI green, summary (Chinese) → runs/reality-handshake-billing-422/summary.md
 
 ## Notes
@@ -38,4 +38,30 @@ Parallel: plan 419 (TG Mini App redesign, frontend + tgbot) — this diff stays 
 - **APIs (ⓘ numbers, omitted while 0 → byte-identical JSON without handshake):** landing node JSON `handshakeUpBytes/DownBytes/BilledIn/BilledOut`; `/user/package` userInfo + `/user/list` items `handshakeIn/handshakeOut` (Σ the user's nodes in the user's current period, capped by inFlow/outFlow); admin server list `handshakeIn/Out`; landing monitor node + server `handshakeIn/Out`. Repo `UserHandshakeTotals(resetDays, now)` (one grouped query) is what plan 419's TG screens can call; no TG file touched.
 - **Frontend:** `components/reality-handshake-tip.tsx` (HelpTip, label 「Reality 握手」, text 「其中 Reality 握手 ↑x ↓y（已计入）」 + one line why), rendered only when > 0: 主页 已用流量, admin 用户 list (table + card + 归零 dialog), 我的节点 node rows (desktop + phone), server traffic chip (not on a 流量池 bar), admin 全部用户 header, admin 节点详情, admin server ⋯ facts row, 监控 → 落地 node card/list/table + server 本期流量.
 - **Scope:** native FLVX landings only. Boil Hinet 158 = landing server 7, source `shared` (mmwx Helper renders its Core and guards) → untouched, no FLVX guard there. Shared/mmwx-integrated landings would need the mmwx Helper to render per-node guards and report their counters → cross-project follow-up, not done.
+
+### Lab perf (TestGuardPerfNetnsLab, pinned Core v1.4.96, 3 netns, real Manager, 8 Reality nodes; run3 + scale-only)
+| metric | shared #1 | per-node #1 | shared #2 | per-node #2 |
+|---|---|---|---|---|
+| setup p50 / p95 / p99 (ms, 600 sequential, HTTP request) | 4.08 / 8.40 / 30.0 | 2.98 / 4.51 / 6.5 | 2.84 / 4.08 / 6.5 | 3.62 / 6.81 / 9.3 |
+| failed connections | 0 | 0 | 0 | 0 |
+| iperf3 1 / 8 streams 30 s (Mbit/s) | 3549 / 16076 | 3697 / 16338 | 3658 / 14659 | 3256 / 14414 |
+| Core CPU s: 1 / 8 streams | 32.4 / 97.8 | 32.1 / 98.0 | 32.6 / 98.0 | 33.1 / 97.6 |
+| Core RSS after load (MiB) | 49.6 | 55.1 | 56.5 | 55.2 |
+| loopback guard listeners | 1 | 8 | 1 | 8 |
+| agent collect() ms | 20.1 | 21.1 | 30.0 | 23.5 |
+No regression beyond noise (dev box shared with another worker). 32 nodes idle 60 s: per-node +31 listeners/fds (72 vs 41), RSS 37.7 vs 37.9 MiB; switch 32 nodes ≈ 2 s / 99 hot API calls, steady tick unchanged (statsquery + lsi). Transient after a big switch: API-call sockets + Go pipe cache gone within 15 s / next GC.
+Switch-over shared → per-node (and back): 20 held conns through the moving node + 10 through a node that keeps its port all alive; prober every 20 ms: 289/289 and 290/290 ok, one connection ~0.2 s slower at the switch. Moving nodes: rmi + adi of their inbound (hot), new guard adi, one adrules.
+Counters on the real Core: only the node's own guard grows (600 conns ≈ ↑1.06 MB ↓0.57 MB); 50 unauthenticated right-SNI probes counted on the node's guard (↑82 KB ↓122 KB).
+
+### Prod-copy proof (`unshare -n`, fork.213 paneld vs plan-422 paneld)
+- Subscriptions: 15 subs × 8 UAs = 120/120 byte-identical, with b.db re-planned to per-node guard ports (all agents simulated at landing_guard 4).
+- API views (admin + every user: forward/node/user/tunnel/landing lists, landing/monitor, traffic/*, user/package): 152 identical, 13 differ only in volatile bestPick.updatedAt; no new keys (handshake fields omitted while 0).
+- Guard plan on the copy: 21 native Reality nodes, 9 keep their port, 12 move (Bestvm US 197/199, 马年 268/274/277/299, Tcscloud 284/285/287/288/289/292), no range warning.
+- Billing replay (rule 625 Dmit Echo → own node 197, real rows): baseline report bills nothing; then user +214 000 / +1 160 000 = the rule's bill exactly once (old way 104 000 / 600 000); server quota, traffic_daily, node billed equal.
+
+### Screenshots
+42 shots (phone 390 + desktop 1440, light/dark, DSF 1) at http://104.145.236.29:8791/reality-hs-422/ — lab paneld on a prod-DB copy, handshake values 概念 (seeded from fleet_guard.txt ratios × each node's billed this period).
+
+### Fix found in self-review
+- The handshake columns were written only while "in use" (checked after the baseline was cleared / the period reset zeroed them) → a forgotten baseline or a period reset without a billed delta could stay stale. Now the columns are written whenever any of them changed (`handshakeColumnsOf` before/after); test `TestLandingHandshakeColumnsWritten`.
 

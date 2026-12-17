@@ -196,6 +196,44 @@ func TestLandingHandshakePeriodReset(t *testing.T) {
 	}
 }
 
+// TestLandingHandshakeColumnsWritten: a forgotten baseline and a period
+// reset are stored even when the node bills no handshake in that report
+// (columns are written whenever they change, not only while non-zero).
+func TestLandingHandshakeColumnsWritten(t *testing.T) {
+	e := newFlowTestEnv(t)
+	e.addUser(2)
+	seedHandlerLanding(t, e, 2, 1, 1)
+	hsReport(t, e, hsCounter("100", 0, 0, "flvxg-1", 50, 50))
+	if n := hsNode(t, e, 1); n.HandshakeTag != "flvxg-1" || n.HandshakeLastSeenUp != 50 || n.HandshakeBilledIn != 0 {
+		t.Fatalf("baseline not stored: %+v", n)
+	}
+	// The guard goes away while nothing was billed yet: the baseline must
+	// be forgotten in the row too, so its return is a new baseline.
+	hsReport(t, e, hsCounter("100", 0, 0, "", 0, 0))
+	if n := hsNode(t, e, 1); n.HandshakeTag != "" || n.HandshakeLastSeenUp != 0 {
+		t.Fatalf("baseline kept in the row: %+v", n)
+	}
+	hsReport(t, e, hsCounter("100", 0, 0, "flvxg-1", 90, 90))
+	if n := hsNode(t, e, 1); n.HandshakeBilledIn != 0 || n.HandshakeBilledOut != 0 || n.HandshakeLastSeenUp != 90 {
+		t.Fatalf("gap billed after the guard came back: %+v", n)
+	}
+	hsReport(t, e, hsCounter("100", 0, 0, "flvxg-1", 95, 99))
+	if n := hsNode(t, e, 1); n.HandshakeBilledIn != 5 || n.HandshakeBilledOut != 9 {
+		t.Fatalf("increase %+v", n)
+	}
+	// New period, then a report without a guard: the period part is reset in
+	// the row (the ⓘ must not show last period's handshake as this period's).
+	e.exec("UPDATE landing_node SET period_key=1 WHERE id=1")
+	hsReport(t, e, hsCounter("100", 1, 1, "", 0, 0))
+	if n := hsNode(t, e, 1); n.HandshakeBilledIn != 0 || n.HandshakeBilledOut != 0 || n.HandshakeUpBytes != 5 || n.BilledIn != 1 {
+		t.Fatalf("period reset not stored: %+v", n)
+	}
+	hs, err := e.r.UserHandshakeTotals(map[int64]int64{2: 1}, time.Now())
+	if err != nil || len(hs) != 0 {
+		t.Fatalf("stale handshake shown: %v %v", hs, err)
+	}
+}
+
 func hsUserCall(t *testing.T, e *flowTestEnv, admin bool, path string) map[string]interface{} {
 	t.Helper()
 	req := httptest.NewRequest("POST", path, bytes.NewReader([]byte(`{}`)))

@@ -127,6 +127,7 @@ func applyLandingCountersTx(tx *gorm.DB, batch *FlowBatch, now time.Time) error 
 		}
 		up, down := c.UpBytes, c.DownBytes
 		var hsUp, hsDown int64
+		hsBefore := handshakeColumnsOf(&n)
 		if c.ServerID > 0 {
 			if s.Source != "shared" || s.ID != c.ServerID || c.NodeID != 0 || n.InboundTag != c.InboundTag {
 				return errors.New("shared landing counter ownership mismatch")
@@ -198,9 +199,11 @@ func applyLandingCountersTx(tx *gorm.DB, batch *FlowBatch, now time.Time) error 
 		n.CounterEpoch = c.Epoch
 		n.Connections = c.Connections
 		updates := map[string]interface{}{"up_bytes": n.UpBytes, "down_bytes": n.DownBytes, "billed_in": n.BilledIn, "billed_out": n.BilledOut, "period_key": period, "last_seen_up": n.LastSeenUp, "last_seen_down": n.LastSeenDown, "counter_epoch": c.Epoch, "connections": c.Connections, "last_counter_at": n.LastCounterAt}
-		// Plan 422: handshake columns only once they are in use, so a node
-		// without a guard of its own writes exactly the columns it did.
-		if c.GuardTag != "" || n.HandshakeTag != "" || n.HandshakeBilledIn != 0 || n.HandshakeBilledOut != 0 {
+		// Plan 422: handshake columns only when one of them changed (a new
+		// delta, a baseline move, a forgotten baseline or the period reset),
+		// so a node without a guard of its own writes exactly the columns it
+		// did before.
+		if handshakeColumnsOf(&n) != hsBefore {
 			updates["handshake_up_bytes"], updates["handshake_down_bytes"] = n.HandshakeUpBytes, n.HandshakeDownBytes
 			updates["handshake_billed_in"], updates["handshake_billed_out"] = n.HandshakeBilledIn, n.HandshakeBilledOut
 			updates["handshake_tag"] = n.HandshakeTag
@@ -224,6 +227,16 @@ func applyLandingCountersTx(tx *gorm.DB, batch *FlowBatch, now time.Time) error 
 		batch.PoolFlows = append(batch.PoolFlows, PoolFlow{UserID: n.UserID, Landing: key, LandingIn: in, LandingOut: out})
 	}
 	return nil
+}
+
+// handshakeColumns is the plan-422 part of a landing_node row.
+type handshakeColumns struct {
+	up, down, billedIn, billedOut, lastUp, lastDown int64
+	tag                                             string
+}
+
+func handshakeColumnsOf(n *model.LandingNode) handshakeColumns {
+	return handshakeColumns{n.HandshakeUpBytes, n.HandshakeDownBytes, n.HandshakeBilledIn, n.HandshakeBilledOut, n.HandshakeLastSeenUp, n.HandshakeLastSeenDown, n.HandshakeTag}
 }
 
 // landingHandshakeDelta returns the new handshake bytes of a native node's
