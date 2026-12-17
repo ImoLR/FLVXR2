@@ -124,8 +124,8 @@ Task `tg-status-redesign-419-r5` (Claude xhigh, BUILD ONLY). The two addenda the
 - [x] R4b-5. Cost: Go benchmark on the prod copy (median of 3) before / after, response size
 - [x] R4b-6. Lab on a fresh read-only prod copy: usb2 / ns-pccly / ns-robot / empty; line-order concept case (不通 in the middle → first + open; refresh state changes → Δy 0); 我的节点 real data + a 概念 row per state; 展开全部; ⓘ; polling stops when hidden; copies deleted after
 - [x] R4b-7. Gallery: 「第四轮 · 补充」 on top, round-4 index → r4.html
-- [ ] R4b-8. Gates: tsc, eslint (changed), build, vet, go test SQLite + PG handler/repo/contract
-- [ ] R4b-9. Push, CI green, summary (runs/tg-status-redesign-419-r5/summary.md); NOT released
+- [x] R4b-8. Gates: tsc, eslint (changed), build, vet, go test SQLite + PG handler/repo/contract
+- [x] R4b-9. Push, CI green, summary (runs/tg-status-redesign-419-r5/summary.md); NOT released
 
 ### Round 4b notes
 - Code: 674723dc (backend), 2dece0e0 (frontend), 246c9312 (row = 3 fixed lines), 7e5f2381 (skip the snapshot without nodes).
@@ -135,3 +135,4 @@ Task `tg-status-redesign-419-r5` (Claude xhigh, BUILD ONLY). The two addenda the
 - Lab (runs/tg-status-redesign-419-r5/lab): fresh read-only prod DB copy 12-17 13:43 UTC + read-only prod snapshots (public 探针, 监控 nodes, 落地 monitor node live numbers), r5 paneld + lab seed patch vs r4 bd7d8f2a, netns + fake Telegram. 42/42 checks: real usb2 order 不通 (Dmit中转, 158 core error) → 正常 → 正常 → 已暂停 with Dmit中转 open (r4: Dmit中转 last, 备用 open); 我的节点 usb2 (158 ×2 核心异常, ss 禁直连 仅中转; TCS 正常 · 使用中 · 在线 1 个 IP · 58 个连接), ns-pccly 1 node, imolr 16 nodes (5 + 展开全部 → 16), ns-robot / test no section; concept order (不通 in the middle → first + open), concept refresh (states flip + a new line) Δy 0.00, new line last, open line kept; 诊断 + refresh keeps the order; concept node states (12) + fold + dark; ⓘ text; polling visible 16 s = 3, hidden 20 s = 0, back → 1, TG deactivated 16 s = 0, activated → 1, left page 16 s = 0; refresh keeps line + node order.
 - Cost (Go benchmark on the prod copy, median of 3, r4 → r4b): usb2 1.68 → 1.99 ms (3011 → 3334 allocs), ns-pccly 1.37 → 1.50 ms, ns-robot 0.22 → 0.24 ms, imolr 4.09 → 4.61 ms, empty 0.05 → 0.07 ms. Response usb2 2765 → 3458 B, imolr 4754 → 8122 B (16 nodes), others +11 B.
 - Gallery http://104.145.236.29:8791/tg-status-419/ = 「第四轮 · 补充」 on top; round 4 index → r4.html (r3 / r2 / r1 kept).
+- Gates (code head 7e5f2381): go vet 0; SQLite `go test ./...` ok (30 packages); PG (`-timeout 60m`) repo ok 503 s, contract ok 728 s, handler 1st pass 435 s failed only `TestScanBlockNoticeNeverLost` 「marked rows = 0」 (the known fork.208 timing flake; scan-notice code untouched here: base bd7d8f2a 6/140 fails alone, this head 3/160) → full PG handler rerun ok 444 s; tsc 0; eslint 0 on the 4 changed frontend files; `npm run build` ok. CI 50070975993 green (Go backend, frontend, agent, PG contract). Shared test PG: my one `landing_contract_*` leftover dropped (another worker's 13:32 UTC one left alone). Lab copies / binaries / lab secrets deleted. NOT released; release later = fork.214 (panel only, no OTA, no schema change).
