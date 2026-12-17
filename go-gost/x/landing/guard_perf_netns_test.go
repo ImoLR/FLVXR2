@@ -256,17 +256,21 @@ serve(8443, tls)
 
 	lab := `import json, socket, ssl, sys, time
 cmd = sys.argv[1]
+# An HTTP request: the landing's sniffing (BT block / vendor rules) names it
+# at once, like a real client's TLS or HTTP; an unknown payload would wait
+# for the Core's 200 ms sniffing window instead.
+REQ = b"GET / HTTP/1.1\r\nHost: t\r\n\r\n"
 def greet(port, timeout=5):
     # Client speaks first (like TLS / HTTP clients): the time to the echo is
     # the whole connection setup through the Reality node.
     t0 = time.perf_counter()
     s = socket.create_connection(("127.0.0.1", port), timeout=timeout); s.settimeout(timeout)
-    s.sendall(b"hi\n"); buf = b""
-    while len(buf) < 3:
-        d = s.recv(3 - len(buf))
+    s.sendall(REQ); buf = b""
+    while len(buf) < len(REQ):
+        d = s.recv(len(REQ) - len(buf))
         if not d: break
         buf += d
-    if buf != b"hi\n":
+    if buf != REQ:
         s.close(); raise Exception("no echo")
     return s, (time.perf_counter() - t0) * 1000
 def pct(v, p):
@@ -461,6 +465,44 @@ elif cmd == "probe":
 	}
 
 	results := map[string]any{"core": strings.SplitN(sh(core, "version"), "\n", 2)[0], "nodes": nodes, "conns": conns, "iperf_secs": secs}
+	fdTypes := func() map[string]int {
+		out := map[string]int{}
+		pid := m.proc.Pid
+		ents, _ := os.ReadDir(fmt.Sprintf("/proc/%d/fd", pid))
+		for _, e := range ents {
+			l, _ := os.Readlink(fmt.Sprintf("/proc/%d/fd/%s", pid, e.Name()))
+			if i := strings.IndexAny(l, ":["); i > 0 {
+				l = l[:i]
+			}
+			out[l]++
+		}
+		for _, st := range []string{"listening", "established", "time-wait", "close-wait", "fin-wait-2", "syn-recv"} {
+			out["tcp_"+st] = count("flvxgp-l", "ss", "-Htan", "state", st)
+		}
+		return out
+	}
+	// FLVX_GUARD_PERF_SCALE_ONLY=1: only the 32-node idle cost, sampled over
+	// a minute after each switch (fd types, socket states).
+	if os.Getenv("FLVX_GUARD_PERF_SCALE_ONLY") == "1" {
+		scale := []any{}
+		for i, perNode := range []bool{false, true, false, true} {
+			took, apiCalls := apply(desired(perNode, 32))
+			entry := map[string]any{"step": i, "per_node": perNode, "apply_ms": took.Milliseconds(), "api_calls": len(apiCalls)}
+			for _, wait := range []int{2, 15, 60} {
+				time.Sleep(time.Duration(wait-map[int]int{2: 0, 15: 2, 60: 15}[wait]) * time.Second)
+				st := procStats(m)
+				entry[fmt.Sprintf("at_%ds", wait)] = map[string]any{"fds": st["fds"], "rss_mib": st["rss_mib"], "types": fdTypes()}
+			}
+			scale = append(scale, entry)
+			t.Logf("scale step %d: %v", i, entry)
+		}
+		results["scale_only"] = scale
+		raw, _ := json.MarshalIndent(results, "", "  ")
+		if out := os.Getenv("FLVX_GUARD_PERF_OUT"); out != "" {
+			_ = os.WriteFile(out, raw, 0644)
+		}
+		return
+	}
 	results["shared_1"] = phase("shared_1")
 	results["switch_shared_to_pernode"] = switchOver("shared→pernode", desired(true, nodes))
 	results["pernode_1"] = phase("pernode_1")

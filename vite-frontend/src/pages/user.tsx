@@ -2515,16 +2515,19 @@ export default function UserPage() {
                                 title={USER_TOTAL_FLOW_HINT}
                               >
                                 已用流量
+                                {/* Plan 422: inline in the label (it wraps
+                                    with the last word), the narrow value
+                                    column keeps its width. */}
+                                <RealityHandshakeTip
+                                  className="-my-1 ml-0.5"
+                                  down={user.handshakeOut}
+                                  up={user.handshakeIn}
+                                />
                               </span>
                               <div className="flex items-center gap-1">
                                 <span className="font-medium text-xs text-primary">
                                   {formatFlow(usedFlow)}
                                 </span>
-                                <RealityHandshakeTip
-                                  className="-my-1 ml-0"
-                                  down={user.handshakeOut}
-                                  up={user.handshakeIn}
-                                />
                                 <Button
                                   isIconOnly
                                   className="w-5 h-5 min-w-5"
