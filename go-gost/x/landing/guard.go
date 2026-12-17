@@ -20,7 +20,9 @@ import (
 // that connection once the client is authenticated.
 //
 // The panel assigns one loopback port per (dest, serverNames) group on a
-// server, out of the ports it never gives to anything else. The guard is
+// server, out of the ports it never gives to anything else (plan 422: one port
+// per landing node for agents reporting GuardVersion >= 4, so the guard's
+// counters are that node's handshake bytes). The guard is
 // fail-open: without the routing API, with a failed rule update or a helper
 // that cannot listen, the node keeps its real dest (as before plan 127).
 
@@ -32,7 +34,11 @@ import (
 // Version 3 (plan 316) adds the builtin "vendor" rule (屏蔽本机厂商官网):
 // block only, rendered right after the safety rule, never withholding, and
 // its names also match the sniffed TLS SNI / HTTP Host (see vendor.go).
-const GuardVersion = 3
+// Version 4 (plan 422) reports a node's own guard counters
+// (Counter.GuardTag / GuardUpBytes / GuardDownBytes) and renders the rules of
+// guards with the same dest and serverNames as one allow + one block rule, so
+// the panel may give every Reality node its own guard port.
+const GuardVersion = 4
 
 const guardTagPrefix = "flvxg-"
 
@@ -155,16 +161,57 @@ func (d Desired) guardGroups() (map[int]*guardGroup, map[string]int, []string) {
 	return groups, byTag, warnings
 }
 
-// guardRules renders the rules of the given groups in port order.
+// guardRules renders the rules of the given groups in port order. Guards
+// with the same dest and serverNames (plan 422: one guard per node) share one
+// allow and one block rule listing all their tags, so the rule count stays one
+// pair per (dest, serverNames) as with shared guards; a key with a single port
+// renders exactly as before.
 func guardRules(groups map[int]*guardGroup) []any {
 	ports := make([]int, 0, len(groups))
 	for p := range groups {
 		ports = append(ports, p)
 	}
 	sort.Ints(ports)
-	var out []any
+	var keys []string
+	byKey := map[string][]int{}
 	for _, p := range ports {
-		out = append(out, groups[p].rules()...)
+		k := groups[p].key()
+		if _, ok := byKey[k]; !ok {
+			keys = append(keys, k)
+		}
+		byKey[k] = append(byKey[k], p)
+	}
+	var out []any
+	for _, k := range keys {
+		members := byKey[k]
+		rules := groups[members[0]].rules()
+		if len(members) > 1 {
+			tags := make([]string, 0, len(members))
+			for _, p := range members {
+				tags = append(tags, guardTag(p))
+			}
+			for _, r := range rules {
+				r.(map[string]any)["inboundTag"] = tags
+			}
+		}
+		out = append(out, rules...)
+	}
+	return out
+}
+
+// guardSoleTags maps the tag of every guard port that exactly one desired
+// node points at to that node's inbound tag (plan 422): only then are the
+// guard's counters the node's own handshake bytes.
+func guardSoleTags(byTag map[string]int) map[string]string {
+	users := map[int]int{}
+	for _, port := range byTag {
+		users[port]++
+	}
+	out := map[string]string{}
+	for tag, port := range byTag {
+		if users[port] == 1 {
+			out[tag] = guardTag(port)
+		}
 	}
 	return out
 }

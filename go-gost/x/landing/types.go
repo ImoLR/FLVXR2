@@ -327,6 +327,16 @@ type Counter struct {
 	// the same Core snapshot (Inbound + Outbound = Connections); nil while the
 	// Core reports no TCP state counts.
 	TCP *TCPCounts `json:"tcp,omitempty"`
+	// GuardTag / GuardUpBytes / GuardDownBytes (plan 422, landing_guard 4):
+	// the cumulative counters of this node's Reality guard (flvxg-<port>) in
+	// the same Core epoch = the dest handshake of every connection to the node
+	// (authenticated or not), which the node's own inbound never counts. Set
+	// only while the node is the only one on that guard port; the counter is
+	// per tag (a port reused by another node keeps counting), so the panel
+	// starts each node from a baseline when the tag is new to it.
+	GuardTag       string `json:"guard_tag,omitempty"`
+	GuardUpBytes   int64  `json:"guard_up_bytes,omitempty"`
+	GuardDownBytes int64  `json:"guard_down_bytes,omitempty"`
 }
 
 // TCPCounts is a node's socket breakdown: inbound (client side) and outbound

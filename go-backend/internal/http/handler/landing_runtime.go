@@ -373,7 +373,9 @@ func (h *Handler) syncNativeLandingServerLocked(serverID int64) (*landingSyncSna
 	guards := map[string]int{}
 	if node.LandingGuard >= 1 {
 		var guardWarnings []string
-		if guards, guardWarnings, err = h.repo.EnsureLandingGuardPorts(s.ID); err != nil {
+		// Plan 422: agents reporting their nodes' own guard counters get one
+		// guard per node, so each node's handshake can be billed to it.
+		if guards, guardWarnings, err = h.repo.EnsureLandingGuardPorts(s.ID, node.LandingGuard >= repo.LandingGuardPerNodeVersion); err != nil {
 			return nil, errors.New("落地服务器状态不可用")
 		}
 		egressWarnings = append(egressWarnings, guardWarnings...)

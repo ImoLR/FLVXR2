@@ -73,6 +73,8 @@ type landingServerStats struct {
 	inbound int
 	// live (plan 218): nodes not being deleted (a share's 禁止端口扫描 state).
 	live int
+	// Plan 422: Σ billed Reality handshake (already inside billed).
+	handshakeIn, handshakeOut int64
 }
 
 // landingConnSumMode labels a sum of node connection counts: "inbound" or
@@ -112,6 +114,8 @@ func landingServerStatsByID(all []model.LandingNode, servers map[int64]*model.La
 			st.totalNodes++
 		}
 		st.billed += n.BilledIn + n.BilledOut
+		st.handshakeIn += n.HandshakeBilledIn
+		st.handshakeOut += n.HandshakeBilledOut
 		st.enabled = st.enabled || (n.Status == "active" && !n.DeletePending)
 	}
 	return out
@@ -334,6 +338,10 @@ func (h *Handler) landingServerViewWith(s model.LandingServer, admin bool, catal
 	}
 	v["billedBytes"] = st.billed
 	v["usedBytes"] = st.billed
+	// Plan 422: the Reality handshake part of usedBytes (admin ⓘ).
+	if st.handshakeIn+st.handshakeOut > 0 {
+		v["handshakeIn"], v["handshakeOut"] = st.handshakeIn, st.handshakeOut
+	}
 	// Plan 158: the whole-machine protection cap shown next to the server total
 	// (a different, wider limit: whole machine TCP+UDP, all ports, all states).
 	// 0 / "" = unknown (offline, protection off, old agent, no 妙妙屋 sample).

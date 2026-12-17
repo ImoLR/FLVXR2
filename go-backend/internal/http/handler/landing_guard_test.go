@@ -183,12 +183,12 @@ func TestLandingGuardRepoDialects(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			ports, warnings, err := r.EnsureLandingGuardPorts(1)
+			ports, warnings, err := r.EnsureLandingGuardPorts(1, false)
 			chainTag := fmt.Sprintf("flvxl-%d", model.ChainAgentIDBase+1)
 			if err != nil || len(warnings) != 0 || ports["flvxl-1"] != 30010 || ports[chainTag] != 30010 || ports["flvxl-2"] != 30009 {
 				t.Fatalf("ports %v %v %v", ports, warnings, err)
 			}
-			if again, _, _ := r.EnsureLandingGuardPorts(1); fmt.Sprint(again) != fmt.Sprint(ports) {
+			if again, _, _ := r.EnsureLandingGuardPorts(1, false); fmt.Sprint(again) != fmt.Sprint(ports) {
 				t.Fatalf("not stable: %v → %v", ports, again)
 			}
 			if used, err := r.LandingPortInUse(2, 30009); err != nil || !used {
@@ -197,7 +197,7 @@ func TestLandingGuardRepoDialects(t *testing.T) {
 			if err := r.SetLandingRealityGuard(1, false); err != nil {
 				t.Fatal(err)
 			}
-			if ports, _, err := r.EnsureLandingGuardPorts(1); err != nil || len(ports) != 0 {
+			if ports, _, err := r.EnsureLandingGuardPorts(1, false); err != nil || len(ports) != 0 {
 				t.Fatalf("switch off kept ports: %v %v", ports, err)
 			}
 			if used, _ := r.LandingPortInUse(2, 30010); used {

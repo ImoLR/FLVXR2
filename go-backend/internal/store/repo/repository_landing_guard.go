@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"go-backend/internal/store/model"
@@ -72,12 +73,35 @@ type guardMember struct {
 	port  int
 }
 
+// LandingGuardPerNodeVersion (plan 422) is the agent landing_guard version
+// that reports a node's own guard counters (and renders per-node guards with
+// one rule pair per dest): only then does every landing node get its own
+// guard port. Older agents keep the shared ports, byte for byte.
+const LandingGuardPerNodeVersion = 4
+
+// guardKey is a member's grouping key: with perNode every landing node is its
+// own group (its guard counts only its handshakes); chain copies keep sharing
+// among themselves, never with a node.
+func guardKey(perNode, chain bool, id int64, dest string, names []string) string {
+	key := guardGroupKey(dest, names)
+	switch {
+	case !perNode:
+		return key
+	case chain:
+		return "chain|" + key
+	}
+	return "node|" + strconv.FormatInt(id, 10)
+}
+
 // EnsureLandingGuardPorts makes the stored guard ports of a native server
 // match its switch: on → every Reality listener has the port of its
-// (dest, serverNames) group, allocated once and kept stable; off → all ports
-// released. It returns inbound tag → guard port for the desired state, plus
-// a warning when the port range has no room (those listeners stay unguarded).
-func (r *Repository) EnsureLandingGuardPorts(serverID int64) (map[string]int, []string, error) {
+// (dest, serverNames) group (perNode, plan 422: every landing node its own
+// port; chain copies still grouped), allocated once and kept stable; off →
+// all ports released. It returns inbound tag → guard port for the desired
+// state, plus a warning when the port range has no room (those listeners stay
+// unguarded). Switching to perNode keeps a shared port with the group's first
+// (lowest id) node; the others get new ports.
+func (r *Repository) EnsureLandingGuardPorts(serverID int64, perNode bool) (map[string]int, []string, error) {
 	out := map[string]int{}
 	var warnings []string
 	err := r.db.Transaction(func(tx *gorm.DB) error {
@@ -106,7 +130,7 @@ func (r *Repository) EnsureLandingGuardPorts(serverID int64) (map[string]int, []
 		for _, n := range nodes {
 			var names []string
 			_ = json.Unmarshal([]byte(n.ServerNames), &names)
-			members = append(members, guardMember{id: n.ID, tag: n.InboundTag, key: guardGroupKey(n.Dest, names), port: n.GuardPort})
+			members = append(members, guardMember{id: n.ID, tag: n.InboundTag, key: guardKey(perNode, false, n.ID, n.Dest, names), port: n.GuardPort})
 		}
 		if len(copies) > 0 {
 			ids := make([]int64, 0, len(copies))
@@ -127,7 +151,7 @@ func (r *Repository) EnsureLandingGuardPorts(serverID int64) (map[string]int, []
 				if !ok || ch.ChainInbound() == model.ChainInboundAnyTLS {
 					continue
 				}
-				members = append(members, guardMember{chain: true, id: c.ID, tag: fmt.Sprintf("flvxl-%d", model.ChainAgentIDBase+c.ID), key: guardGroupKey(ch.Dest, ChainServerNames(ch)), port: c.GuardPort})
+				members = append(members, guardMember{chain: true, id: c.ID, tag: fmt.Sprintf("flvxl-%d", model.ChainAgentIDBase+c.ID), key: guardKey(perNode, true, c.ID, ch.Dest, ChainServerNames(ch)), port: c.GuardPort})
 			}
 		}
 		if len(members) == 0 {

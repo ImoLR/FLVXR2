@@ -1261,6 +1261,15 @@ func (r *Repository) ListUsers() ([]map[string]interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Plan 422: the Reality handshake part of each user's 已用流量 (ⓘ).
+	resetDays := make(map[int64]int64, len(users))
+	for _, u := range users {
+		resetDays[u.ID] = u.FlowResetTime
+	}
+	handshakes, err := r.UserHandshakeTotals(resetDays, time.Now())
+	if err != nil {
+		return nil, err
+	}
 	items := make([]map[string]interface{}, 0, len(users))
 	for _, u := range users {
 		item := map[string]interface{}{
@@ -1286,6 +1295,11 @@ func (r *Repository) ListUsers() ([]map[string]interface{}, error) {
 			item["speedLimitId"] = u.SpeedLimitID.Int64
 		} else {
 			item["speedLimitId"] = nil
+		}
+		if hs, ok := handshakes[u.ID]; ok {
+			if hs = CapHandshake(hs, u.InFlow, u.OutFlow); hs.In+hs.Out > 0 {
+				item["handshakeIn"], item["handshakeOut"] = hs.In, hs.Out
+			}
 		}
 		if quota := quotaMap[u.ID]; quota != nil {
 			item["dailyQuotaGB"] = quota.DailyLimitGB

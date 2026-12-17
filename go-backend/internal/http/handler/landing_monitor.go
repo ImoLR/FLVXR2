@@ -55,6 +55,10 @@ type landingMonitorNodeView struct {
 	AgeHintMs             int64                    `json:"ageHintMs"`
 	BilledBytes           int64                    `json:"billedBytes"`
 	TrafficLimitBytes     int64                    `json:"trafficLimitBytes"`
+	// Plan 422: the billed Reality handshake inside BilledBytes (ⓘ); omitted
+	// while 0.
+	HandshakeIn  int64 `json:"handshakeIn,omitempty"`
+	HandshakeOut int64 `json:"handshakeOut,omitempty"`
 }
 
 type landingMonitorServerView struct {
@@ -86,6 +90,9 @@ type landingMonitorServerView struct {
 	SampleAt            int64    `json:"sampleAt"`
 	AgeHintMs           int64    `json:"ageHintMs"`
 	BilledBytes         int64    `json:"billedBytes"`
+	// Plan 422: Σ the nodes' billed Reality handshake (inside BilledBytes).
+	HandshakeIn  int64 `json:"handshakeIn,omitempty"`
+	HandshakeOut int64 `json:"handshakeOut,omitempty"`
 	// Admin, shared servers: the mmwx share's raw traffic used / limit.
 	ShareUsedBytes  int64 `json:"shareUsedBytes,omitempty"`
 	ShareLimitBytes int64 `json:"shareLimitBytes,omitempty"`
@@ -246,7 +253,7 @@ func buildLandingMonitorView(data *repo.LandingMonitorData, admin bool, tracker 
 			} else {
 				totalNodes++
 			}
-			nv := landingMonitorNodeView{ID: n.ID, Name: n.Name, Protocol: n.Protocol, Port: n.Port, Status: status, PendingReason: reason, SyncError: landingNodeSyncError(n, s), DeletePending: n.DeletePending, Connections: repo.LandingModeConnections(n, mode), MaxConnections: n.MaxConnections, ConnMode: mode, MaxOnlineIPs: n.MaxOnlineIPs, BilledBytes: n.BilledIn + n.BilledOut, TrafficLimitBytes: n.TrafficLimitBytes, AgeHintMs: ageHint}
+			nv := landingMonitorNodeView{ID: n.ID, Name: n.Name, Protocol: n.Protocol, Port: n.Port, Status: status, PendingReason: reason, SyncError: landingNodeSyncError(n, s), DeletePending: n.DeletePending, Connections: repo.LandingModeConnections(n, mode), MaxConnections: n.MaxConnections, ConnMode: mode, MaxOnlineIPs: n.MaxOnlineIPs, BilledBytes: n.BilledIn + n.BilledOut, TrafficLimitBytes: n.TrafficLimitBytes, AgeHintMs: ageHint, HandshakeIn: n.HandshakeBilledIn, HandshakeOut: n.HandshakeBilledOut}
 			nv.InboundConnections = repo.LandingModeConnections(n, repo.LandingConnInbound)
 			nv.TotalConnections = repo.LandingLiveConnections(n)
 			nv.InboundKnown = connSupported
@@ -274,6 +281,8 @@ func buildLandingMonitorView(data *repo.LandingMonitorData, admin bool, tracker 
 			view.InboundConnections += nv.InboundConnections
 			view.TotalConnections += nv.TotalConnections
 			view.BilledBytes += nv.BilledBytes
+			view.HandshakeIn += nv.HandshakeIn
+			view.HandshakeOut += nv.HandshakeOut
 			view.NodeCount++
 			if n.Status == "active" && !n.DeletePending {
 				view.ActiveNodeCount++

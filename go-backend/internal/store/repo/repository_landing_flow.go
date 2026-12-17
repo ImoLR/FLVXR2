@@ -29,10 +29,16 @@ type LandingCounter struct {
 	InboundConnections *int `json:"inbound_connections,omitempty"`
 	// Plan 211: the node's socket breakdown (agent landing_conn_mode >= 2,
 	// share node_total v1); nil = unknown. Kept in memory only (monitor).
-	TCP         *landingcustom.TCPCounts `json:"tcp,omitempty"`
-	NodeID      int64                    `json:"-"`
-	ServerID    int64                    `json:"-"` // Set only by the authenticated Custom poller.
-	CollectedAt int64                    `json:"-"`
+	TCP *landingcustom.TCPCounts `json:"tcp,omitempty"`
+	// Plan 422 (landing_guard >= 4): the node's own Reality guard counter
+	// (cumulative in Epoch, per GuardTag) = its handshake bytes; absent when
+	// the node has no guard of its own.
+	GuardTag       string `json:"guard_tag,omitempty"`
+	GuardUpBytes   int64  `json:"guard_up_bytes,omitempty"`
+	GuardDownBytes int64  `json:"guard_down_bytes,omitempty"`
+	NodeID         int64  `json:"-"`
+	ServerID       int64  `json:"-"` // Set only by the authenticated Custom poller.
+	CollectedAt    int64  `json:"-"`
 }
 
 type ServerQuotaKey struct {
@@ -120,6 +126,7 @@ func applyLandingCountersTx(tx *gorm.DB, batch *FlowBatch, now time.Time) error 
 			return err
 		}
 		up, down := c.UpBytes, c.DownBytes
+		var hsUp, hsDown int64
 		if c.ServerID > 0 {
 			if s.Source != "shared" || s.ID != c.ServerID || c.NodeID != 0 || n.InboundTag != c.InboundTag {
 				return errors.New("shared landing counter ownership mismatch")
@@ -154,6 +161,10 @@ func applyLandingCountersTx(tx *gorm.DB, batch *FlowBatch, now time.Time) error 
 				up -= n.LastSeenUp
 				down -= n.LastSeenDown
 			}
+			if c.GuardUpBytes < 0 || c.GuardDownBytes < 0 {
+				return errors.New("invalid landing counter")
+			}
+			hsUp, hsDown = landingHandshakeDelta(&n, c, epoch > oldEpoch)
 		}
 		var user model.User
 		if err = tx.First(&user, n.UserID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
@@ -165,19 +176,36 @@ func applyLandingCountersTx(tx *gorm.DB, batch *FlowBatch, now time.Time) error 
 		if n.PeriodKey != period {
 			n.BilledIn = 0
 			n.BilledOut = 0
+			n.HandshakeBilledIn = 0
+			n.HandshakeBilledOut = 0
 			n.PeriodKey = period
 		}
 		mode, ratio := LandingRate(&n, &s)
-		in, out := landingBill(up, mode, ratio), landingBill(down, mode, ratio)
-		n.UpBytes += up
-		n.DownBytes += down
+		// Plan 422: the node's handshake is real usage of the node — it joins
+		// the node's bytes before billing, so the node, its owner's total, the
+		// server quota, pools, daily rollups and node limits all include it.
+		in, out := landingBill(up+hsUp, mode, ratio), landingBill(down+hsDown, mode, ratio)
+		n.UpBytes += up + hsUp
+		n.DownBytes += down + hsDown
 		n.BilledIn += in
 		n.BilledOut += out
+		n.HandshakeUpBytes += hsUp
+		n.HandshakeDownBytes += hsDown
+		n.HandshakeBilledIn += min(landingBill(hsUp, mode, ratio), in)
+		n.HandshakeBilledOut += min(landingBill(hsDown, mode, ratio), out)
 		n.LastSeenUp = c.UpBytes
 		n.LastSeenDown = c.DownBytes
 		n.CounterEpoch = c.Epoch
 		n.Connections = c.Connections
 		updates := map[string]interface{}{"up_bytes": n.UpBytes, "down_bytes": n.DownBytes, "billed_in": n.BilledIn, "billed_out": n.BilledOut, "period_key": period, "last_seen_up": n.LastSeenUp, "last_seen_down": n.LastSeenDown, "counter_epoch": c.Epoch, "connections": c.Connections, "last_counter_at": n.LastCounterAt}
+		// Plan 422: handshake columns only once they are in use, so a node
+		// without a guard of its own writes exactly the columns it did.
+		if c.GuardTag != "" || n.HandshakeTag != "" || n.HandshakeBilledIn != 0 || n.HandshakeBilledOut != 0 {
+			updates["handshake_up_bytes"], updates["handshake_down_bytes"] = n.HandshakeUpBytes, n.HandshakeDownBytes
+			updates["handshake_billed_in"], updates["handshake_billed_out"] = n.HandshakeBilledIn, n.HandshakeBilledOut
+			updates["handshake_tag"] = n.HandshakeTag
+			updates["handshake_last_seen_up"], updates["handshake_last_seen_down"] = n.HandshakeLastSeenUp, n.HandshakeLastSeenDown
+		}
 		// Plan 141: same row write, one more column; a bad optional value never
 		// fails the billing batch.
 		if c.InboundConnections != nil {
@@ -196,6 +224,37 @@ func applyLandingCountersTx(tx *gorm.DB, batch *FlowBatch, now time.Time) error 
 		batch.PoolFlows = append(batch.PoolFlows, PoolFlow{UserID: n.UserID, Landing: key, LandingIn: in, LandingOut: out})
 	}
 	return nil
+}
+
+// landingHandshakeDelta returns the new handshake bytes of a native node's
+// own Reality guard (plan 422) and moves its baseline. The Core keeps one
+// cumulative counter per guard tag for its whole life (removing a guard does
+// not drop it, and a freed port may later serve another node), so:
+//   - no guard of its own in this report → nothing, baseline forgotten;
+//   - a tag new to the node in the same Core epoch (first report after the
+//     rollout, a new node, a port move) → baseline only: bytes counted before
+//     belong to whoever used the port (not retroactive);
+//   - a newer Core epoch → the whole counter (the Core started from zero);
+//   - the same tag and epoch → the increase.
+func landingHandshakeDelta(n *model.LandingNode, c LandingCounter, newEpoch bool) (int64, int64) {
+	tag, up, down := c.GuardTag, c.GuardUpBytes, c.GuardDownBytes
+	if tag == "" {
+		n.HandshakeTag, n.HandshakeLastSeenUp, n.HandshakeLastSeenDown = "", 0, 0
+		return 0, 0
+	}
+	known := n.HandshakeTag != ""
+	sameTag := n.HandshakeTag == tag
+	lastUp, lastDown := n.HandshakeLastSeenUp, n.HandshakeLastSeenDown
+	n.HandshakeTag, n.HandshakeLastSeenUp, n.HandshakeLastSeenDown = tag, up, down
+	switch {
+	case !known:
+		return 0, 0
+	case newEpoch:
+		return up, down
+	case !sameTag || up < lastUp || down < lastDown:
+		return 0, 0
+	}
+	return up - lastUp, down - lastDown
 }
 
 func serverQuotaDefaultTx(tx *gorm.DB, key ServerQuotaKey) (int64, error) {

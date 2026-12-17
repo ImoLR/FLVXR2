@@ -545,17 +545,28 @@ func (m *Manager) collect(ctx context.Context) error {
 		return fmt.Errorf("invalid landing counter response")
 	}
 	byTag := map[string]*Counter{}
+	// Plan 422: a node alone on its guard port also reports that guard's
+	// counters (same statsquery, no extra Core call).
+	byGuard := map[string]*Counter{}
+	sole := guardSoleTags(m.guardByTag)
 	for _, n := range m.desired.Nodes {
-		byTag[n.InboundTag] = &Counter{ID: n.ID, InboundTag: n.InboundTag, Epoch: epoch}
+		c := &Counter{ID: n.ID, InboundTag: n.InboundTag, Epoch: epoch}
+		byTag[n.InboundTag] = c
+		if g := sole[n.InboundTag]; g != "" {
+			c.GuardTag = g
+			byGuard[g] = c
+		}
 	}
 	for _, stat := range result.Stat {
 		parts := strings.Split(stat.Name, ">>>")
 		if len(parts) != 4 || parts[0] != "inbound" || parts[2] != "traffic" {
 			continue
 		}
-		c := byTag[parts[1]]
+		c, guard := byTag[parts[1]], false
 		if c == nil {
-			continue
+			if c, guard = byGuard[parts[1]], true; c == nil {
+				continue
+			}
 		}
 		if stat.Value == "" {
 			stat.Value = "0"
@@ -564,10 +575,14 @@ func (m *Manager) collect(ctx context.Context) error {
 		if err != nil || v < 0 {
 			return fmt.Errorf("invalid landing cumulative counter")
 		}
-		switch parts[3] {
-		case "uplink":
+		switch {
+		case parts[3] == "uplink" && guard:
+			c.GuardUpBytes = v
+		case parts[3] == "downlink" && guard:
+			c.GuardDownBytes = v
+		case parts[3] == "uplink":
 			c.UpBytes = v
-		case "downlink":
+		case parts[3] == "downlink":
 			c.DownBytes = v
 		}
 	}
@@ -665,6 +680,12 @@ func (m *Manager) collect(ctx context.Context) error {
 			}
 			if old.DownBytes > c.DownBytes {
 				c.DownBytes = old.DownBytes
+			}
+			if old.GuardTag == c.GuardTag && old.GuardUpBytes > c.GuardUpBytes {
+				c.GuardUpBytes = old.GuardUpBytes
+			}
+			if old.GuardTag == c.GuardTag && old.GuardDownBytes > c.GuardDownBytes {
+				c.GuardDownBytes = old.GuardDownBytes
 			}
 		}
 	}

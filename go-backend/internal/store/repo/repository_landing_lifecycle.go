@@ -161,6 +161,8 @@ func (r *Repository) ReconcileLandingPolicy(now time.Time) (LandingReconcileResu
 			if periodChanged {
 				n.BilledIn = 0
 				n.BilledOut = 0
+				n.HandshakeBilledIn = 0
+				n.HandshakeBilledOut = 0
 				n.PeriodKey = period
 			}
 			if expiry > 0 && expiry <= now.UnixMilli() {
@@ -212,7 +214,7 @@ func (r *Repository) ReconcileLandingPolicy(now time.Time) (LandingReconcileResu
 				n.UpdatedTime = now.UnixMilli()
 			}
 			if periodChanged || oldStatus != n.Status || oldAuto != n.AutoDisabled || expiryChanged {
-				if err := tx.Model(n).Updates(map[string]interface{}{"status": n.Status, "auto_disabled": n.AutoDisabled, "expired_at": n.ExpiredAt, "period_key": n.PeriodKey, "billed_in": n.BilledIn, "billed_out": n.BilledOut, "updated_time": n.UpdatedTime}).Error; err != nil {
+				if err := tx.Model(n).Updates(map[string]interface{}{"status": n.Status, "auto_disabled": n.AutoDisabled, "expired_at": n.ExpiredAt, "period_key": n.PeriodKey, "billed_in": n.BilledIn, "billed_out": n.BilledOut, "handshake_billed_in": n.HandshakeBilledIn, "handshake_billed_out": n.HandshakeBilledOut, "updated_time": n.UpdatedTime}).Error; err != nil {
 					return err
 				}
 			}
@@ -329,7 +331,7 @@ func resetUserLandingUsageTx(tx *gorm.DB, userID, nowMs int64) error {
 	}
 	period := LandingPeriodKey(u.FlowResetTime, time.UnixMilli(nowMs))
 	// Counter cursors are lifetime snapshots and must never reset with quotas.
-	if err := tx.Model(&model.LandingNode{}).Where("user_id = ?", userID).Updates(map[string]interface{}{"billed_in": 0, "billed_out": 0, "period_key": period}).Error; err != nil {
+	if err := tx.Model(&model.LandingNode{}).Where("user_id = ?", userID).Updates(map[string]interface{}{"billed_in": 0, "billed_out": 0, "handshake_billed_in": 0, "handshake_billed_out": 0, "period_key": period}).Error; err != nil {
 		return err
 	}
 	if err := tx.Model(&model.UserServerQuota{}).Where("user_id = ?", userID).Updates(map[string]interface{}{"used_in": 0, "used_out": 0, "paused": false, "period_key": period}).Error; err != nil {

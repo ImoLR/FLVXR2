@@ -1907,6 +1907,14 @@ func (h *Handler) userPackage(w http.ResponseWriter, r *http.Request) {
 		"forwards":          forwardOut,
 		"statisticsFlows":   stats,
 	}
+	// Plan 422: the Reality handshake part of 已用流量 (ⓘ on 主页), only when
+	// there is any.
+	if hs, err := h.repo.UserHandshakeTotals(map[int64]int64{user.ID: user.FlowResetTime}, time.Now()); err == nil {
+		if t := repo.CapHandshake(hs[user.ID], user.InFlow, user.OutFlow); t.In+t.Out > 0 {
+			info := payload["userInfo"].(map[string]interface{})
+			info["handshakeIn"], info["handshakeOut"] = t.In, t.Out
+		}
+	}
 	// Plan 157: the user's 共享流量池, read-only (name, used, limit). One
 	// indexed query; members are not shown to the user.
 	if pools, err := h.repo.UserTrafficPools(userID, false, time.Now()); err == nil {

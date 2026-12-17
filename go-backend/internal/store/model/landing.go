@@ -225,7 +225,20 @@ type LandingNode struct {
 	CounterEpoch      string   `gorm:"not null;default:''" json:"-"`
 	LastSeenUp        int64    `gorm:"not null;default:0" json:"-"`
 	LastSeenDown      int64    `gorm:"not null;default:0" json:"-"`
-	Connections       int      `gorm:"not null;default:0" json:"connections"`
+	// Plan 422: the Reality handshake of this node (its own guard flvxg-<port>,
+	// native agents with landing_guard >= 4). Already included in UpBytes /
+	// DownBytes / BilledIn / BilledOut and everything billed from them; kept
+	// apart only for the ⓘ breakdown. Handshake*Bytes = raw since the rollout,
+	// HandshakeBilled* = billed in PeriodKey (reset with BilledIn/BilledOut).
+	// Omitted while 0, so nodes without a handshake keep their JSON.
+	HandshakeUpBytes      int64  `gorm:"not null;default:0" json:"handshakeUpBytes,omitempty"`
+	HandshakeDownBytes    int64  `gorm:"not null;default:0" json:"handshakeDownBytes,omitempty"`
+	HandshakeBilledIn     int64  `gorm:"not null;default:0" json:"handshakeBilledIn,omitempty"`
+	HandshakeBilledOut    int64  `gorm:"not null;default:0" json:"handshakeBilledOut,omitempty"`
+	HandshakeTag          string `gorm:"not null;default:''" json:"-"` // guard counter the baseline belongs to
+	HandshakeLastSeenUp   int64  `gorm:"not null;default:0" json:"-"`
+	HandshakeLastSeenDown int64  `gorm:"not null;default:0" json:"-"`
+	Connections           int    `gorm:"not null;default:0" json:"connections"`
 	// Plan 141: the Core's live inbound (client) connections of this node, next
 	// to Connections (port in+out, all TCP states). Reported by agents with
 	// landing_conn_mode >= 1 and by 妙妙屋 shares with conn_modes v1; 0 otherwise.
