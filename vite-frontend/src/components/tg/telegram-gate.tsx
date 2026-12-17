@@ -43,6 +43,8 @@ type Phase =
 
 /** Round 2: the Mini App's own first page 「我的状态」. */
 export const TG_HOME = "/tg";
+/** Round 3: the Mini App's own pages (no BackButton; the tab bar switches). */
+const TG_ROOTS = new Set(["/", TG_HOME, "/tg/lines"]);
 /** Root pages of the full panel: Telegram's BackButton leads to 我的状态. */
 const PANEL_ROOTS = new Set(["/dashboard", "/myhome"]);
 
@@ -56,8 +58,7 @@ function TelegramBridge() {
     const app = tgApp();
 
     if (!app || !app.isVersionAtLeast("6.1")) return;
-    if (location.pathname === TG_HOME || location.pathname === "/")
-      app.BackButton.hide();
+    if (TG_ROOTS.has(location.pathname)) app.BackButton.hide();
     else app.BackButton.show();
   }, [location.pathname]);
 

@@ -79,8 +79,8 @@ Task `tg-status-redesign-419-r3` (Claude xhigh, BUILD ONLY). Owner: 到期 = one
 - [x] R3-2. Bot: /start (bound), /me, welcome = ≤ 4 short lines + buttons 📊 流量与订阅 · 🛰 线路状态 · 📎 订阅 · 📱 完整面板; no per-server / per-node lists; /sub /help /notify trimmed; tests updated
 - [x] R3-3. Permission check: can a normal user run the existing per-forward diagnose today? (stop + report if not)
 - [x] R3-4. Backend `GET|POST /api/v1/tg/lines`: the user's own lines (entry → relays → 落地 / 自有落地 IP:port), hop status + known latency, entry / landing servers with online + CPU / 内存 / 速率 from existing data; user-scoped, no N+1, no new jobs; tests (scope, own-landing, no leak)
-- [ ] R3-5. Diagnose from 线路状态: existing endpoint, per-user rate limit (1 run / 10 s per line), result mapped onto the chain + one plain sentence
-- [ ] R3-6. Frontend: page switcher (我的状态 / 线路状态), `/tg/lines` deep link, chain + 诊断 + 服务器 cards, refresh only while visible (stop on hidden / unmount), empty state
+- [x] R3-5. Diagnose from 线路状态: existing endpoint, per-user rate limit (1 run / 10 s per line), result mapped onto the chain + one plain sentence
+- [x] R3-6. Frontend: page switcher (我的状态 / 线路状态), `/tg/lines` deep link, chain + 诊断 + 服务器 cards, refresh only while visible (stop on hidden / unmount), empty state
 - [ ] R3-7. Lab on a fresh read-only prod copy; accounts usb2 / ns-pccly / imolr (+ picker) / ns-robot; diagnose + live speed = 概念 seeded from read-only prod snapshots; network log proves no polling while hidden; endpoint ms / allocs measured
 - [ ] R3-8. Gallery 第三轮 on top (r2 → r2.html): phone DSF 1 (+1.25) light + dark, desktop TG window, page switcher, diagnose running / ok / failed, bot chat 改前 vs 改后, chain layout A / B
 - [ ] R3-9. Gates: tsc, eslint (changed), build, vet, go test SQLite + PG handler/repo/contract

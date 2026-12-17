@@ -199,6 +199,75 @@ export interface TgStatus {
 
 export const getTgStatus = () => Network.post<TgStatus>("/tg/status", {});
 
+/** Plan 419 r3 「线路状态」: hop / link / line states. */
+export type TgLineState = "ok" | "warn" | "down" | "unknown" | "paused";
+
+export interface TgLineHop {
+  role: "entry" | "relay" | "landing";
+  /** landing: panel = a 落地 node of the panel, own = the user's own target */
+  kind?: "panel" | "own";
+  name: string;
+  /** panel landing: the node's name */
+  sub?: string;
+  nodes: { name: string; status: TgLineState }[];
+  status: TgLineState;
+  /** index into servers (landing hops), -1 = none */
+  server: number;
+}
+
+export interface TgLineLink {
+  status: TgLineState;
+  ms?: number;
+  /** 诊断 only, % */
+  loss?: number;
+}
+
+export interface TgLine {
+  id: number;
+  name: string;
+  state: "running" | "paused" | "abnormal";
+  status: TgLineState;
+  /** the whole path, only when every link is known */
+  ms?: number;
+  /** one plain sentence (none when fine) */
+  note?: string;
+  hops: TgLineHop[];
+  /** links[i] = hops[i] → hops[i+1] */
+  links: TgLineLink[];
+  /** 诊断 offered */
+  diag: boolean;
+  diagnosed?: boolean;
+  at?: number;
+}
+
+export interface TgLineServer {
+  key: string;
+  name: string;
+  role: "entry" | "landing" | "both";
+  online: boolean;
+  cpu: number | null;
+  mem: number | null;
+  /** bytes/s */
+  rx: number | null;
+  tx: number | null;
+}
+
+export interface TgLines {
+  generatedAt: number;
+  refreshMs: number;
+  lines: TgLine[];
+  servers: TgLineServer[];
+}
+
+/** Short timeout: the page asks again every few seconds while visible. */
+export const getTgLines = (signal?: AbortSignal) =>
+  Network.post<TgLines>("/tg/lines", {}, { timeout: 10000, signal });
+
+/** The existing per-forward 诊断 (owner only; once per 10 s per line; the
+ *  panel gives up after 2 minutes). */
+export const diagnoseTgLine = (id: number) =>
+  Network.post<TgLine>("/tg/lines/diagnose", { id }, { timeout: 130000 });
+
 /** 自己的「接收通知」（管理员也不能改别人的） */
 export const setTgNotify = (on: boolean) =>
   Network.post<TgLinkView>("/tg/notify", { on });

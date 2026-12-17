@@ -3,7 +3,8 @@
 // 账号 header (role / state / small 到期 / an eye-catching 切换账号) →
 // 订阅 (copy per client) → 流量 (总流量 → 入口服务器 → 落地服务器 → 节点;
 // round 2: three separate cards, see tg-traffic.tsx) →
-// 状态 → 接收通知 → 管理 (admins) → 「打开完整面板」.
+// 状态 → 接收通知 → 管理 (admins); round 3: a bottom tab bar 我的状态 ·
+// 线路状态 · 完整面板 (components/tg/tg-tabbar.tsx).
 // One API call (POST /api/v1/tg/status) on open + a manual 刷新, no timers;
 // its own lazy chunk; existing pages are not touched.
 
@@ -18,7 +19,6 @@ import {
   Bell,
   CalendarDays,
   Copy,
-  LayoutDashboard,
   Link2,
   Megaphone,
   Shield,
@@ -32,6 +32,7 @@ import { Button } from "@/shadcn-bridge/heroui/button";
 import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import { TgNotifyRow } from "@/components/tg/tg-bind-panel";
+import { TgTabBar } from "@/components/tg/tg-tabbar";
 import {
   EntryCard,
   LandingCard,
@@ -221,16 +222,14 @@ export default function TgStatusPage() {
                     <Tag tone={state.tone}>{state.text}</Tag>
                   )}
                   <span
-                    className="inline-flex items-center gap-0.5"
                     data-tg-expiry
+                    className="inline-flex items-center gap-0.5"
                   >
                     <Tag icon={<CalendarDays />} tone={exp.tone}>
                       {exp.text}
                     </Tag>
                     {exp.tip ? (
-                      <HelpTip label="到期日期">
-                        {exp.tip}
-                      </HelpTip>
+                      <HelpTip label="到期日期">{exp.tip}</HelpTip>
                     ) : null}
                   </span>
                 </div>
@@ -395,20 +394,8 @@ export default function TgStatusPage() {
         ) : null}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 border-t border-divider bg-background/95 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
-        <div className="mx-auto max-w-md">
-          <Button
-            data-tg-open-panel
-            className="w-full gap-2 font-semibold"
-            color="primary"
-            size="lg"
-            startContent={<LayoutDashboard className="h-5 w-5" />}
-            onPress={openPanel}
-          >
-            打开完整面板
-          </Button>
-        </div>
-      </div>
+      {/* Round 3: 我的状态 · 线路状态 · 完整面板 */}
+      <TgTabBar />
 
       {st.admin && dialog ? (
         <Suspense fallback={null}>

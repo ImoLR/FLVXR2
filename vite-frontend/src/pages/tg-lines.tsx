@@ -1,0 +1,316 @@
+// Plan 419 round 3: 「线路状态」 (/tg/lines), the Telegram Mini App's second
+// page — does my line work right now, how busy are my servers. Top → bottom:
+// each of the user's lines as a chain 入口 → 中转 → 落地 (+ 「诊断」 = the
+// existing per-forward diagnose, on demand only), then the entry / landing
+// servers (负载 · 内存 · 速率). Data: POST /api/v1/tg/lines (the panel's own
+// state; nothing is probed) — asked again every refreshMs ONLY while this
+// page is visible (stops when hidden, in the background or closed).
+
+import type { TgLine, TgLines } from "@/api/tgpanel";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import toast from "react-hot-toast";
+import { Satellite, Server, Stethoscope } from "lucide-react";
+
+import { diagnoseTgLine, getTgLines } from "@/api/tgpanel";
+import { HelpTip } from "@/components/help-tip";
+import {
+  ChainVertical,
+  LinePill,
+  NoteBox,
+  ServerRow,
+} from "@/components/tg/tg-lines-ui";
+import { TgTabBar } from "@/components/tg/tg-tabbar";
+import { CARD_CLASS, Tag, TitlePill } from "@/components/tg/tg-ui";
+import { Button } from "@/shadcn-bridge/heroui/button";
+import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
+import { Spinner } from "@/shadcn-bridge/heroui/spinner";
+import { getSessionName } from "@/utils/session";
+import { tgApp } from "@/utils/tg-webapp";
+
+const DIAG_GAP_MS = 10_000; // the panel allows one 诊断 per line per 10 s
+
+/** Call `run` now and every `ms` while the page is visible; stop at once
+ *  when it is hidden (tab / app in the background, Telegram minimised) and
+ *  on unmount. One request at a time; a hidden page aborts its request. */
+function useVisibleRefresh(
+  run: (signal: AbortSignal) => Promise<void>,
+  ms: number,
+) {
+  useEffect(() => {
+    let timer: number | undefined;
+    let ctrl: AbortController | null = null;
+    let busy = false;
+    const tick = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      ctrl = new AbortController();
+      try {
+        await run(ctrl.signal);
+      } finally {
+        busy = false;
+        ctrl = null;
+      }
+    };
+    const stop = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      timer = undefined;
+      ctrl?.abort();
+    };
+    const start = () => {
+      stop();
+      void tick();
+      timer = window.setInterval(() => void tick(), ms);
+    };
+    const onVisibility = () =>
+      document.visibilityState === "visible" ? start() : stop();
+    const app = tgApp();
+
+    document.addEventListener("visibilitychange", onVisibility);
+    // Telegram (Bot API 8.0): the Mini App minimised / back in front.
+    app?.onEvent("deactivated", stop);
+    app?.onEvent("activated", start);
+    if (document.visibilityState === "visible") start();
+
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      app?.offEvent("deactivated", stop);
+      app?.offEvent("activated", start);
+    };
+  }, [run, ms]);
+}
+
+interface DiagState {
+  busy?: boolean;
+  /** the 诊断 answer shown instead of the live line */
+  line?: TgLine;
+  /** next allowed run (ms) */
+  next?: number;
+}
+
+function LineCard({
+  line,
+  diag,
+  now,
+  onDiagnose,
+  onClear,
+}: {
+  line: TgLine;
+  diag?: DiagState;
+  now: number;
+  onDiagnose: () => void;
+  onClear: () => void;
+}) {
+  const shown = diag?.line ?? line;
+  const wait = diag?.next ? Math.ceil((diag.next - now) / 1000) : 0;
+
+  return (
+    <Card className={CARD_CLASS} data-tg-line={line.id}>
+      <CardBody className="p-3.5">
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-base font-semibold">
+            {line.name}
+          </span>
+          <LinePill line={shown} />
+          {line.diag ? (
+            <Button
+              className="h-8 shrink-0 gap-1 px-2.5 font-semibold"
+              color="secondary"
+              data-tg-diagnose={line.id}
+              isDisabled={diag?.busy || wait > 0}
+              size="sm"
+              startContent={
+                diag?.busy ? (
+                  <Spinner size="sm" />
+                ) : (
+                  <Stethoscope className="h-4 w-4" />
+                )
+              }
+              variant="flat"
+              onPress={onDiagnose}
+            >
+              {diag?.busy ? "诊断中" : wait > 0 ? `${wait} 秒` : "诊断"}
+            </Button>
+          ) : null}
+        </div>
+        <ChainVertical line={shown} running={!!diag?.busy} />
+        {!diag?.busy && shown.note ? (
+          <NoteBox
+            status={shown.status}
+            text={shown.note}
+            onClear={diag?.line ? onClear : undefined}
+          />
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}
+
+export default function TgLinesPage() {
+  const [data, setData] = useState<TgLines | null>(null);
+  const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
+  const [diag, setDiag] = useState<Record<number, DiagState>>({});
+  const [now, setNow] = useState(() => Date.now());
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const load = useCallback(async (signal: AbortSignal) => {
+    const res = await getTgLines(signal);
+
+    if (!mounted.current || signal.aborted) return;
+    if (res.code === 0 && res.data) {
+      setData(res.data);
+      setError("");
+      setStale(false);
+    } else {
+      setStale(true);
+      setError(res.msg || "读取失败");
+    }
+  }, []);
+
+  useVisibleRefresh(load, data?.refreshMs || 5000);
+
+  // The 诊断 cool-down counter (only while one is cooling down).
+  const cooling = Object.values(diag).some((d) => d.next && d.next > now);
+
+  useEffect(() => {
+    if (!cooling) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+
+    return () => window.clearInterval(t);
+  }, [cooling]);
+
+  const runDiagnose = async (id: number) => {
+    setDiag((d) => ({ ...d, [id]: { ...d[id], busy: true } }));
+    const res = await diagnoseTgLine(id);
+
+    if (!mounted.current) return;
+    const next = Date.now() + DIAG_GAP_MS;
+
+    setNow(Date.now());
+    if (res.code === 0 && res.data) {
+      setDiag((d) => ({ ...d, [id]: { line: res.data, next } }));
+    } else {
+      toast.error(res.msg || "诊断失败，请稍后再试");
+      setDiag((d) => ({ ...d, [id]: { line: d[id]?.line, next } }));
+    }
+  };
+
+  if (!data) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
+        {error ? (
+          <div className="text-center">
+            <p className="text-sm text-danger">{error}</p>
+            <Button
+              className="mt-4"
+              color="primary"
+              size="sm"
+              variant="flat"
+              onPress={() => void load(new AbortController().signal)}
+            >
+              重试
+            </Button>
+          </div>
+        ) : (
+          <Spinner size="lg" />
+        )}
+        <TgTabBar />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-tg-lines-page
+      className="min-h-screen bg-background text-foreground"
+    >
+      <div className="mx-auto max-w-md space-y-3 px-3 pb-28 pt-3">
+        <div className="flex items-center gap-2 px-0.5">
+          <TitlePill icon={<Satellite />} tone="sky">
+            线路状态
+          </TitlePill>
+          <span className="min-w-0 truncate text-sm font-medium text-default-600">
+            {getSessionName() || ""}
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {stale ? (
+              <Tag tone="amber">更新失败</Tag>
+            ) : (
+              <Tag
+                icon={
+                  <span className="block h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+                }
+                tone="green"
+              >
+                实时
+              </Tag>
+            )}
+            <HelpTip label="线路状态">
+              🟢 正常 · 🟡 慢或丢包 · 🔴 不通 · ⚪
+              未知。延迟是面板最近一次测到的数值；点「诊断」会现场测一次（每条线路
+              10 秒一次）。页面打开时每{" "}
+              {Math.round((data.refreshMs || 5000) / 1000)} 秒刷新，切走就停。
+            </HelpTip>
+          </span>
+        </div>
+
+        {data.lines.length === 0 ? (
+          <Card data-tg-lines-empty className={CARD_CLASS}>
+            <CardBody className="items-center px-4 py-8 text-center">
+              <Satellite aria-hidden className="h-8 w-8 text-sky-500" />
+              <p className="mt-3 text-base font-semibold">还没有线路</p>
+              <p className="mt-1 text-sm text-default-500">
+                有了转发规则后，这里会显示每条线路通不通。
+              </p>
+            </CardBody>
+          </Card>
+        ) : (
+          data.lines.map((l) => (
+            <LineCard
+              key={l.id}
+              diag={diag[l.id]}
+              line={l}
+              now={now}
+              onClear={() =>
+                setDiag((d) => ({ ...d, [l.id]: { next: d[l.id]?.next } }))
+              }
+              onDiagnose={() => void runDiagnose(l.id)}
+            />
+          ))
+        )}
+
+        {data.servers.length > 0 ? (
+          <Card data-tg-servers className={CARD_CLASS}>
+            <CardBody className="p-3.5">
+              <div className="flex items-center gap-1">
+                <TitlePill icon={<Server />} tone="teal">
+                  服务器
+                </TitlePill>
+                <HelpTip label="服务器">
+                  你的线路用到的入口和落地服务器。负载 = CPU 占用，内存 =
+                  内存占用，速率 = 整台服务器当前的网速（↑ 发出 ↓ 收到）。
+                </HelpTip>
+              </div>
+              <div className="mt-1 divide-y divide-divider">
+                {data.servers.map((s) => (
+                  <ServerRow key={s.key} s={s} />
+                ))}
+              </div>
+            </CardBody>
+          </Card>
+        ) : null}
+      </div>
+      <TgTabBar />
+    </div>
+  );
+}

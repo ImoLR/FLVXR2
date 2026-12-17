@@ -26,6 +26,7 @@ export const pageLoaders = {
   adminOrders: () => import("@/pages/admin-orders"),
   adminPayment: () => import("@/pages/admin-payment"),
   tgStatus: () => import("@/pages/tg-status"), // plan 417 r2 我的状态 (Telegram)
+  tgLines: () => import("@/pages/tg-lines"), // plan 419 r3 线路状态 (Telegram)
 };
 
 export type PageKey = keyof typeof pageLoaders;
@@ -53,6 +54,7 @@ export const routePages: Record<string, PageKey> = {
   "/admin/orders": "adminOrders",
   "/admin/payment": "adminPayment",
   "/tg": "tgStatus",
+  "/tg/lines": "tgLines",
 };
 
 // Page key for a pathname ("/forward/" → forward), or null.
