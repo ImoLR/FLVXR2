@@ -22,11 +22,11 @@ Parallel: plan 419 (TG Mini App redesign, frontend + tgbot) — this diff stays 
 - [x] 4. Panel: expose handshake numbers in APIs (user summary / myhome, 我的节点, admin user list/detail, landing node/server views)
 - [x] 5. Frontend ⓘ on every Reality traffic view (help-tip, only when > 0)
 - [x] 6. Tests: agent (guard counters, per-node grouping), repo billing (baseline, epoch, tag change, period reset, no double billing incl. own-landing rule), contract
-- [ ] 7. Gates: go vet, go test SQLite + PG (handler/repo/contract), go-gost/x landing tests, tsc, eslint changed files, build
+- [x] 7. Gates: go vet, go test SQLite + PG (handler/repo/contract), go-gost/x landing tests, tsc, eslint changed files, build
 - [x] 8. Lab perf: shared vs per-node guard (handshake p50/p95 ≥500 conns, throughput 1 + 8 streams ≥30 s, CPU/RSS Core+agent, fds/sockets, listeners), N-guard resource cost, switch-over behaviour
 - [x] 9. Prod-copy proof (unshare -n): fork.213 vs new paneld — subs byte-identical, API views identical except new fields, billing check
 - [x] 10. Screenshots of every ⓘ (390 px + desktop, light/dark) → `/root/mmwx-preview/reality-hs-422/`
-- [ ] 11. Push, CI green, summary (Chinese) → runs/reality-handshake-billing-422/summary.md
+- [x] 11. Push, CI green, summary (Chinese) → runs/reality-handshake-billing-422/summary.md
 
 ## Notes
 
@@ -64,4 +64,12 @@ Counters on the real Core: only the node's own guard grows (600 conns ≈ ↑1.0
 
 ### Fix found in self-review
 - The handshake columns were written only while "in use" (checked after the baseline was cleared / the period reset zeroed them) → a forgotten baseline or a period reset without a billed delta could stay stale. Now the columns are written whenever any of them changed (`handshakeColumnsOf` before/after); test `TestLandingHandshakeColumnsWritten`.
+
+### Gates (final tree 2ba255e0)
+- go vet: go-backend 0, go-gost/x (landing, service, socket) 0; go-gost/x landing tests ok.
+- SQLite `go test -p 1 ./...`: all packages ok except handler `TestLandingRateTrackerMemoryFootprint` (heap delta underflow → 1.8e19 B): test + landing_monitor_rates.go identical to fork.213, 3/3 alone (174 B/entry), same known flake recorded in the fork.203 / fork.210 / fork.211 gates, not in CI → pre-existing.
+- PG (`FLVX_POSTGRES_TEST_DSN`, -p 1): handler ok 440 s, repo ok 456 s, contract ok 697 s (contract re-run alone after the session stop at the usage limit; first log was empty).
+- Frontend: tsc 0, vite build ok, eslint on changed files = fork.213 base (25 findings / 8 errors, all pre-existing; none new).
+- CI: run 50042257196 (2ba255e0) and 50040676754 (235f7d03) green — Build Go Backend, Build Frontend, Go Backend PostgreSQL Contract, Build Agent.
+- Summary (Chinese): /root/flvx-workers/runs/reality-handshake-billing-422/summary.md. NOT released; release = separate step (panel any time; then targeted OTA of the 7 native Reality landing hosts in the 02–06 window / idle).
 
