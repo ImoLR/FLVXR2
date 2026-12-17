@@ -15,10 +15,10 @@ fork.214 + fork.215 were taken by plan 422 + hotfix 424, so this ships as **3.0.
 ## Checklist
 - [x] Release branch from fork.215, merge fork.215 docs, 419, 425 (no conflicts)
 - [x] Scope check: only go-backend / vite-frontend / plans; no model changes
-- [ ] Gates on merged tree: go vet, SQLite go test, PG handler / repo / contract, tsc, eslint (touched files), build
-- [ ] Push branch, CI Build Check green
-- [ ] Prod-copy check (unshare -n, fork.215 vs fork.216 on copies of prod DB): subs identical, API views identical except 419 TG endpoints, schema diff none
-- [ ] 425 dry run on prod copy: who the next 00:00:05 run would / would not reset; nothing changes on swap
+- [x] Gates on merged tree: go vet, SQLite go test, PG handler / repo / contract, tsc, eslint (touched files), build
+- [x] Push branch, CI Build Check green
+- [x] Prod-copy check (unshare -n, fork.215 vs fork.216 on copies of prod DB): subs identical, API views identical except 419 TG endpoints, schema diff none
+- [x] 425 dry run on prod copy: who the next 00:00:05 run would / would not reset; nothing changes on swap
 - [ ] Tag `3.0.27-fork.216`, Images + release green, assets = fork.215 set, PINNED/REPO ok
 - [ ] Prod backup + rollback dir pre-fork216-* (→ fork.215), prune to one per kind
 - [ ] Swap (compose image sed + .env FLUX_VERSION only)
@@ -27,3 +27,16 @@ fork.214 + fork.215 were taken by plan 422 + hotfix 424, so this ships as **3.0.
 - [ ] TG /tg/lines as owner via web route, prod screenshot 390 px → /root/mmwx-preview/tg-status-419/prod/ + gallery link
 - [ ] 419 / 425 plan release items ticked; RELEASE-LEDGER row; memories updated
 - [ ] Plan marked complete
+
+## Results (round 2, 12-18 ~04:40 TW)
+- Gates on merged tree: go vet 0; SQLite all packages ok except two flakes that pass alone:
+  `TestLandingRateTrackerMemoryFootprint` (known) and `TestChainUserPolicyPausesWithoutDeleting` (pre-existing: fails
+  on untouched fork.215 too — 21/200 with GOMAXPROCS=1; node 4's chain entry dropped by a second
+  ApplyLandingDesired race in the test env; 419/425 touch no chain code); PG handler / repo / contract ok
+  (458 s / 549 s / 713 s); tsc + vite build ok; eslint 0 problems on the 13 touched frontend files.
+- CI Build Check on the branch: success (run 50137395400).
+- Prod-copy (fresh copy 04:32 TW, unshare -n, fork.215 vs fork.216): subs 120/120 identical; API 152 same, 13 diffs
+  all `bestPick.updatedAt` (timestamp); tg/lines code 0 for all 27 users; schema diff none; no panic.
+- 425 dry run: old rule skipped 49 arxiv (11-23), 80 ns-pccly (12-17), 93 ns-halifa (12-06), 96 usb (12-12);
+  next run 12-19 00:00:05 TW: nobody skipped (due: 3 aminuouz2246885). 425 has no backfill: the reset job runs
+  only on the daily 00:00:05 timer, never at startup, so the swap resets nobody.
