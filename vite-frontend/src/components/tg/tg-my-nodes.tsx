@@ -81,23 +81,19 @@ function NodeRow({ n }: { n: TgMyNode }) {
         <Tag tone={protoTone(n.protocol)}>{n.protocol}</Tag>
         {n.relayOnly ? <Tag tone="orange">仅中转</Tag> : null}
         {live ? (
-          n.inUse ? (
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <Tag tone="green">使用中</Tag>
-              {usage ? (
-                <span className="truncate text-xs tabular-nums text-default-600">
-                  {usage}
-                </span>
-              ) : null}
-            </span>
-          ) : (
-            <Tag tone="slate">未使用</Tag>
-          )
+          <Tag tone={n.inUse ? "green" : "slate"}>
+            {n.inUse ? "使用中" : "未使用"}
+          </Tag>
         ) : null}
+      </div>
+      <div className="mt-1 flex items-baseline gap-2 text-xs tabular-nums">
         <span
-          className="ml-auto shrink-0 text-xs tabular-nums text-default-500"
-          data-tg-mynode-used=""
+          className="min-w-0 flex-1 truncate text-green-700 dark:text-green-300"
+          data-tg-mynode-usage=""
         >
+          {usage}
+        </span>
+        <span className="shrink-0 text-default-500" data-tg-mynode-used="">
           本期{" "}
           <span className="font-semibold text-foreground">{bytes(n.used)}</span>{" "}
           / {n.limit > 0 ? limitText(n.limit) : "不限"}
