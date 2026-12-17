@@ -190,8 +190,19 @@ func (h *Handler) tgLinesCtxOf(u *model.User, now time.Time) (*tgLinesCtx, error
 	// nodes (an admin: his own nodes only), as 我的状态 reads it — for the
 	// lines' landings and (round 4b) 「我的节点」, so read even without lines.
 	// Chain-only exits (plan 108, admin snapshot only) are never 我的节点.
+	// A user without such lines and without nodes skips it (one probe).
 	admin := u.RoleID == 0
-	if snap, err := h.repo.LandingMonitorSnapshot(u.ID, admin, now); err == nil && snap != nil {
+	need := len(data.Landings) > 0
+	if !need {
+		if need, err = h.repo.TGUserHasLandingNode(u.ID); err != nil {
+			return nil, err
+		}
+	}
+	var snap *repo.LandingMonitorData
+	if need {
+		snap, _ = h.repo.LandingMonitorSnapshot(u.ID, admin, now) // unreadable = no landing state, as before
+	}
+	if snap != nil {
 		for i := range snap.Servers {
 			c.lservers[snap.Servers[i].ID] = &snap.Servers[i]
 		}

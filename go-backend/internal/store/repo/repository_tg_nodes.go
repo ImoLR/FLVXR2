@@ -15,6 +15,18 @@ import (
 	"go-backend/internal/store/model"
 )
 
+// TGUserHasLandingNode: whether the user owns any landing node (one indexed
+// probe), so 「线路状态」 skips the 落地 snapshot for users without lines to
+// a panel landing and without nodes.
+func (r *Repository) TGUserHasLandingNode(userID int64) (bool, error) {
+	if r == nil || r.db == nil {
+		return false, nil
+	}
+	ids := []int64{}
+	err := r.db.Model(&model.LandingNode{}).Where("user_id = ?", userID).Limit(1).Pluck("id", &ids).Error
+	return len(ids) > 0, err
+}
+
 // landingCNSource is the source matcher of 「禁止大陆直连」.
 const landingCNSource = "geoip:cn"
 

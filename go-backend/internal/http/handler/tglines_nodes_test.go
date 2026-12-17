@@ -218,6 +218,13 @@ func TestTGLinesMyNodes(t *testing.T) {
 			if len(vo.Nodes) != 1 || vo.Nodes[0].Name != "other-user-node" {
 				t.Fatalf("other %+v", vo)
 			}
+			// A user with neither lines nor nodes: nothing (the snapshot is skipped).
+			e.addPoolUser(5)
+			e.exec("INSERT INTO landing_server_user (landing_server_id, user_id, created_time) VALUES (1, 5, ?)", e.now)
+			n, _ := e.r.GetUserByID(5)
+			if vn, err := e.h.tgLinesOf(n, now); err != nil || len(vn.Nodes) != 0 || len(vn.Lines) != 0 || len(vn.Servers) != 0 {
+				t.Fatalf("empty %+v %v", vn, err)
+			}
 		})
 	}
 }
