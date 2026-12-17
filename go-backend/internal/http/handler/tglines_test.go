@@ -11,6 +11,7 @@ import (
 	"go-backend/internal/probe"
 	"go-backend/internal/store/model"
 	"go-backend/internal/store/repo"
+	"go-backend/internal/ws"
 )
 
 type tglineNodeAlias = repo.TGLineNode
@@ -136,6 +137,54 @@ func TestTGLines(t *testing.T) {
 			}
 			if v.Lines[0].Hops[1].Server != 1 || v.Lines[1].Hops[2].Server != 3 || v.Lines[2].Hops[1].Server != -1 {
 				t.Fatalf("server refs %s", js)
+			}
+
+			// Round 4: 连接 X / 上限 = the 监控 整机 numbers (memory only): none
+			// without a report; a native node from its agent's machine metric
+			// (cap only while 整机兜底 is on, blocking = full); a shared server
+			// from Custom's status (the cap mmwx reports); never TIME_WAIT.
+			for _, s := range v.Servers {
+				if s.Conns != nil || s.ConnCap != nil || s.ConnFull {
+					t.Fatalf("conns without a report %+v", s)
+				}
+			}
+			srvWS := ws.NewServer(e.r, "test")
+			e.h.wsServer = srvWS
+			defer func() { e.h.wsServer = nil }()
+			i64 := func(v int64) *int64 { return &v }
+			srvWS.InjectMachineForTest(1, &ws.MachineConns{TCP: 700, UDP: 120, TimeWait: 333}, &ws.MachineProtect{Owner: "flvx", Enabled: true, MaxTotal: i64(1000), TWBuckets: i64(200)}, now)
+			srvWS.InjectMachineForTest(3, &ws.MachineConns{TCP: 50, UDP: 2}, &ws.MachineProtect{Owner: "flvx", Enabled: false, MaxTotal: i64(1000)}, now)
+			srvWS.InjectMachineForTest(2, &ws.MachineConns{TCP: 990, UDP: 20}, &ws.MachineProtect{Owner: "flvx", Enabled: true, MaxTotal: i64(1000), Blocking: true}, now.Add(-time.Minute)) // stale
+			e.h.recordSharedMachine(2, &landingcustom.Machine{Conns: &landingcustom.MachineConns{Total: 1210, TCP: 1200, UDP: 10, TimeWait: 400},
+				Protect: &landingcustom.MachineProtect{Owner: "mmwx", Enabled: true, MaxTotal: i64(1200), Blocking: true}}, now)
+			vc, err := e.h.tgLinesOf(u, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conns := []string{}
+			for _, s := range vc.Servers {
+				p := s.Name + " "
+				if s.Conns != nil {
+					p += fmt.Sprint(*s.Conns)
+				} else {
+					p += "—"
+				}
+				if s.ConnCap != nil {
+					p += fmt.Sprintf("/%d", *s.ConnCap)
+				}
+				if s.ConnFull {
+					p += " full"
+				}
+				conns = append(conns, p)
+			}
+			if g := strings.Join(conns, " | "); g != "沪台IPLC 820/1000 | Boil Hinet 158 1210/1200 full | Dmit Nathan 52 | Boil Hinet 马年 —" {
+				t.Fatalf("conns %s", g)
+			}
+			raw, _ = json.Marshal(vc)
+			for _, bad := range []string{"timeWait", "twBuckets", "owner", "nodeID", "sharedID", "dropped"} {
+				if strings.Contains(string(raw), bad) {
+					t.Fatalf("conns leaked %q: %s", bad, raw)
+				}
 			}
 
 			// 诊断: someone else's line / a paused one / busy / too soon.

@@ -9,6 +9,11 @@ package handler
 // servers those lines use: online, CPU, 内存 and current speed from the
 // agents' latest reports (memory) and the 落地 monitor. Nothing is probed;
 // the page asks again only while it is visible.
+// Round 4: each server also carries the whole-machine 连接 / 整机兜底 the
+// 监控 page shows (plan 118 / 211: the agent's machine metric, Custom's
+// status for a shared server — both already in memory), as a normal user
+// sees it there: the count, the cap while 整机兜底 is on, and whether it is
+// refusing new connections. No TIME_WAIT / breakdown (admin detail).
 //
 // POST /api/v1/tg/lines/diagnose {id} — the EXISTING per-forward diagnose
 // (same owner check as /forward/diagnose, same work items and timeouts),
@@ -31,6 +36,7 @@ import (
 	"go-backend/internal/probe"
 	"go-backend/internal/store/model"
 	"go-backend/internal/store/repo"
+	"go-backend/internal/ws"
 )
 
 const (
@@ -95,6 +101,15 @@ type tgLineServer struct {
 	Mem    *float64 `json:"mem"`
 	Rx     *float64 `json:"rx"` // bytes/s in (↓)
 	Tx     *float64 `json:"tx"` // bytes/s out (↑)
+	// Round 4: whole machine (every user), nil = unknown; the 整机兜底 cap
+	// (nil = none / off) and whether the cap refuses new connections now.
+	Conns    *int64 `json:"conns"`
+	ConnCap  *int64 `json:"connCap"`
+	ConnFull bool   `json:"connFull,omitempty"`
+	// where the 连接 come from (never sent): an FLVX node, or a shared
+	// landing server's Custom status.
+	nodeID   int64
+	sharedID int64
 }
 
 type tgLinesView struct {
@@ -227,7 +242,7 @@ func (c *tgLinesCtx) nodeServer(nodeID int64, name, role string, online bool) in
 	}
 	// Online = the panel's node state (as the chain shows it); the numbers
 	// only from a fresh agent report.
-	s := tgLineServer{Key: key, Name: name, Role: role, Online: online}
+	s := tgLineServer{Key: key, Name: name, Role: role, Online: online, nodeID: nodeID}
 	if smp, ok := c.sampleOf(nodeID); ok && online {
 		s.CPU, s.Mem = f64(smp.CPU), f64(smp.Mem)
 		s.Rx, s.Tx = f64(float64(smp.NetIn)), f64(float64(smp.NetOut))
@@ -252,7 +267,7 @@ func (c *tgLinesCtx) landingServer(l repo.TGLineLanding) int {
 	if i, ok := c.srvIndex[key]; ok {
 		return i
 	}
-	s := tgLineServer{Key: key, Name: l.ServerName, Role: "landing", Online: seen && view.Online}
+	s := tgLineServer{Key: key, Name: l.ServerName, Role: "landing", Online: seen && view.Online, sharedID: l.ServerID}
 	if seen && view.Online {
 		if view.UpRate != nil {
 			s.Rx = f64(*view.UpRate)
@@ -602,7 +617,42 @@ func (h *Handler) tgLinesOf(u *model.User, now time.Time) (tgLinesView, error) {
 	if c.servers != nil {
 		v.Servers = c.servers
 	}
+	for i := range v.Servers {
+		h.tgServerConns(&v.Servers[i], now)
+	}
 	return v, nil
+}
+
+// tgServerConns: the 监控 page's 整机连接 / 整机兜底 of an online server
+// (memory only: the agent's latest machine metric, ≤ 30 s, or the shared
+// server's Custom status, ≤ 3 min; older = unknown).
+func (h *Handler) tgServerConns(s *tgLineServer, now time.Time) {
+	if !s.Online {
+		return
+	}
+	switch {
+	case s.nodeID > 0:
+		tgApplyMachine(s, h.machineView(s.nodeID, false))
+	case s.sharedID > 0:
+		tgApplyMachine(s, h.sharedMachineView(s.sharedID, false, now))
+	}
+}
+
+// tgApplyMachine: what the 监控 chip shows a normal user (MachineValue):
+// total, the cap only while 整机兜底 is on, blocking = full.
+func tgApplyMachine(s *tgLineServer, m *ws.MachineView) {
+	if m == nil || m.Conns == nil {
+		return
+	}
+	total := m.Conns.Total
+	s.Conns = &total
+	if p := m.Protect; p != nil {
+		if p.Enabled && p.MaxTotal != nil && *p.MaxTotal > 0 {
+			limit := *p.MaxTotal
+			s.ConnCap = &limit
+		}
+		s.ConnFull = p.Blocking
+	}
 }
 
 // tgLinesUser: the caller (JWT) as a user row.

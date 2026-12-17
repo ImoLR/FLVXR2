@@ -139,6 +139,18 @@ func (s *Server) pruneMachineStats(now time.Time) {
 	s.machineMu.Unlock()
 }
 
+// InjectMachineForTest (tests of other packages only): the node's latest
+// machine sample, as an agent report would store it.
+func (s *Server) InjectMachineForTest(nodeID int64, c *MachineConns, p *MachineProtect, at time.Time) {
+	conns, prot := sanitizeMachine(c, p)
+	s.machineMu.Lock()
+	if s.machineStats == nil {
+		s.machineStats = map[int64]*MachineSample{}
+	}
+	s.machineStats[nodeID] = &MachineSample{Conns: conns, Protect: prot, At: at}
+	s.machineMu.Unlock()
+}
+
 // ForgetMachine drops a deleted node's sample at once.
 func (s *Server) ForgetMachine(nodeID int64) {
 	if s == nil {
