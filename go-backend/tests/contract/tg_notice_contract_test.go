@@ -182,7 +182,7 @@ func TestTelegramNoticeContract(t *testing.T) {
 				push(a.tg, forms[i%len(forms)](code))
 				waitTG(t, "bound "+a.name, func() bool {
 					s := sentTexts(a.tg)
-					return len(s) > before && strings.Contains(s[len(s)-1], "账号 <b>"+a.name+"</b>")
+					return len(s) > before && strings.Contains(s[len(s)-1], "✅ <b>绑定成功</b>\n👤 <b>"+a.name+"</b> · ")
 				})
 			}
 
@@ -501,7 +501,7 @@ func TestTelegramNoticeContract(t *testing.T) {
 			push(8025, code)
 			waitTG(t, "re-bound", func() bool {
 				s := sentTexts(8025)
-				return len(s) > before && strings.Contains(s[len(s)-1], "账号 <b>newacc</b>")
+				return len(s) > before && strings.Contains(s[len(s)-1], "✅ <b>绑定成功</b>\n👤 <b>newacc</b> · ")
 			})
 			if out := miniLogin(8025, 0); out.Code != 0 || data(out)["name"] != "newacc" {
 				t.Fatalf("login after re-bind %+v", out)

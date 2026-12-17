@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 
 import { getTgStatus } from "@/api/tgpanel";
+import { HelpTip } from "@/components/help-tip";
 import { subLinkURL } from "@/api/sub-link";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
@@ -215,10 +216,23 @@ export default function TgStatusPage() {
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {admin ? <Tag tone="blue">管理员</Tag> : null}
-                  <Tag tone={state.tone}>{state.text}</Tag>
-                  <Tag icon={<CalendarDays />} tone={exp.tone}>
-                    {exp.text}
-                  </Tag>
+                  {/* round 3: 「已过期 3 天」 already says it — no 2nd red tag */}
+                  {exp.expired && u.status !== 0 ? null : (
+                    <Tag tone={state.tone}>{state.text}</Tag>
+                  )}
+                  <span
+                    className="inline-flex items-center gap-0.5"
+                    data-tg-expiry
+                  >
+                    <Tag icon={<CalendarDays />} tone={exp.tone}>
+                      {exp.text}
+                    </Tag>
+                    {exp.tip ? (
+                      <HelpTip label="到期日期">
+                        {exp.tip}
+                      </HelpTip>
+                    ) : null}
+                  </span>
                 </div>
               </div>
             </div>

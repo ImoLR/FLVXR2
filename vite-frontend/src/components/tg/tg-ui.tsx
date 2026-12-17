@@ -312,35 +312,54 @@ export function daysUntilDay(day: string, now = Date.now()) {
 export interface ExpiryInfo {
   tone: TgTone;
   text: string;
+  /** The ⓘ text 「2027-02-02 到期」 ("" = no date: 永久有效). */
+  tip: string;
   /** ≤ 7 days left or expired */
   warn: boolean;
+  expired: boolean;
 }
 
 /** More than this many days left reads 「长期有效」 (round 2: not 「还有 10762 天」). */
 export const LONG_TERM_DAYS = 3650;
 
-/** 「到期 2027-02-02 · 还有 48 天」: red when expired, amber ≤ 7 天, else
- *  sky (round 2: a clearly tinted tag next to the status tag). */
+/** Round 3: ONE small tag without the date — 「还有 48 天」 green, amber
+ *  ≤ 7 天, red 「已过期 3 天」; the date only behind the ⓘ (`tip`).
+ *  More than 10 years: 「长期有效」 (calm teal). Days round up, like the
+ *  bot's /me. */
 export function expiryInfo(expTime: number, now = Date.now()): ExpiryInfo {
   if (!expTime || expTime <= 0)
-    return { tone: "sky", text: "永久有效", warn: false };
-  const day = twDate(expTime);
-
-  if (expTime <= now)
-    return { tone: "red", text: `已于 ${day} 到期`, warn: true };
-  const left = Math.ceil((expTime - now) / DAY);
-
-  if (left <= 7) {
     return {
-      tone: "amber",
-      text: `到期 ${day} · ${left <= 1 ? "1 天内到期" : `还有 ${left} 天`}`,
+      tone: "teal",
+      text: "永久有效",
+      tip: "",
+      warn: false,
+      expired: false,
+    };
+  const tip = `${twDate(expTime)} 到期`;
+
+  if (expTime <= now) {
+    const ago = Math.max(1, Math.ceil((now - expTime) / DAY));
+
+    return {
+      tone: "red",
+      text: `已过期 ${ago} 天`,
+      tip,
       warn: true,
+      expired: true,
     };
   }
-  if (left > LONG_TERM_DAYS)
-    return { tone: "sky", text: "长期有效", warn: false };
+  const left = Math.ceil((expTime - now) / DAY);
 
-  return { tone: "sky", text: `到期 ${day} · 还有 ${left} 天`, warn: false };
+  if (left > LONG_TERM_DAYS)
+    return { tone: "teal", text: "长期有效", tip, warn: false, expired: false };
+
+  return {
+    tone: left <= 7 ? "amber" : "green",
+    text: `还有 ${left} 天`,
+    tip,
+    warn: left <= 7,
+    expired: false,
+  };
 }
 
 /** Account state: 正常 / 已过期 / 已停用. */

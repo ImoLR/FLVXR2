@@ -107,25 +107,12 @@ func TestTGStatusTraffic(t *testing.T) {
 				t.Fatalf("foreign / deleting node leaked: %s", raw)
 			}
 
-			// /me uses the same builder: same rows, escaped names, same order.
-			s := tgSummaryOf(c)
-			if len(s.Entries) != 2 || len(s.LandingServers) != 2 || s.LandingServers[0].Nodes[0].Name != "usb2-b" {
-				t.Fatalf("summary %+v", s)
+			// Round 3: /me is the short block (same total as the page, no
+			// per-server / per-node rows, names escaped).
+			me := tgbot.MeText(tgSummaryOf(u), now)
+			if strings.Contains(me, "Boil Hinet") || strings.Contains(me, "usb2-b") || strings.Contains(me, "入口") || strings.Count(me, "\n") > 3 {
+				t.Fatalf("/me still lists servers / nodes:\n%s", me)
 			}
-			me := tgbot.MeText(s, now)
-			for _, want := range []string{"🚪 <b>入口服务器</b> · 2 台", "沪台IPLC · <b>12.00</b> / 100 GB\n", "🖥 <b>Boil Hinet 158</b> · <b>200.00</b> / 1000 GB",
-				"├ usb2-b · 120.00 GB", "└ usb2-a · 80.00 GB", "└ usb2-&lt;b&gt;&amp; · 5.00 / 10 GB"} {
-				if !strings.Contains(me, want) {
-					t.Fatalf("/me missing %q:\n%s", want, me)
-				}
-			}
-			if strings.Contains(me, "剩") { // round 2: no 「剩 …」 per row
-				t.Fatalf("/me still has 剩:\n%s", me)
-			}
-			if strings.Contains(me, "other-user") || strings.Contains(me, "<b>&") {
-				t.Fatalf("/me leaked or unescaped:\n%s", me)
-			}
-
 			// The admin: no quota rows, only his own node, 不限.
 			a, _ := e.r.GetUserByID(1)
 			ca, err := e.h.tgStatusCoreOf(a, now)

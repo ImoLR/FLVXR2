@@ -75,8 +75,8 @@ Decisions: 流量 → three cards (总流量 / 🚪 入口服务器 / 🛬 落�
 ## Round 3 (owner 12-17)
 Task `tg-status-redesign-419-r3` (Claude xhigh, BUILD ONLY). Owner: 到期 = one tag 「还有 x 天」 (no date; ⓘ shows it); the bot repeats too much — short texts + buttons; NEW second Mini App page 「线路状态」 (each line as a vertical chain 入口 → 中转 → 落地 with status / latency, on-demand 诊断 via the existing per-forward diagnose, compact server monitor from data the panel already collects, refresh only while visible).
 
-- [ ] R3-1. Header 到期 tag: 「还有 48 天」 green / amber ≤ 7 天 / red 「已过期 3 天」 + ⓘ 「2027-02-02 到期」; 「长期有效」 > 10 years; bot /me same wording
-- [ ] R3-2. Bot: /start (bound), /me, welcome = ≤ 4 short lines + buttons 📊 流量与订阅 · 🛰 线路状态 · 📎 订阅 · 📱 完整面板; no per-server / per-node lists; /sub /help /notify trimmed; tests updated
+- [x] R3-1. Header 到期 tag: 「还有 48 天」 green / amber ≤ 7 天 / red 「已过期 3 天」 + ⓘ 「2027-02-02 到期」; 「长期有效」 > 10 years; bot /me same wording
+- [x] R3-2. Bot: /start (bound), /me, welcome = ≤ 4 short lines + buttons 📊 流量与订阅 · 🛰 线路状态 · 📎 订阅 · 📱 完整面板; no per-server / per-node lists; /sub /help /notify trimmed; tests updated
 - [ ] R3-3. Permission check: can a normal user run the existing per-forward diagnose today? (stop + report if not)
 - [ ] R3-4. Backend `GET|POST /api/v1/tg/lines`: the user's own lines (entry → relays → 落地 / 自有落地 IP:port), hop status + known latency, entry / landing servers with online + CPU / 内存 / 速率 from existing data; user-scoped, no N+1, no new jobs; tests (scope, own-landing, no leak)
 - [ ] R3-5. Diagnose from 线路状态: existing endpoint, per-user rate limit (1 run / 10 s per line), result mapped onto the chain + one plain sentence

@@ -62,41 +62,12 @@ type Account struct {
 	ExpTime int64 // ms, 0 = 永久
 }
 
-// Summary is what /me shows for one account — plan 419: the same numbers
-// and order as 我的状态 (/tg), built by the same panel code.
+// Summary is what /me shows for one account. Round 3: only the short block
+// (state + 到期 + 总流量 used / total); the details are on the Mini App pages.
 type Summary struct {
 	Account
 	FlowGB    int64 // 99999 = 无限制
-	UsedBytes int64
-	InBytes   int64 // ↑ (the panel's in_flow)
-	OutBytes  int64 // ↓ (the panel's out_flow)
-	ResetDay  int   // day of month, 0 = 不归零
-	NextReset string
-	Forwards  int64
-	Landings  int64
-	// 入口服务器 and 落地服务器 (each with the user's nodes there), most
-	// used first.
-	Entries        []ServerUse
-	LandingServers []ServerUse
-}
-
-// ServerUse is one server row of /me: 本期已用 / 限额 (0 = 不限).
-type ServerUse struct {
-	Name       string
-	Entry      bool // a 落地 row that is an entry as well
-	Used       int64
-	Limit      int64
-	Exhausted  bool
-	Pool       string
-	PoolPaused bool
-	Nodes      []NodeUse // 落地 rows: 我的节点 there, most used first
-}
-
-// NodeUse is one of the user's landing nodes (我的节点).
-type NodeUse struct {
-	Name  string
-	Used  int64
-	Limit int64 // 0 = 不限
+	UsedBytes int64 // in + out, the number 我的状态 shows
 }
 
 // Sub is one subscription link.
@@ -144,16 +115,18 @@ const (
 	TextReplyDisabled = "该用户已停用，未发送"
 )
 
-// Inline buttons (plan 419: with icons) and the Mini App paths of /me. The
-// chat menu button keeps MenuText.
+// Inline buttons (plan 419: with icons) and the Mini App paths. The chat
+// menu button keeps MenuText. Round 3: the short /start, /me and welcome end
+// with 📊 流量与订阅 (→ 我的状态) · 🛰 线路状态 (→ the new page) · 📎 订阅
+// (= /sub here) · 📱 完整面板.
 const (
 	OpenButtonText   = "📱 打开面板"
-	StatusButtonText = "📊 我的状态"
-	FullButtonText   = "📱 打开完整面板"
-	MeButtonText     = "📊 流量和到期"
+	StatusButtonText = "📊 流量与订阅"
+	LinesButtonText  = "🛰 线路状态"
+	FullButtonText   = "📱 完整面板"
 	SubButtonText    = "📎 订阅"
-	NotifyButtonText = "🔔 通知"
 	StatusPath       = "/tg"
+	LinesPath        = "/tg/lines"
 	FullPath         = "/dashboard"
 )
 
@@ -209,29 +182,22 @@ func (m *Manager) openButton() [][]Button {
 	return [][]Button{{{Text: OpenButtonText, WebApp: &WebAppInfo{URL: u}}}}
 }
 
-// quickButtons: 「📊 流量和到期 · 📎 订阅 · 🔔 通知」 (callbacks = /me /sub
-// /notify in this chat).
-func quickButtons() []Button {
-	return []Button{{Text: MeButtonText, Data: cbMe}, {Text: SubButtonText, Data: cbSub}, {Text: NotifyButtonText, Data: cbNotify}}
-}
-
-// startButtons: 「📱 打开面板」 + the quick buttons (/start, after binding).
-func (m *Manager) startButtons() [][]Button {
-	return append(m.openButton(), quickButtons())
-}
-
-// meButtons: 「📊 我的状态」 + 「📱 打开完整面板」 (both open the Mini App)
-// and 「📎 订阅 · 🔔 通知」.
-func (m *Manager) meButtons() [][]Button {
+// mainButtons (round 3): 「📊 流量与订阅 · 🛰 线路状态」 (Mini App pages)
+// and 「📎 订阅 · 📱 完整面板」 under /start, /me and the welcome. Without a
+// usable Mini App URL: 「📱 打开面板」 + 📎 订阅.
+func (m *Manager) mainButtons() [][]Button {
 	m.mu.Lock()
 	w := m.webapp
 	m.mu.Unlock()
-	more := []Button{{Text: SubButtonText, Data: cbSub}, {Text: NotifyButtonText, Data: cbNotify}}
-	st, full := w.PathURL(StatusPath), w.PathURL(FullPath)
-	if st == "" || full == "" {
-		return append(m.openButton(), more)
+	sub := Button{Text: SubButtonText, Data: cbSub}
+	st, lines, full := w.PathURL(StatusPath), w.PathURL(LinesPath), w.PathURL(FullPath)
+	if st == "" || lines == "" || full == "" {
+		return append(m.openButton(), []Button{sub})
 	}
-	return [][]Button{{{Text: StatusButtonText, WebApp: &WebAppInfo{URL: st}}, {Text: FullButtonText, WebApp: &WebAppInfo{URL: full}}}, more}
+	return [][]Button{
+		{{Text: StatusButtonText, WebApp: &WebAppInfo{URL: st}}, {Text: LinesButtonText, WebApp: &WebAppInfo{URL: lines}}},
+		{sub, {Text: FullButtonText, WebApp: &WebAppInfo{URL: full}}},
+	}
 }
 
 // noticeAllowed: at most one notice of kind per chat per every.
@@ -510,7 +476,7 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 	}
 	switch cmd {
 	case "start":
-		_, _ = m.reply(ctx, client, msg.Chat.ID, StartText(accs), m.startButtons())
+		_, _ = m.reply(ctx, client, msg.Chat.ID, StartText(m.shortBody(accs, now)), m.mainButtons())
 	case "me":
 		m.sendMe(ctx, client, msg.Chat.ID, accs, now)
 	case "sub":
@@ -561,7 +527,14 @@ func (m *Manager) bindUser(ctx context.Context, client *Client, msg Message, cod
 	if err != nil || len(accs) == 0 {
 		accs = []Account{acc}
 	}
-	_, _ = m.reply(ctx, client, msg.Chat.ID, WelcomeText(acc, accs), m.startButtons())
+	// The account just bound first, then the others of this Telegram.
+	ordered := append(make([]Account, 0, len(accs)), acc)
+	for _, a := range accs {
+		if a.UserID != acc.UserID {
+			ordered = append(ordered, a)
+		}
+	}
+	_, _ = m.reply(ctx, client, msg.Chat.ID, WelcomeText(m.shortBody(ordered, now)), m.mainButtons())
 }
 
 // notifyState: 接收通知 of a Telegram user (true = on).
@@ -609,7 +582,8 @@ func notifyButtons(on bool) [][]Button {
 	return [][]Button{{{Text: "🔔 开启通知", Data: cbNotifyOn}}}
 }
 
-func (m *Manager) sendMe(ctx context.Context, client *Client, chat int64, accs []Account, now time.Time) {
+// shortBody (round 3): the 2-line block of every linked account.
+func (m *Manager) shortBody(accs []Account, now time.Time) string {
 	p := m.hooks.Panel
 	blocks := make([]string, 0, len(accs))
 	for _, a := range accs {
@@ -621,7 +595,11 @@ func (m *Manager) sendMe(ctx context.Context, client *Client, chat int64, accs [
 		}
 		blocks = append(blocks, MeText(s, now))
 	}
-	_, _ = m.reply(ctx, client, chat, joinAccounts(blocks), m.meButtons())
+	return joinShort(blocks)
+}
+
+func (m *Manager) sendMe(ctx context.Context, client *Client, chat int64, accs []Account, now time.Time) {
+	_, _ = m.reply(ctx, client, chat, m.shortBody(accs, now), m.mainButtons())
 }
 
 func (m *Manager) sendSubs(ctx context.Context, client *Client, chat int64, accs []Account) {

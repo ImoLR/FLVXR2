@@ -223,7 +223,9 @@ export function TelegramGate({ children }: { children: React.ReactNode }) {
                         <Tag tone={acc.roleId === 0 ? "blue" : "teal"}>
                           {acc.roleId === 0 ? "管理员" : "用户"}
                         </Tag>
-                        <Tag tone={st.tone}>{st.text}</Tag>
+                        {exp.expired && acc.status !== 0 ? null : (
+                          <Tag tone={st.tone}>{st.text}</Tag>
+                        )}
                         {exp.warn && acc.status !== 0 ? (
                           <Tag tone={exp.tone}>{exp.text}</Tag>
                         ) : null}
