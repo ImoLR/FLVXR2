@@ -27,11 +27,11 @@ local day, from 00:00 up to the job time)**:
 - [x] Worktree + branch from `3.0.27-fork.213`
 - [x] Fix `ResetUserMonthlyFlow` (signature takes `now time.Time`), update caller in jobs.go
 - [x] Check `ResetUserTunnelMonthlyFlow` + other reset/expiry paths for the same pattern
-- [ ] Tests SQLite + PG: edited 16:00 TW day before → reset; bought/renewed today → kept; day 31 in a 30-day month; explicit Asia/Shanghai
+- [x] Tests SQLite + PG: edited 16:00 TW day before → reset; bought/renewed today → kept; day 31 in a 30-day month; explicit Asia/Shanghai
 - [x] Prod-copy dry run (read-only copy, `unshare -n`): old vs new rule on each user's last reset day
-- [ ] Gates: go vet, go test SQLite, PG handler/repo/contract `-timeout 60m`
-- [ ] Push branch, CI green
-- [ ] Summary + merge notes for fork.215
+- [x] Gates: go vet, go test SQLite, PG handler/repo/contract `-timeout 60m`
+- [x] Push branch, CI green
+- [x] Summary + merge notes for fork.215
 
 ## Notes
 - `ResetUserTunnelMonthlyFlow`, node traffic reset, expiry jobs: no updated_time / UTC-day cut-off.
@@ -45,3 +45,11 @@ local day, from 00:00 up to the job time)**:
   - 49 arxiv, day 23, missed 11-23 (admin manual reset 12-10).
   - 93 ns-halifa, day 6, missed 12-06 (created 12-05 22:57; admin manual reset 12-06 17:15).
   - 96 usb, day 12, missed 12-12 (created 12-11 19:20; manual reset 12-11 19:27).
+
+## Results
+- go vet 0; `go test ./...` SQLite ok; PG (`FLVX_POSTGRES_TEST_DSN`, `-timeout 60m`): handler 487 s,
+  repo 578 s, contract 675 s — all ok, no flake.
+- CI Build Check 50077194839 green on 06e76fda.
+- Merges cleanly onto `3.0.27-fork.214` and onto `feature/3.0.27-419-tg-status-redesign`
+  (`git merge-tree`); the only caller of `ResetUserMonthlyFlow` is jobs.go in both.
+- Release: none from this branch; ships in fork.215 = fork.214 + 419 + 425.
