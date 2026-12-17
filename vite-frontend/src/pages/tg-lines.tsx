@@ -5,15 +5,34 @@
 // servers (负载 · 内存 · 速率). Data: POST /api/v1/tg/lines (the panel's own
 // state; nothing is probed) — asked again every refreshMs ONLY while this
 // page is visible (stops when hidden, in the background or closed).
+// Round 4: each line folds like 我的节点 (utils/lk-accordion: one open, the
+// tapped row never moves, another open line closes once it has scrolled off,
+// page-bottom filler; tinted header + chevron + 「收起」), the first line
+// open; a 诊断 (running or answered) stays across fold / reopen until × or
+// reload (the page keeps it, not the row).
 
 import type { TgLine, TgLines } from "@/api/tgpanel";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import toast from "react-hot-toast";
 import { Satellite, Server, Stethoscope } from "lucide-react";
 
 import { diagnoseTgLine, getTgLines } from "@/api/tgpanel";
 import { HelpTip } from "@/components/help-tip";
+import {
+  TreeGroupChevron,
+  TreeGroupFooter,
+  TreeGroupHeader,
+  treeGroupHeaderClass,
+  treeGroupWrapperClass,
+} from "@/components/tree-group";
 import {
   ChainVertical,
   LinePill,
@@ -25,6 +44,12 @@ import { CARD_CLASS, Tag, TitlePill } from "@/components/tg/tg-ui";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
+import {
+  lkFillerRef,
+  trimLkFiller,
+  useLkAccordion,
+  type LkAccItem,
+} from "@/utils/lk-accordion";
 import { getSessionName } from "@/utils/session";
 import { tgApp } from "@/utils/tg-webapp";
 
@@ -89,14 +114,18 @@ interface DiagState {
   next?: number;
 }
 
-function LineCard({
+/** One line as a foldable row (我的节点 server-box look): header = chevron
+ *  + name + status pill; body = the chain, the 诊断 sentence and button. */
+function LineRow({
   line,
+  acc,
   diag,
   now,
   onDiagnose,
   onClear,
 }: {
   line: TgLine;
+  acc: LkAccItem;
   diag?: DiagState;
   now: number;
   onDiagnose: () => void;
@@ -104,46 +133,84 @@ function LineCard({
 }) {
   const shown = diag?.line ?? line;
   const wait = diag?.next ? Math.ceil((diag.next - now) / 1000) : 0;
+  const collapsed = !acc.open;
+  const toggle = () => acc.onTap();
+  const note = !diag?.busy && shown.note ? shown.note : "";
 
   return (
-    <Card className={CARD_CLASS} data-tg-line={line.id}>
-      <CardBody className="p-3.5">
-        <div className="flex items-center gap-2">
+    <div
+      className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-box flvx-tg-line`}
+      data-lk-acc={acc["data-lk-acc"]}
+      data-lk-acc-key={acc["data-lk-acc-key"]}
+      data-lk-acc-rest=""
+      data-tg-line={line.id}
+      data-tg-line-open={collapsed ? undefined : ""}
+    >
+      <TreeGroupHeader
+        guardTaps
+        className={treeGroupHeaderClass(collapsed)}
+        collapsed={collapsed}
+        onToggle={toggle}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <TreeGroupChevron collapsed={collapsed} />
           <span className="min-w-0 flex-1 truncate text-base font-semibold">
             {line.name}
           </span>
-          <LinePill line={shown} />
-          {line.diag ? (
-            <Button
-              className="h-8 shrink-0 gap-1 px-2.5 font-semibold"
-              color="secondary"
-              data-tg-diagnose={line.id}
-              isDisabled={diag?.busy || wait > 0}
-              size="sm"
-              startContent={
-                diag?.busy ? (
-                  <Spinner size="sm" />
-                ) : (
-                  <Stethoscope className="h-4 w-4" />
-                )
-              }
-              variant="flat"
-              onPress={onDiagnose}
-            >
-              {diag?.busy ? "诊断中" : wait > 0 ? `${wait} 秒` : "诊断"}
-            </Button>
+          <LinePill busy={!!diag?.busy} line={shown} />
+        </div>
+      </TreeGroupHeader>
+      {collapsed ? null : (
+        <div
+          className="relative pb-3 pl-[calc(var(--flvx-tree-x)_-_6px)] pr-3 pt-2.5"
+          data-group-body=""
+        >
+          {/* the open header's tree line runs on into the first hop's dot */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-[calc(var(--flvx-tree-x)_-_1px)] top-0 h-3.5 w-0.5 bg-[var(--flvx-tree-line)]"
+          />
+          <ChainVertical className="mt-0" line={shown} running={!!diag?.busy} />
+          {note || line.diag ? (
+            <div className="mt-3 flex items-center gap-2">
+              {note ? (
+                <NoteBox
+                  className="mt-0 min-w-0 flex-1"
+                  status={shown.status}
+                  text={note}
+                  onClear={diag?.line ? onClear : undefined}
+                />
+              ) : (
+                <span className="flex-1" />
+              )}
+              {line.diag ? (
+                <Button
+                  className="h-9 shrink-0 gap-1 px-3 font-semibold"
+                  color="secondary"
+                  data-tg-diagnose={line.id}
+                  isDisabled={diag?.busy || wait > 0}
+                  size="sm"
+                  startContent={
+                    diag?.busy ? (
+                      <Spinner size="sm" />
+                    ) : (
+                      <Stethoscope className="h-4 w-4" />
+                    )
+                  }
+                  variant="flat"
+                  onPress={onDiagnose}
+                >
+                  {diag?.busy ? "诊断中" : wait > 0 ? `${wait} 秒` : "诊断"}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
-        <ChainVertical line={shown} running={!!diag?.busy} />
-        {!diag?.busy && shown.note ? (
-          <NoteBox
-            status={shown.status}
-            text={shown.note}
-            onClear={diag?.line ? onClear : undefined}
-          />
-        ) : null}
-      </CardBody>
-    </Card>
+      )}
+      {collapsed ? null : (
+        <TreeGroupFooter name={line.name} onToggle={toggle} />
+      )}
+    </div>
   );
 }
 
@@ -154,6 +221,20 @@ export default function TgLinesPage() {
   const [diag, setDiag] = useState<Record<number, DiagState>>({});
   const [now, setNow] = useState(() => Date.now());
   const mounted = useRef(true);
+  // Round 4: one open line at a time (the 我的节点 / 利群汇聚 list).
+  const lineIds = useMemo(() => data?.lines.map((l) => l.id), [data]);
+  const acc = useLkAccordion<number>(lineIds);
+  const showLine = acc.show;
+  const firstOpened = useRef(false);
+
+  // The first line starts open (once; later refreshes keep the user's pick).
+  useLayoutEffect(() => {
+    if (firstOpened.current || !data?.lines.length) return;
+    firstOpened.current = true;
+    showLine(data.lines[0].id);
+  }, [data, showLine]);
+  // Plan 355 filler (page end): shrink it after every render.
+  useLayoutEffect(() => trimLkFiller());
 
   useEffect(() => {
     mounted.current = true;
@@ -276,8 +357,9 @@ export default function TgLinesPage() {
           </Card>
         ) : (
           data.lines.map((l) => (
-            <LineCard
+            <LineRow
               key={l.id}
+              acc={acc.item(l.id)}
               diag={diag[l.id]}
               line={l}
               now={now}
@@ -310,6 +392,7 @@ export default function TgLinesPage() {
           </Card>
         ) : null}
       </div>
+      <div ref={lkFillerRef} aria-hidden="true" data-lk-filler="" />
       <TgTabBar />
     </div>
   );

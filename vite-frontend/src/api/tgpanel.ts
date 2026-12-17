@@ -250,6 +250,11 @@ export interface TgLineServer {
   /** bytes/s */
   rx: number | null;
   tx: number | null;
+  /** round 4: the 监控 整机连接 — the whole machine (every user), null =
+   *  unknown; the 整机兜底 cap (null = none / off); refusing new ones now */
+  conns: number | null;
+  connCap: number | null;
+  connFull?: boolean;
 }
 
 export interface TgLines {

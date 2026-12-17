@@ -2,6 +2,9 @@
 // 入口 → 中转 → 落地 on a tree line (status dot per hop, link ms between
 // hops), the line's status pill, the one-sentence result box and the
 // compact server rows (负载 · 内存 · 速率). Same palette as tg-ui.tsx.
+// Round 4: a ↓ arrow between two hops with the link's latency as a small
+// tag beside it (the panel's per-minute numbers, or the 诊断 answer), and
+// a 4th server number 连接 X / 上限 (the 监控 整机连接 / 整机兜底).
 
 import type { TgLine, TgLineServer, TgLineState } from "@/api/tgpanel";
 import type { TgTone } from "@/components/tg/tg-ui";
@@ -10,11 +13,14 @@ import {
   CircleCheck,
   CircleHelp,
   CircleX,
+  LoaderCircle,
   TriangleAlert,
   X,
 } from "lucide-react";
 
+import { HelpTip } from "@/components/help-tip";
 import { Tag } from "@/components/tg/tg-ui";
+import { connLevel } from "@/pages/landing/conn-mode";
 
 const dotClass: Record<TgLineState, string> = {
   ok: "bg-green-500 ring-green-500/25",
@@ -61,9 +67,17 @@ const lineText: Record<TgLineState, string> = {
 export const msText = (ms: number) =>
   ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`;
 
-/** The line's one pill: 「正常 · 38 ms」 / 「注意」 / 「不通」 / 「已暂停」. */
-export function LinePill({ line }: { line: TgLine }) {
+/** The line's one pill: 「正常 · 38 ms」 / 「注意」 / 「不通」 / 「已暂停」;
+ *  round 4: 「诊断中」 while a 诊断 runs (also on a folded line). */
+export function LinePill({ line, busy }: { line: TgLine; busy?: boolean }) {
   const ms = line.status === "ok" && line.ms != null ? line.ms : null;
+
+  if (busy)
+    return (
+      <Tag icon={<LoaderCircle className="animate-spin" />} tone="violet">
+        诊断中
+      </Tag>
+    );
 
   return (
     <Tag tone={lineTone[line.status]}>
@@ -90,15 +104,87 @@ const roleLabel = (hop: TgLine["hops"][number]) =>
         ? "自有落地"
         : "落地";
 
-const DASHED =
-  "w-0 border-l-2 border-dashed border-slate-300 dark:border-slate-600";
-const segClass: Record<TgLineState, string> = {
-  ok: "w-0.5 bg-green-500/70",
-  warn: "w-0.5 bg-amber-500/80",
-  down: "w-0.5 bg-red-500/80",
-  unknown: DASHED,
-  paused: DASHED,
+// Round 4: the arrow between two hops and the tag beside it, by the link's
+// state (the page's own thresholds: 🟡 = ≥ 500 ms or lossy / partly down).
+const arrowClass: Record<TgLineState, string> = {
+  ok: "text-green-500 dark:text-green-400",
+  warn: "text-amber-500 dark:text-amber-400",
+  down: "text-red-500 dark:text-red-400",
+  unknown: "text-slate-400 dark:text-slate-500",
+  paused: "text-slate-400 dark:text-slate-500",
 };
+const linkTone: Record<TgLineState, TgTone> = {
+  ok: "green",
+  warn: "amber",
+  down: "red",
+  unknown: "slate",
+  paused: "slate",
+};
+
+/** A clear ↓ between two hops (shaft + head), coloured by the link. */
+export function LinkArrow({
+  status,
+  running = false,
+}: {
+  status: TgLineState;
+  running?: boolean;
+}) {
+  return (
+    <svg
+      aria-hidden
+      className={`block shrink-0 ${running ? "animate-pulse text-violet-500 dark:text-violet-400" : arrowClass[status]}`}
+      data-tg-arrow={running ? "running" : status}
+      fill="none"
+      height="26"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2.25"
+      viewBox="0 0 14 26"
+      width="14"
+    >
+      <path d="M7 2v20" />
+      <path d="m2 17 5 6 5-6" />
+    </svg>
+  );
+}
+
+/** The link's latency as a small tag: 「38 ms」, 「38 ms · 丢包 5%」,
+ *  「不通」, 「—」 (no data), 「测试中…」 while a 诊断 runs. */
+export function LinkTag({
+  link,
+  running = false,
+  paused = false,
+}: {
+  link: TgLine["links"][number];
+  running?: boolean;
+  paused?: boolean;
+}) {
+  if (running)
+    return (
+      <Tag className="tabular-nums" tone="violet">
+        测试中…
+      </Tag>
+    );
+  const text =
+    link.status === "down"
+      ? "不通"
+      : link.ms != null
+        ? `${msText(link.ms)}${link.loss ? ` · 丢包 ${Math.round(link.loss)}%` : ""}`
+        : link.loss
+          ? `丢包 ${Math.round(link.loss)}%`
+          : "—";
+
+  return (
+    <Tag
+      className={`tabular-nums ${text === "—" ? "min-w-8 justify-center" : ""}`}
+      tone={paused ? "slate" : linkTone[link.status]}
+    >
+      {text}
+    </Tag>
+  );
+}
+
 const segText: Record<TgLineState, string> = {
   ok: "text-green-700 dark:text-green-300",
   warn: "text-amber-700 dark:text-amber-300",
@@ -111,14 +197,16 @@ const segText: Record<TgLineState, string> = {
 export function ChainVertical({
   line,
   running,
+  className = "mt-3",
 }: {
   line: TgLine;
   running: boolean;
+  className?: string;
 }) {
   const paused = line.status === "paused";
 
   return (
-    <ol data-tg-chain className="mt-3">
+    <ol data-tg-chain className={className}>
       {line.hops.map((hop, i) => {
         const link = i < line.hops.length - 1 ? line.links[i] : undefined;
         const st: TgLineState = paused ? "paused" : hop.status;
@@ -167,23 +255,17 @@ export function ChainVertical({
               )}
             </div>
             {link ? (
-              <div className="flex h-6 items-center gap-2.5">
+              <div
+                className="flex items-center gap-2.5 py-0.5"
+                data-tg-link={running ? "running" : link.status}
+              >
                 <span className="flex w-3 justify-center">
-                  <span
-                    className={`h-full rounded-full ${running ? "w-0.5 animate-pulse bg-violet-400/70" : segClass[paused ? "paused" : link.status]}`}
+                  <LinkArrow
+                    running={running}
+                    status={paused ? "paused" : link.status}
                   />
                 </span>
-                <span
-                  className={`pl-[2px] text-xs font-semibold tabular-nums ${running ? "text-violet-600 dark:text-violet-300" : segText[paused ? "paused" : link.status]}`}
-                >
-                  {running
-                    ? "测试中…"
-                    : link.status === "down"
-                      ? "不通"
-                      : link.ms != null
-                        ? `${msText(link.ms)}${link.loss ? ` · 丢包 ${Math.round(link.loss)}%` : ""}`
-                        : "—"}
-                </span>
+                <LinkTag link={link} paused={paused} running={running} />
               </div>
             ) : null}
           </li>
@@ -237,10 +319,12 @@ export function NoteBox({
   status,
   text,
   onClear,
+  className = "mt-2.5",
 }: {
   status: TgLineState;
   text: string;
   onClear?: () => void;
+  className?: string;
 }) {
   const Icon =
     status === "ok"
@@ -253,7 +337,7 @@ export function NoteBox({
 
   return (
     <div
-      className={`mt-2.5 flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium ${noteBox[status]}`}
+      className={`${className} flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium ${noteBox[status]}`}
       data-tg-note={status}
     >
       <Icon aria-hidden className="h-4 w-4 shrink-0" />
@@ -296,7 +380,7 @@ function Stat({
   value,
   className = "",
 }: {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   className?: string;
 }) {
@@ -318,6 +402,31 @@ const roleTag: Record<TgLineServer["role"], { tone: TgTone; text: string }> = {
   both: { tone: "violet", text: "入口 · 落地" },
 };
 
+// Round 4: 连接 coloured like the 监控 page (connLevel: amber from 80 % of
+// the cap, red at it; refusing = red); no cap = plain.
+const connTone = {
+  ok: "text-green-600 dark:text-green-400",
+  warn: "text-amber-600 dark:text-amber-400",
+  full: "text-red-600 dark:text-red-400",
+} as const;
+
+/** 「820 / 1000」, 「52」 (no cap), 「—」 (no data / offline). */
+function ConnValue({ s }: { s: TgLineServer }) {
+  if (!s.online || s.conns == null) return <>—</>;
+  const cap = s.connCap ?? 0;
+  const level = s.connFull ? "full" : connLevel(s.conns, cap);
+
+  return (
+    <span
+      className={cap > 0 || s.connFull ? connTone[level] : undefined}
+      data-tg-conn-level={cap > 0 || s.connFull ? level : "none"}
+    >
+      {s.conns}
+      {cap > 0 ? <span className="font-medium opacity-70">/{cap}</span> : null}
+    </span>
+  );
+}
+
 export function ServerRow({ s }: { s: TgLineServer }) {
   const pct = (v: number | null) => (v == null ? "—" : `${Math.round(v)}%`);
   const live = s.online;
@@ -332,7 +441,7 @@ export function ServerRow({ s }: { s: TgLineServer }) {
         {live ? null : <Tag tone="red">离线</Tag>}
         <Tag tone={roleTag[s.role].tone}>{roleTag[s.role].text}</Tag>
       </div>
-      <div className="mt-2 grid grid-cols-[1fr_1fr_1.6fr] gap-1.5 pl-[18px]">
+      <div className="mt-2 grid grid-cols-[minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.35fr)_minmax(0,1.2fr)] gap-1.5 pl-[18px]">
         <Stat
           className={pctTone(live ? s.cpu : null)}
           label="负载"
@@ -361,6 +470,17 @@ export function ServerRow({ s }: { s: TgLineServer }) {
               "—"
             )
           }
+        />
+        <Stat
+          label={
+            <span className="inline-flex items-center gap-0.5">
+              连接
+              <HelpTip className="-my-0.5 h-4 w-4" label="连接">
+                整台机器的连接数（所有用户）/ 整机上限，到上限新连接会被拒。
+              </HelpTip>
+            </span>
+          }
+          value={<ConnValue s={s} />}
         />
       </div>
     </div>
