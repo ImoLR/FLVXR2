@@ -133,7 +133,7 @@ export function ChainVertical({
               <span className="flex w-3 justify-center">
                 <Dot pulse={testing} status={testing ? "unknown" : st} />
               </span>
-              <Tag className="w-[60px] justify-center" tone={roleTone(hop)}>
+              <Tag className="w-[68px] justify-center" tone={roleTone(hop)}>
                 {roleLabel(hop)}
               </Tag>
               {multi ? (
@@ -154,7 +154,7 @@ export function ChainVertical({
               ) : (
                 <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
                   <span
-                    className={`truncate text-sm font-medium ${hop.kind === "own" ? "font-mono" : ""}`}
+                    className={`min-w-0 truncate text-sm font-medium ${hop.sub ? "max-w-[62%] shrink-0" : ""} ${hop.kind === "own" ? "font-mono" : ""}`}
                   >
                     {name}
                   </span>
