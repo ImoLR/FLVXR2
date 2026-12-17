@@ -977,6 +977,8 @@ func (h *Handler) registerTelegramPanel(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/tg/link/unbind", h.tgLinkUnbind)
 	mux.HandleFunc("/api/v1/tg/notify", h.tgNotify)
 	mux.HandleFunc("/api/v1/tg/status", h.tgStatus)
+	mux.HandleFunc("/api/v1/tg/lines", h.tgLines)
+	mux.HandleFunc("/api/v1/tg/lines/diagnose", h.tgLineDiagnose)
 	mux.HandleFunc("/api/v1/config/tgbot/webapp", h.tgAdminWebApp)
 	mux.HandleFunc("/api/v1/tg/admin/directory", h.tgAdminDirectory)
 	mux.HandleFunc("/api/v1/tg/admin/recipients", h.tgAdminRecipients)

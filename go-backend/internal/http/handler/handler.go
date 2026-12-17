@@ -66,6 +66,9 @@ type Handler struct {
 	tg tgBotState
 	// Plan 417: one 「发送通知」 at a time.
 	tgBroadcast tgBroadcastState
+	// Plan 419 r3: 「线路状态」 诊断 — one run at a time per user (user id →
+	// struct{}); the per-line 10 s gap is lkThrottle "tgdiag:<uid>:<id>".
+	tgDiag sync.Map
 
 	jobsMu      sync.Mutex
 	jobsCancel  context.CancelFunc
