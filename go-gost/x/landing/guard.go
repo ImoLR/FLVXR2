@@ -199,9 +199,9 @@ func guardRules(groups map[int]*guardGroup) []any {
 	return out
 }
 
-// guardSoleTags maps the tag of every guard port that exactly one desired
-// node points at to that node's inbound tag (plan 422): only then are the
-// guard's counters the node's own handshake bytes.
+// guardSoleTags maps the inbound tag of every node that is alone on its
+// guard port to that guard's tag (plan 422): only then are the guard's
+// counters the node's own handshake bytes.
 func guardSoleTags(byTag map[string]int) map[string]string {
 	users := map[int]int{}
 	for _, port := range byTag {
