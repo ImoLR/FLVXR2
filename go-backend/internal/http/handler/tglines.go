@@ -117,6 +117,33 @@ type tgLinesView struct {
 	RefreshMs   int            `json:"refreshMs"`
 	Lines       []tgLine       `json:"lines"`
 	Servers     []tgLineServer `json:"servers"`
+	// Round 4b: 「我的节点」 — every landing node of the caller (an admin: his
+	// own), in the 落地 monitor's order (server, then id).
+	Nodes []tgMyNode `json:"nodes"`
+}
+
+// tgMyNode: one of the caller's landing nodes as the panel sees it (round
+// 4b). Status / reason from existing data only (server online, the shared
+// Core, the node's own state); usage from the 落地 monitor (client
+// connections, online IPs, rate); 本期流量 = the numbers 我的状态 shows.
+type tgMyNode struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Protocol string `json:"protocol"` // label: SS2022 / VLESS Reality / AnyTLS …
+	// RelayOnly 「仅中转」: a mainland client cannot connect directly (plan
+	// 149 「禁止大陆直连」 covers the node).
+	RelayOnly bool   `json:"relayOnly,omitempty"`
+	Server    int    `json:"server"`           // index into servers
+	Status    string `json:"status"`           // ok | warn | down | paused | unknown
+	Reason    string `json:"reason,omitempty"` // one plain reason, "" = 正常
+	// Usage (online servers only): 入站 = live client connections (nil = the
+	// runtime does not report them), online IPs (nil = unknown), ↑+↓ bytes/s.
+	InUse     bool     `json:"inUse"`
+	Conns     *int     `json:"conns,omitempty"`
+	OnlineIPs *int     `json:"onlineIps,omitempty"`
+	Rate      *float64 `json:"rate,omitempty"`
+	Used      int64    `json:"used"`  // 本期已用 (billed in + out)
+	Limit     int64    `json:"limit"` // 0 = 不限
 }
 
 // tgLineStage: one hop before the landing — its nodes (ids kept here only).
@@ -136,6 +163,10 @@ type tgLinesCtx struct {
 	samples  map[int64]probe.Sample
 	landing  map[int64]landingMonitorServerView // landing server id → view
 	lnodes   map[int64]landingMonitorNodeView   // landing node id → view
+	// Round 4b: the snapshot's servers (by id) and the caller's own nodes on
+	// them, in the snapshot's order (server, then id).
+	lservers map[int64]*model.LandingServer
+	own      []model.LandingNode
 	servers  []tgLineServer
 	srvIndex map[string]int
 	now      time.Time
@@ -148,22 +179,52 @@ func (h *Handler) tgLinesCtxOf(u *model.User, now time.Time) (*tgLinesCtx, error
 	}
 	c := &tgLinesCtx{uid: u.ID, data: data, now: now, byTunnel: map[int64][]repo.TGLineNode{}, ports: map[int64][]repo.TGLineNode{},
 		edges: map[[2]int64]probe.Edge{}, samples: map[int64]probe.Sample{}, landing: map[int64]landingMonitorServerView{},
-		lnodes: map[int64]landingMonitorNodeView{}, srvIndex: map[string]int{}}
+		lnodes: map[int64]landingMonitorNodeView{}, lservers: map[int64]*model.LandingServer{}, srvIndex: map[string]int{}}
 	for _, n := range data.Chain {
 		c.byTunnel[n.TunnelID] = append(c.byTunnel[n.TunnelID], n)
 	}
 	for _, n := range data.Ports {
 		c.ports[n.ForwardID] = append(c.ports[n.ForwardID], n)
 	}
-	if len(data.Forwards) == 0 {
+	// Landing servers / nodes: the 落地 page's own monitor of the user's
+	// nodes (an admin: his own nodes only), as 我的状态 reads it — for the
+	// lines' landings and (round 4b) 「我的节点」, so read even without lines.
+	// Chain-only exits (plan 108, admin snapshot only) are never 我的节点.
+	admin := u.RoleID == 0
+	if snap, err := h.repo.LandingMonitorSnapshot(u.ID, admin, now); err == nil && snap != nil {
+		for i := range snap.Servers {
+			c.lservers[snap.Servers[i].ID] = &snap.Servers[i]
+		}
+		own := make([]model.LandingNode, 0, 8)
+		for _, n := range snap.Nodes {
+			if s := c.lservers[n.LandingServerID]; n.UserID == u.ID && s != nil && !s.ChainOnly {
+				own = append(own, n)
+			}
+		}
+		c.own = own
+		if admin {
+			snap.Nodes = own
+		}
+		view := buildLandingMonitorView(snap, false, h.landingRateTracker(), now, h.sharedHealth())
+		for _, s := range view.Servers {
+			c.landing[s.ID] = s
+			for _, n := range s.Nodes {
+				c.lnodes[n.ID] = n
+			}
+		}
+	}
+	if len(data.Forwards) == 0 && len(c.own) == 0 {
 		return c, nil
 	}
-	// The panel's own memory: path-latency edges (60 s rounds) and the agents'
-	// latest reports. Read once, under their locks, no copies kept.
+	// The panel's own memory: path-latency edges (60 s rounds, lines only)
+	// and the agents' latest reports. Read once, under their locks, no copies
+	// kept.
 	p := h.probeInit()
-	for _, list := range p.latency.Latest(now, pathLatencyMaxAge) {
-		for _, e := range list {
-			c.edges[[2]int64{e.From, e.To}] = e
+	if len(data.Forwards) > 0 {
+		for _, list := range p.latency.Latest(now, pathLatencyMaxAge) {
+			for _, e := range list {
+				c.edges[[2]int64{e.From, e.To}] = e
+			}
 		}
 	}
 	want := map[int64]bool{}
@@ -180,6 +241,11 @@ func (h *Handler) tgLinesCtxOf(u *model.User, now time.Time) (*tgLinesCtx, error
 			want[l.ServerNodeID] = true
 		}
 	}
+	for _, n := range c.own {
+		if s := c.lservers[n.LandingServerID]; s.NodeID > 0 {
+			want[s.NodeID] = true
+		}
+	}
 	p.samplesMu.RLock()
 	for id := range want {
 		if s, ok := p.samples[id]; ok {
@@ -187,30 +253,6 @@ func (h *Handler) tgLinesCtxOf(u *model.User, now time.Time) (*tgLinesCtx, error
 		}
 	}
 	p.samplesMu.RUnlock()
-	// Landing servers / nodes: the 落地 page's own monitor of the user's
-	// nodes (an admin: his own nodes only), as 我的状态 reads it.
-	if len(data.Landings) > 0 {
-		admin := u.RoleID == 0
-		snap, err := h.repo.LandingMonitorSnapshot(u.ID, admin, now)
-		if err == nil && snap != nil {
-			if admin {
-				own := make([]model.LandingNode, 0, 8)
-				for _, n := range snap.Nodes {
-					if n.UserID == u.ID {
-						own = append(own, n)
-					}
-				}
-				snap.Nodes = own
-			}
-			view := buildLandingMonitorView(snap, false, h.landingRateTracker(), now, h.sharedHealth())
-			for _, s := range view.Servers {
-				c.landing[s.ID] = s
-				for _, n := range s.Nodes {
-					c.lnodes[n.ID] = n
-				}
-			}
-		}
-	}
 	return c, nil
 }
 
@@ -605,7 +647,7 @@ const ownLandingPrefix = "自有落地 "
 
 // tgLinesOf: the whole page answer.
 func (h *Handler) tgLinesOf(u *model.User, now time.Time) (tgLinesView, error) {
-	v := tgLinesView{GeneratedAt: now.UnixMilli(), RefreshMs: tgLinesRefreshMs, Lines: []tgLine{}, Servers: []tgLineServer{}}
+	v := tgLinesView{GeneratedAt: now.UnixMilli(), RefreshMs: tgLinesRefreshMs, Lines: []tgLine{}, Servers: []tgLineServer{}, Nodes: []tgMyNode{}}
 	c, err := h.tgLinesCtxOf(u, now)
 	if err != nil {
 		return v, err
@@ -613,6 +655,12 @@ func (h *Handler) tgLinesOf(u *model.User, now time.Time) (tgLinesView, error) {
 	for _, f := range c.data.Forwards {
 		line, _ := c.lineOf(f)
 		v.Lines = append(v.Lines, line)
+	}
+	if len(c.own) > 0 {
+		v.Nodes, err = h.tgMyNodes(c)
+		if err != nil {
+			return v, err
+		}
 	}
 	if c.servers != nil {
 		v.Servers = c.servers
