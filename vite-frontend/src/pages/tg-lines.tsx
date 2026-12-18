@@ -16,6 +16,8 @@
 // lines and the servers (tg-my-nodes.tsx), same sort-once rule.
 // Round 4c: all lines in ONE 「线路」 card (title + ⓘ, divided rows) like
 // 我的节点 / 服务器; the 线路 ⓘ moved from the page header into it.
+// Plan 428: the 线路 / 我的节点 / 服务器 section titles sit centred (title +
+// ⓘ together) and one step bigger (TitlePill size "lg").
 // Plan 427 (方案 B): each section card is the muted outer surface
 // (data-tg-section) and every line / node / server is its own inner card
 // with a small gap (the 主页 「服务器流量」 layering) instead of divided rows.
@@ -381,8 +383,11 @@ export default function TgLinesPage() {
 
         <Card data-tg-lines-card className={CARD_CLASS} data-tg-section="lines">
           <CardBody className="p-3">
-            <div className="flex items-center gap-1">
-              <TitlePill icon={<Route />} tone="blue">
+            <div
+              className="flex items-center justify-center gap-1"
+              data-tg-section-title=""
+            >
+              <TitlePill icon={<Route />} size="lg" tone="blue">
                 线路
               </TitlePill>
               <HelpTip label="线路">
@@ -435,8 +440,11 @@ export default function TgLinesPage() {
             data-tg-section="servers"
           >
             <CardBody className="p-3">
-              <div className="flex items-center gap-1">
-                <TitlePill icon={<Server />} tone="teal">
+              <div
+                className="flex items-center justify-center gap-1"
+                data-tg-section-title=""
+              >
+                <TitlePill icon={<Server />} size="lg" tone="teal">
                   服务器
                 </TitlePill>
                 <HelpTip label="服务器">

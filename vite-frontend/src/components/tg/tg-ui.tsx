@@ -70,21 +70,31 @@ export function Tag({
   );
 }
 
-/** Round 2: a card title as one tinted pill (入口服务器 / 落地服务器). */
+/** Round 2: a card title as one tinted pill (入口服务器 / 落地服务器).
+ * Plan 428: size "lg" = one step bigger (the 线路状态 section titles). */
 export function TitlePill({
   tone,
   icon,
   children,
+  size = "md",
 }: {
   tone: TgTone;
   icon: ReactNode;
   children: ReactNode;
+  size?: "md" | "lg";
 }) {
+  const lg = size === "lg";
+
   return (
     <h2
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold leading-5 ${toneClass[tone]}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full font-semibold ${
+        lg ? "px-3 py-1 text-base leading-6" : "px-2.5 py-1 text-sm leading-5"
+      } ${toneClass[tone]}`}
     >
-      <span aria-hidden className="flex shrink-0 [&>svg]:h-4 [&>svg]:w-4">
+      <span
+        aria-hidden
+        className={`flex shrink-0 ${lg ? "[&>svg]:h-[18px] [&>svg]:w-[18px]" : "[&>svg]:h-4 [&>svg]:w-4"}`}
+      >
         {icon}
       </span>
       {children}

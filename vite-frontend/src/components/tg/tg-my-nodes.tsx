@@ -130,8 +130,11 @@ export function MyNodesCard({
   return (
     <Card data-tg-mynodes className={CARD_CLASS} data-tg-section="nodes">
       <CardBody className="p-3">
-        <div className="flex items-center gap-1">
-          <TitlePill icon={<Boxes />} tone="purple">
+        <div
+          className="flex items-center justify-center gap-1"
+          data-tg-section-title=""
+        >
+          <TitlePill icon={<Boxes />} size="lg" tone="purple">
             我的节点
           </TitlePill>
           <HelpTip label="我的节点">
