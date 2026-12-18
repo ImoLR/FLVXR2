@@ -7,22 +7,22 @@
 //     divider between servers. 落地 keeps 方案 A: the user's nodes under
 //     their server on a light tree line, indented and quieter than the
 //     server row, most used first. Long lists show the top few + 展开全部.
+// Plan 435: 总流量 is a small tile next to the 账号 tile (FlowTile); 入口服务器
+//   / 落地服务器 use the 线路状态 section look (plan 427 B + 428): muted outer
+//   card, centred one-step-bigger pill title + ⓘ, every server its own inner
+//   card (落地: its node tree inside that card).
 
 import type { TgStatus, TgTrafficNode, TgTrafficRow } from "@/api/tgpanel";
 
 import { useState } from "react";
-import { ChartColumn, DoorOpen, PlaneLanding, RefreshCw } from "lucide-react";
+import { DoorOpen, PlaneLanding, RefreshCw } from "lucide-react";
 
-import { HelpTip } from "@/components/help-tip";
-import { Button } from "@/shadcn-bridge/heroui/button";
-import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
+import { TgSectionCard, Tile, TileHead } from "@/components/tg/tg-cards";
 import {
   Bar,
-  CARD_CLASS,
   GB,
-  Section,
+  INNER_CARD_CLASS,
   Tag,
-  TitlePill,
   type TgTone,
   barLevel,
   bytes,
@@ -51,8 +51,11 @@ const pctTone: Record<string, string> = {
   full: "text-red-600 dark:text-red-400",
 };
 
-/** 总流量 card: used / total (big), bar + %, one reset tag + ⓘ. */
-export function TotalFlowCard({
+/** Plan 435: the 总流量 tile (主页 MetricCard look) — title + ⓘ (每月 N 号
+ *  重置), the refresh button in the corner (Telegram has no pull-to-refresh;
+ *  same one request as before), big used number, 「/ total」 + %, slim bar,
+ *  the 「x 天后重置」 tag. */
+export function FlowTile({
   st,
   busy,
   onRefresh,
@@ -71,47 +74,41 @@ export function TotalFlowCard({
   const reset = resetTagText(u.resetDay, nextReset);
 
   return (
-    <Section
-      action={
-        <Button
-          isIconOnly
-          aria-label="刷新"
-          className="h-8 w-8 min-w-8"
-          color="primary"
-          isDisabled={busy}
-          size="sm"
-          variant="flat"
-          onPress={onRefresh}
-        >
-          <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-        </Button>
-      }
-      icon={<ChartColumn />}
-      name="flow"
-      title="总流量"
-      tone="teal"
-    >
+    <Tile name="flow">
+      <TileHead
+        corner={
+          <button
+            aria-label="刷新"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-600 transition-opacity active:opacity-70 disabled:opacity-60 dark:bg-teal-500/20 dark:text-teal-400"
+            data-tg-refresh=""
+            disabled={busy}
+            type="button"
+            onClick={onRefresh}
+          >
+            <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
+          </button>
+        }
+        tip={nextReset ? `每月 ${u.resetDay} 号重置` : undefined}
+        title="总流量"
+      />
       <div data-tg-flow="total">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-2xl font-bold tabular-nums text-foreground">
-            {bytes(used)}
-          </span>
-          <span className="text-sm text-default-500">
+        <div className="mt-1 truncate text-xl font-bold leading-7 tabular-nums text-foreground">
+          {bytes(used)}
+        </div>
+        <div className="flex items-baseline gap-1.5 text-xs tabular-nums">
+          <span className="min-w-0 truncate text-default-500">
             / {unlimited ? "不限" : `${u.flowGb} GB`}
           </span>
           <span className="flex-1" />
           {!unlimited ? (
-            <span
-              className={`text-sm font-semibold tabular-nums ${pctTone[level]}`}
-            >
+            <span className={`shrink-0 font-semibold ${pctTone[level]}`}>
               {pctText(pct)}
             </span>
           ) : null}
         </div>
         {!unlimited ? (
-          <div className="mt-2">
+          <div className="mt-1.5">
             <Bar
-              thick
               label={`总流量已用 ${pctText(pct)}`}
               level={level}
               percent={pct}
@@ -119,24 +116,23 @@ export function TotalFlowCard({
           </div>
         ) : null}
         {reset ? (
-          <div data-tg-reset className="mt-3 flex items-center gap-0.5">
+          <div data-tg-reset className="mt-2 flex">
             <Tag tone="teal">{reset}</Tag>
-            {nextReset ? (
-              <HelpTip label="流量重置">每月 {u.resetDay} 号重置</HelpTip>
-            ) : null}
           </div>
         ) : null}
       </div>
-    </Section>
+    </Tile>
   );
 }
 
-/** A card whose title is one tinted pill (入口服务器 / 落地服务器). */
-function PillCard({
+/** Plan 435: 入口服务器 / 落地服务器 as a 线路状态 section; the ⓘ also says
+ *  how many 不限 + unused servers are left out. */
+function ServerSection({
   name,
   tone,
   icon,
   title,
+  tip,
   hidden,
   children,
 }: {
@@ -144,26 +140,44 @@ function PillCard({
   tone: TgTone;
   icon: React.ReactNode;
   title: string;
+  tip: string;
   /** 不限 + unused servers left out (said in the ⓘ, not as small text) */
   hidden: number;
   children: React.ReactNode;
 }) {
   return (
-    <Card className={CARD_CLASS} data-tg-status-card={name}>
-      <CardBody className="p-3.5">
-        <div className="flex items-center gap-1">
-          <TitlePill icon={icon} tone={tone}>
-            {title}
-          </TitlePill>
-          {hidden > 0 ? (
-            <HelpTip label={title}>
-              另有 {hidden} 台不限流量、本期还没用的服务器，没有列出
-            </HelpTip>
-          ) : null}
-        </div>
-        <div className="mt-1">{children}</div>
-      </CardBody>
-    </Card>
+    <TgSectionCard
+      data-tg-status-card={name}
+      icon={icon}
+      section={name}
+      tip={
+        hidden > 0
+          ? `${tip}另有 ${hidden} 台不限流量、本期还没用的服务器，没有列出。`
+          : tip
+      }
+      title={title}
+      tone={tone}
+    >
+      {children}
+    </TgSectionCard>
+  );
+}
+
+/** One server = one inner card (落地: its node tree inside). */
+function ServerCard({
+  row,
+  children,
+}: {
+  row: TgTrafficRow;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`${INNER_CARD_CLASS} px-3 py-2.5`}
+      data-tg-server={`${row.kind}:${row.refId}`}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -191,8 +205,10 @@ function ServerHead({
 
   return (
     <div>
-      <div className="flex items-baseline gap-2">
-        <span className="min-w-0 truncate text-[15px] font-semibold leading-6 text-foreground">
+      {/* plan 435: a name too long for one line with the numbers keeps
+          its full width and the numbers go to the next line (right) */}
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="min-w-0 max-w-full truncate text-[15px] font-semibold leading-6 text-foreground">
           {row.name || `#${row.refId}`}
         </span>
         {stopped ? (
@@ -200,8 +216,7 @@ function ServerHead({
             {row.exhausted ? "已用完" : "流量池已用完"}
           </Tag>
         ) : null}
-        <span className="flex-1" />
-        <span className="shrink-0 text-sm tabular-nums text-default-500">
+        <span className="ml-auto shrink-0 text-sm leading-6 tabular-nums text-default-500">
           <span className="font-semibold text-foreground">
             {bytes(row.used)}
           </span>{" "}
@@ -326,7 +341,7 @@ function scale(st: TgStatus) {
   return { accountBytes, maxUsed };
 }
 
-/** 🚪 入口服务器 card (none → nothing). */
+/** 🚪 入口服务器 section (none → nothing). */
 export function EntryCard({ st }: { st: TgStatus }) {
   const [all, setAll] = useState(false);
   const t = st.traffic;
@@ -336,22 +351,19 @@ export function EntryCard({ st }: { st: TgStatus }) {
   const rows = all ? t.entries : t.entries.slice(0, ROWS_SHOWN);
 
   return (
-    <PillCard
+    <ServerSection
       hidden={t.hiddenEntries || 0}
       icon={<DoorOpen />}
       name="entries"
+      tip="你的线路经过的入口服务器，本期在每台用了多少流量；「不限」= 这台没有单独的流量上限。"
       title="入口服务器"
       tone="sky"
     >
-      <div className="divide-y divide-divider">
+      <div className="mt-2.5 space-y-2">
         {rows.map((r) => (
-          <div
-            key={`${r.kind}:${r.refId}`}
-            className="py-3 last:pb-0.5"
-            data-tg-server={`${r.kind}:${r.refId}`}
-          >
+          <ServerCard key={`${r.kind}:${r.refId}`} row={r}>
             <ServerHead accountBytes={accountBytes} maxUsed={maxUsed} row={r} />
-          </div>
+          </ServerCard>
         ))}
       </div>
       {t.entries.length > ROWS_SHOWN ? (
@@ -361,11 +373,11 @@ export function EntryCard({ st }: { st: TgStatus }) {
           onToggle={() => setAll((v) => !v)}
         />
       ) : null}
-    </PillCard>
+    </ServerSection>
   );
 }
 
-/** 🛬 落地服务器 card: each server with its nodes (方案 A tree). */
+/** 🛬 落地服务器 section: each server card with its nodes (方案 A tree). */
 export function LandingCard({ st }: { st: TgStatus }) {
   const [all, setAll] = useState(false);
   const t = st.traffic;
@@ -375,23 +387,20 @@ export function LandingCard({ st }: { st: TgStatus }) {
   const rows = all ? t.landings : t.landings.slice(0, ROWS_SHOWN);
 
   return (
-    <PillCard
+    <ServerSection
       hidden={t.hiddenLandings || 0}
       icon={<PlaneLanding />}
       name="landings"
+      tip="你的落地节点所在的服务器，本期在每台用了多少流量；服务器下面是你在这台的节点，用得多的在前。"
       title="落地服务器"
       tone="violet"
     >
-      <div className="divide-y divide-divider">
+      <div className="mt-2.5 space-y-2">
         {rows.map((r) => (
-          <div
-            key={`${r.kind}:${r.refId}`}
-            className="py-3 last:pb-0.5"
-            data-tg-server={`${r.kind}:${r.refId}`}
-          >
+          <ServerCard key={`${r.kind}:${r.refId}`} row={r}>
             <ServerHead accountBytes={accountBytes} maxUsed={maxUsed} row={r} />
             <NodeTree row={r} />
-          </div>
+          </ServerCard>
         ))}
       </div>
       {t.landings.length > ROWS_SHOWN ? (
@@ -401,6 +410,6 @@ export function LandingCard({ st }: { st: TgStatus }) {
           onToggle={() => setAll((v) => !v)}
         />
       ) : null}
-    </PillCard>
+    </ServerSection>
   );
 }

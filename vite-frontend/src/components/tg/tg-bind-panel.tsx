@@ -54,11 +54,15 @@ export function TgNotifyRow({
   self,
   onChanged,
   className = "rounded-xl border border-divider px-3 py-2.5",
+  hint = true,
 }: {
   view: Pick<TgLinkView, "notify" | "blocked">;
   self: boolean;
   onChanged?: (v: TgLinkView) => void;
   className?: string;
+  /** plan 435: false = no grey line under 接收通知 (the 我的状态 通知 tile
+   *  puts it into its ⓘ); the blocked warning always shows */
+  hint?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const on = view.notify !== false;
@@ -84,11 +88,13 @@ export function TgNotifyRow({
     >
       <div className="min-w-0">
         <div className="text-sm font-medium">接收通知</div>
-        <div className="mt-0.5 text-xs text-default-500">
-          {self
-            ? tgNotifyHint(on)
-            : "用户自己在 TG 面板、个人中心或机器人 /notify 里开关"}
-        </div>
+        {hint ? (
+          <div className="mt-0.5 text-xs text-default-500">
+            {self
+              ? tgNotifyHint(on)
+              : "用户自己在 TG 面板、个人中心或机器人 /notify 里开关"}
+          </div>
+        ) : null}
         {view.blocked ? (
           <div className="mt-1 text-xs text-warning-600 dark:text-warning-400">
             {self

@@ -37,7 +37,6 @@ import toast from "react-hot-toast";
 import { Route, Satellite, Server, Stethoscope } from "lucide-react";
 
 import { diagnoseTgLine, getTgLines } from "@/api/tgpanel";
-import { HelpTip } from "@/components/help-tip";
 import {
   TreeGroupChevron,
   TreeGroupFooter,
@@ -52,14 +51,9 @@ import {
 import { MyNodesCard } from "@/components/tg/tg-my-nodes";
 import { byOrder, nextOrder, type TgOrder } from "@/components/tg/tg-order";
 import { TgTabBar } from "@/components/tg/tg-tabbar";
-import {
-  CARD_CLASS,
-  INNER_CARD_CLASS,
-  Tag,
-  TitlePill,
-} from "@/components/tg/tg-ui";
+import { TgSectionCard } from "@/components/tg/tg-cards";
+import { INNER_CARD_CLASS, Tag, TitlePill } from "@/components/tg/tg-ui";
 import { Button } from "@/shadcn-bridge/heroui/button";
-import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import {
   lkFillerRef,
@@ -381,84 +375,71 @@ export default function TgLinesPage() {
           </span>
         </div>
 
-        <Card data-tg-lines-card className={CARD_CLASS} data-tg-section="lines">
-          <CardBody className="p-3">
+        <TgSectionCard
+          data-tg-lines-card=""
+          icon={<Route />}
+          section="lines"
+          tip={
+            <>
+              🟢 正常 · 🟡 慢或丢包 · 🔴 不通 · ⚪
+              未知。延迟是面板最近一次测到的数值；点「诊断」会现场测一次（每条线路
+              10 秒一次）。页面打开时每{" "}
+              {Math.round((data.refreshMs || 5000) / 1000)} 秒刷新，切走就停。
+            </>
+          }
+          title="线路"
+          tone="blue"
+        >
+          {lines.length === 0 ? (
             <div
-              className="flex items-center justify-center gap-1"
-              data-tg-section-title=""
+              data-tg-lines-empty
+              className="flex flex-col items-center px-4 py-6 text-center"
             >
-              <TitlePill icon={<Route />} size="lg" tone="blue">
-                线路
-              </TitlePill>
-              <HelpTip label="线路">
-                🟢 正常 · 🟡 慢或丢包 · 🔴 不通 · ⚪
-                未知。延迟是面板最近一次测到的数值；点「诊断」会现场测一次（每条线路
-                10 秒一次）。页面打开时每{" "}
-                {Math.round((data.refreshMs || 5000) / 1000)} 秒刷新，切走就停。
-              </HelpTip>
+              <Satellite aria-hidden className="h-8 w-8 text-sky-500" />
+              <p className="mt-3 text-base font-semibold">还没有线路</p>
+              <p className="mt-1 text-sm text-default-500">
+                有了转发规则后，这里会显示每条线路通不通。
+              </p>
             </div>
-            {lines.length === 0 ? (
-              <div
-                data-tg-lines-empty
-                className="flex flex-col items-center px-4 py-6 text-center"
-              >
-                <Satellite aria-hidden className="h-8 w-8 text-sky-500" />
-                <p className="mt-3 text-base font-semibold">还没有线路</p>
-                <p className="mt-1 text-sm text-default-500">
-                  有了转发规则后，这里会显示每条线路通不通。
-                </p>
-              </div>
-            ) : (
-              <div className="mt-2.5 space-y-2">
-                {lines.map((l) => (
-                  <LineRow
-                    key={l.id}
-                    acc={acc.item(l.id)}
-                    diag={diag[l.id]}
-                    line={l}
-                    now={now}
-                    onClear={() =>
-                      setDiag((d) => ({
-                        ...d,
-                        [l.id]: { next: d[l.id]?.next },
-                      }))
-                    }
-                    onDiagnose={() => void runDiagnose(l.id)}
-                  />
-                ))}
-              </div>
-            )}
-          </CardBody>
-        </Card>
+          ) : (
+            <div className="mt-2.5 space-y-2">
+              {lines.map((l) => (
+                <LineRow
+                  key={l.id}
+                  acc={acc.item(l.id)}
+                  diag={diag[l.id]}
+                  line={l}
+                  now={now}
+                  onClear={() =>
+                    setDiag((d) => ({
+                      ...d,
+                      [l.id]: { next: d[l.id]?.next },
+                    }))
+                  }
+                  onDiagnose={() => void runDiagnose(l.id)}
+                />
+              ))}
+            </div>
+          )}
+        </TgSectionCard>
 
         {nodes.length > 0 ? <MyNodesCard data={data} nodes={nodes} /> : null}
 
         {data.servers.length > 0 ? (
-          <Card
-            data-tg-servers
-            className={CARD_CLASS}
-            data-tg-section="servers"
+          <TgSectionCard
+            data-tg-servers=""
+            icon={<Server />}
+            section="servers"
+            tip="你的线路和节点用到的入口和落地服务器。负载 = CPU 占用，内存 = 内存占用，速率 = 整台服务器当前的网速（↑ 发出 ↓ 收到）。"
+            title="服务器"
+            tone="teal"
           >
-            <CardBody className="p-3">
-              <div
-                className="flex items-center justify-center gap-1"
-                data-tg-section-title=""
-              >
-                <TitlePill icon={<Server />} size="lg" tone="teal">
-                  服务器
-                </TitlePill>
-                <HelpTip label="服务器">
-                  你的线路和节点用到的入口和落地服务器。负载 = CPU 占用，内存 =
-                  内存占用，速率 = 整台服务器当前的网速（↑ 发出 ↓ 收到）。
-                </HelpTip>
-              </div>
-              <div className="mt-2.5 space-y-2">
-                {data.servers.map((s) => (
-                  <ServerRow key={s.key} s={s} />
-                ))}
-              </div>
-            </CardBody>
-          </Card>
+            <div className="mt-2.5 space-y-2">
+              {data.servers.map((s) => (
+                <ServerRow key={s.key} s={s} />
+              ))}
+            </div>
+          </TgSectionCard>
         ) : null}
       </div>
       <div ref={lkFillerRef} aria-hidden="true" data-lk-filler="" />

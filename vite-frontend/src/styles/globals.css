@@ -3637,3 +3637,51 @@ td.flvx-rule-tree-dim > * {
   background: #171d24;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
+
+/* Plan 435 (TG 我的节点 「使用中」): three dots after the text light up one
+   after another, typing-indicator style, 1.2 s loop. Only opacity and
+   transform animate (compositor only: no layout, no JS); reduced motion →
+   three static dots. */
+.flvx-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 1px;
+}
+
+.flvx-typing > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.25;
+  animation: flvx-typing 1.2s ease-in-out infinite;
+}
+
+.flvx-typing > span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.flvx-typing > span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes flvx-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-1.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flvx-typing > span {
+    animation: none;
+    opacity: 0.7;
+  }
+}

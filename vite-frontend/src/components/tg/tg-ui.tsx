@@ -48,17 +48,22 @@ const toneClass: Record<TgTone, string> = {
 export function Tag({
   tone,
   icon,
+  end,
   children,
   className = "",
+  ...rest
 }: {
   tone: TgTone;
   icon?: ReactNode;
+  /** plan 435: after the text (the 「使用中」 dots) */
+  end?: ReactNode;
   children: ReactNode;
   className?: string;
-}) {
+} & DataAttrs) {
   return (
     <span
       className={`inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-semibold leading-5 ${toneClass[tone]} ${className}`}
+      {...rest}
     >
       {icon ? (
         <span aria-hidden className="flex shrink-0 [&>svg]:h-3 [&>svg]:w-3">
@@ -66,9 +71,13 @@ export function Tag({
         </span>
       ) : null}
       <span className="min-w-0 truncate">{children}</span>
+      {end}
     </span>
   );
 }
+
+/** `data-*` attributes passed through (shots / checks hook on them). */
+export type DataAttrs = { [k: `data-${string}`]: string | undefined };
 
 /** Round 2: a card title as one tinted pill (入口服务器 / 落地服务器).
  * Plan 428: size "lg" = one step bigger (the 线路状态 section titles). */
