@@ -13,9 +13,9 @@ Base: tag `3.0.27-fork.217`, branch `feature/3.0.27-429-rule-best-reenable-all`.
 - [x] Repository `ForwardRuleBestOffIDs` + handler `forwardRuleBestReenableAll` + route
 - [x] Handler test `TestRuleBestReenableAll` (empty = 0, non-admin 403 no change, valid marks cleared, stale mark / unmarked untouched, schedules dropped, list count 0, second call 0)
 - [x] Frontend button + confirm + toast + event
-- [ ] Gates: tsc 0, eslint 0 changed files, build; go vet; SQLite go test; PG handler/repo/contract
+- [x] Gates: tsc 0, eslint 0 changed files, build; go vet; SQLite go test; PG handler/repo/contract
 - [x] Lab on a prod DB copy: shots desktop + 390 px (chip + button, confirm, after) → /root/mmwx-preview/rule-best-reenable-429/
-- [ ] Release → plan 430
+- [x] Release → plan 430 (fork.218, 12-18 20:03 TW) — plan complete
 
 ## Results
 - Commit aa37fb4c. tsc 0; eslint on the 2 changed files = base (forward.tsx 16 errors / 720 warnings before and after, none in new lines; api/index.ts 0); vite build ok. go vet 0; SQLite `go test ./...` ok; new test `TestRuleBestReenableAll` ok.
