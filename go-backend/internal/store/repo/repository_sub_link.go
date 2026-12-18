@@ -428,19 +428,6 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 	if err != nil {
 		return nil, err
 	}
-	// Plan 434: 「入口运营商标签」 of literal entries — a rule entering through
-	// several tagged entries of one node names each 「… 移动」 / 「… 电信」
-	// instead of ①② (DDNS-tagged nodes keep the plan-321 behaviour).
-	entryCarrier := map[int64]map[string]string{}
-	if len(forwards) > 0 {
-		for nodeID, list := range r.labelledEntriesByNode() {
-			m := map[string]string{}
-			for _, le := range list {
-				m[le.Host] = le.Carrier
-			}
-			entryCarrier[nodeID] = m
-		}
-	}
 	for _, f := range forwards {
 		list := entries[f.ID]
 		seen := map[string]bool{}
@@ -455,9 +442,12 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 				continue
 			}
 			seen[addr] = true
+			// Plan 434: a rule entering through several tagged entries of one
+			// node names each 「… 移动」 / 「… 电信」 instead of ①② (DDNS-tagged
+			// nodes keep the plan-321 behaviour).
 			entryName := e.NodeName
-			if c := entryCarrier[e.NodeID][nodeAddressKey(e.Host)]; c != "" && hostsPerNode[e.NodeID] > 1 {
-				entryName = e.NodeName + " " + c
+			if e.Carrier != "" && hostsPerNode[e.NodeID] > 1 {
+				entryName = e.NodeName + " " + e.Carrier
 			}
 			link := SubPanelLink{Rule: true, Chain: chain != nil, Ref: sublink.Ref{Kind: sublink.RefForwardLink, ForwardID: f.ID, Entry: sublink.EntryKey(e.NodeID, e.Host)},
 				BaseName: f.Name, EntryName: entryName}
@@ -757,8 +747,10 @@ func (r *Repository) subForwardEntries(forwards []model.Forward) (map[int64][]fo
 		if !ok {
 			continue
 		}
+		codes := NodeEntryCarrierCodes(&node) // plan 434 (row already loaded)
 		for _, host := range hosts {
-			out[fp.ForwardID] = append(out[fp.ForwardID], forwardEntry{Host: host, Port: fp.Port, NodeID: node.ID, NodeName: node.Name})
+			out[fp.ForwardID] = append(out[fp.ForwardID], forwardEntry{Host: host, Port: fp.Port, NodeID: node.ID, NodeName: node.Name,
+				Carrier: EntryCarrierLabel(codes[nodeAddressKey(host)])})
 		}
 	}
 	return out, nil

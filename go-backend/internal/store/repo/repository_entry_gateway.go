@@ -571,7 +571,21 @@ func (r *Repository) SetNodeEntryCarriers(nodeID int64, value string) error {
 	if r == nil || r.db == nil {
 		return errors.New("repository not initialized")
 	}
-	return r.db.Model(&model.Node{}).Where("id = ?", nodeID).Update("entry_carriers", value).Error
+	if err := r.db.Model(&model.Node{}).Where("id = ?", nodeID).Update("entry_carriers", value).Error; err != nil {
+		return err
+	}
+	if value != "" {
+		r.entryCarriersAny.Store(true)
+	}
+	return nil
+}
+
+// initEntryCarriersFlag: does any node carry 「入口运营商标签」 (one query at open).
+func (r *Repository) initEntryCarriersFlag() {
+	var n int64
+	if r.db.Model(&model.Node{}).Where("entry_carriers <> ''").Count(&n).Error == nil {
+		r.entryCarriersAny.Store(n > 0)
+	}
 }
 
 // NodeEntryCarrierCodes: the node's labelled addresses that are still its own
@@ -826,7 +840,7 @@ func (r *Repository) attachTunnelGatewayBlocked(items []map[string]interface{}) 
 // only nodes that have tags).
 func (r *Repository) labelledEntriesByNode() map[int64][]LabelledEntry {
 	out := map[int64][]LabelledEntry{}
-	if r == nil || r.db == nil {
+	if r == nil || r.db == nil || !r.entryCarriersAny.Load() {
 		return out
 	}
 	var nodes []model.Node

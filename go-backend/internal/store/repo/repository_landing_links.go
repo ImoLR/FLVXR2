@@ -201,6 +201,9 @@ type forwardEntry struct {
 	Port     int
 	NodeID   int64
 	NodeName string
+	// Carrier (plan 434): 移动 / 电信 / 联通 of a literal entry tagged in the
+	// node's 「入口运营商标签」 ("" = none; subscriptions only).
+	Carrier string
 }
 
 // forwardEntries lists a rule's entry addresses (tunnel/port overrides first).

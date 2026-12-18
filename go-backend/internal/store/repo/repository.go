@@ -102,6 +102,9 @@ type Repository struct {
 	// readers never wait for the main single connection, nor block it).
 	// nil on PostgreSQL / in-memory databases → r.db.
 	lineRead *gorm.DB
+	// Plan 434: some node has 「入口运营商标签」 (set at open and by
+	// SetNodeEntryCarriers) — subscription renders skip the lookup otherwise.
+	entryCarriersAny atomic.Bool
 }
 
 // TakeLandingStartupResync reports (once) that startup migrations changed
@@ -204,6 +207,7 @@ func Open(path string) (*Repository, error) {
 	repo := &Repository{db: db}
 	repo.landingResync.Store(resync)
 	repo.lineRead = openLineMonitorReader(path)
+	repo.initEntryCarriersFlag()
 	return repo, nil
 }
 
@@ -286,6 +290,7 @@ func OpenPostgres(dsn string) (*Repository, error) {
 	}
 	repo := &Repository{db: db}
 	repo.landingResync.Store(resync)
+	repo.initEntryCarriersFlag()
 	return repo, nil
 }
 
