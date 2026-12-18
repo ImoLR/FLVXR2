@@ -287,6 +287,10 @@ type LeiKwanBackupForward struct {
 	OutFlow    int64  `json:"outFlow"`
 	EntryHost  string `json:"entryHost"`
 	EntryPort  int    `json:"entryPort"`
+	// Plan 431: the entry node and its 「只收云厂商来源」 flag (the phone
+	// reaches such a 备线 through a 利群入口's 手机中转 port).
+	EntryNodeID    int64 `json:"entryNodeId,omitempty"`
+	EntryCloudOnly bool  `json:"entryCloudOnly,omitempty"`
 }
 
 func (r *Repository) LeiKwanBackupForwards(ids []int64) (map[int64]LeiKwanBackupForward, error) {
@@ -321,13 +325,15 @@ func (r *Repository) LeiKwanBackupForwards(ids []int64) (map[int64]LeiKwanBackup
 		nodeIDs = append(nodeIDs, p.NodeID)
 	}
 	hosts := map[int64]string{}
+	cloudOnly := map[int64]bool{}
 	if len(nodeIDs) > 0 {
 		var nodes []model.Node
-		if err := r.db.Select("id, server_ip").Where("id IN ?", nodeIDs).Find(&nodes).Error; err != nil {
+		if err := r.db.Select("id, server_ip, cloud_source_only").Where("id IN ?", nodeIDs).Find(&nodes).Error; err != nil {
 			return nil, err
 		}
 		for _, n := range nodes {
 			hosts[n.ID] = n.ServerIP
+			cloudOnly[n.ID] = n.CloudSourceOnly
 		}
 	}
 	for _, f := range forwards {
@@ -335,6 +341,7 @@ func (r *Repository) LeiKwanBackupForwards(ids []int64) (map[int64]LeiKwanBackup
 		for _, p := range ports {
 			if p.ForwardID == f.ID {
 				v.EntryHost, v.EntryPort = hosts[p.NodeID], p.Port
+				v.EntryNodeID, v.EntryCloudOnly = p.NodeID, cloudOnly[p.NodeID]
 				if p.InIP.Valid && strings.TrimSpace(p.InIP.String) != "" {
 					v.EntryHost = strings.TrimSpace(p.InIP.String)
 				}

@@ -1073,7 +1073,9 @@ export function LeiKwanDiagnoseModal({
               <Section
                 desc={
                   local
-                    ? "手机直接连备线入口，走 FLVX 隧道到同一个落地"
+                    ? state?.path.backupVia
+                      ? `备线入口只收云厂商来源：手机经 ${state.path.backupVia} 中转，走 FLVX 隧道到同一个落地`
+                      : "手机直接连备线入口，走 FLVX 隧道到同一个落地"
                     : "经入口、走 FLVX 隧道到同一个落地"
                 }
                 h5={h5}

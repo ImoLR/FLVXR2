@@ -48,7 +48,7 @@ var lkFileNames = map[string]string{
 	// Plan 301: 首包过滤 is never named in the UI (it stays on, hidden): its two
 	// files show as internal files only where something is wrong with them.
 	lkFileWarm: "预热池", lkFileSSFilter: "入口内部文件 ssfilter", lkFileSSKeys: "入口内部文件 sskeys", lkFileTriggers: "日志快切触发条件",
-	lkFileLogswitch: "日志快切线路", lkFileCoalesce: "首包合并", lkFilePhone: "手机备线端口",
+	lkFileLogswitch: "日志快切线路", lkFileCoalesce: "首包合并", lkFilePhone: "手机中转端口",
 }
 
 // ---- agent contract (same JSON as go-gost/x/socket/leikwan_host.go) ----
@@ -418,10 +418,21 @@ type lkGen struct {
 	graceEntry map[int64]int64
 	// Plan 376: user → earlier 主入口 winding down (new connections refused).
 	drainEntry map[int64]map[int64]bool
+	// Plan 431 手机中转: 备线 forward → its entry node / whether that node only
+	// accepts cloud-vendor sources; host → 备线 forward → relay port; host →
+	// the 「phone」 file rules it reported (absent = no file there).
+	backupNode map[int64]int64
+	cloudOnly  map[int64]bool
+	relay      map[int64]map[int64]int
+	phoneFile  map[int64]map[string]string
+	// noRelay: render without the relay rules (learn compares the host's own
+	// values; relay ports are the panel's).
+	noRelay bool
 }
 
 func (h *Handler) newLKGen() (*lkGen, error) {
-	g := &lkGen{lines: map[int64]model.LeiKwanLine{}, backups: map[int64]string{}, byAddr: map[string]int64{}, keys: map[int64]*lkKeyEntry{}, protoOK: map[int64]bool{}, blocked: map[int64]bool{}, mainEntry: map[int64]int64{}, graceEntry: map[int64]int64{}, drainEntry: map[int64]map[int64]bool{}}
+	g := &lkGen{lines: map[int64]model.LeiKwanLine{}, backups: map[int64]string{}, byAddr: map[string]int64{}, keys: map[int64]*lkKeyEntry{}, protoOK: map[int64]bool{}, blocked: map[int64]bool{}, mainEntry: map[int64]int64{}, graceEntry: map[int64]int64{}, drainEntry: map[int64]map[int64]bool{},
+		backupNode: map[int64]int64{}, cloudOnly: map[int64]bool{}, relay: map[int64]map[int64]int{}, phoneFile: map[int64]map[string]string{}}
 	if grants, err := h.repo.ListLeiKwanGrants(); err == nil {
 		for _, gr := range grants {
 			g.mainEntry[gr.UserID] = gr.MainEntryNodeID
@@ -485,7 +496,12 @@ func (h *Handler) newLKGen() (*lkGen, error) {
 			addr := net.JoinHostPort(v.EntryHost, strconv.Itoa(v.EntryPort))
 			g.backups[id] = addr
 			g.byAddr[addr] = id
+			g.backupNode[id] = v.EntryNodeID
+			g.cloudOnly[id] = v.EntryCloudOnly
 		}
+	}
+	if err := h.loadLKRelay(g); err != nil {
+		return nil, err
 	}
 	if g.setting, err = h.repo.GetLeiKwanSetting(); err != nil {
 		return nil, err
@@ -661,9 +677,13 @@ func (g *lkGen) desired(nodeID int64, p *lkHostProfile) *lkDesired {
 	if p.Files[lkFileCoalesce] {
 		d.Coalesce = &lkWantValue{Value: g.coalesceFor(nodeID)}
 	}
-	if p.Files[lkFilePhone] {
+	relay := g.relayRules(nodeID)
+	if p.Files[lkFilePhone] || len(relay) > 0 || (g.phoneFile[nodeID] != nil && !g.noRelay) {
 		ph := &lkWantPhone{Rules: map[string]string{}, Comments: map[string]string{}}
 		for port, ref := range p.Phone {
+			if _, panel := relay[port]; panel {
+				continue // plan 431: a relay port is the panel's
+			}
 			target := ref.Target
 			if ref.ForwardID > 0 {
 				if a := g.backups[ref.ForwardID]; a != "" {
@@ -677,6 +697,10 @@ func (g *lkGen) desired(nodeID int64, p *lkHostProfile) *lkDesired {
 			if ref.Comment != "" {
 				ph.Comments[port] = ref.Comment
 			}
+		}
+		for port, r := range relay {
+			ph.Rules[port] = r.target
+			ph.Comments[port] = r.comment
 		}
 		d.Phone = ph
 	}
@@ -816,9 +840,13 @@ func (g *lkGen) learn(nodeID int64, rep *lkHostReport) (*lkHostProfile, string, 
 		p.Files[lkFileCoalesce] = true
 		coalesce = lkNormValue(f.Coalesce.Value)
 	}
+	relayPorts := g.relayRules(nodeID)
 	if f.Phone != nil && f.Phone.Present {
 		p.Files[lkFilePhone] = true
 		for port, target := range f.Phone.Rules {
+			if _, panel := relayPorts[port]; panel {
+				continue // plan 431: relay ports are not host values
+			}
 			ref := lkPhoneRef{Comment: f.Phone.Comments[port]}
 			if id, ok := g.byAddr[target]; ok {
 				ref.ForwardID = id
@@ -895,7 +923,22 @@ func (g *lkGen) learn(nodeID int64, rep *lkHostReport) (*lkHostProfile, string, 
 		}
 		g.global.CoalesceByNode[strconv.FormatInt(nodeID, 10)] = coalesce
 	}
-	diffs := lkDiffFiles(f, g.desired(nodeID, p))
+	// Plan 431: compare without the relay ports on both sides (the panel adds
+	// them whatever the host has; a pending relay must not block learning).
+	hostFiles := f
+	if f.Phone != nil && len(relayPorts) > 0 {
+		ph := *f.Phone
+		ph.Rules = map[string]string{}
+		for port, target := range f.Phone.Rules {
+			if _, panel := relayPorts[port]; !panel {
+				ph.Rules[port] = target
+			}
+		}
+		hostFiles.Phone = &ph
+	}
+	g.noRelay = true
+	diffs := lkDiffFiles(hostFiles, g.desired(nodeID, p))
+	g.noRelay = false
 	g.global = saved
 	for _, d := range diffs {
 		if !d.Same {
@@ -1315,6 +1358,12 @@ func (h *Handler) leiKwanHostIngestAt(nodeID int64, raw json.RawMessage, at time
 		h.leiKwanObsIngest(nodeID, &rep, at)
 	}
 	stored, _ := json.Marshal(trimmed)
+	// Plan 431: a host that gains / loses the 「phone」 file starts / stops
+	// relaying → the relay ports and every host's content follow.
+	_, hadPhone := lkReportedPhone(host.Report)
+	if hasPhone := rep.Files.Phone != nil && rep.Files.Phone.Present; hasPhone != hadPhone && host.ReportedAt > 0 {
+		h.leiKwanHostKick()
+	}
 	_ = h.repo.SaveLeiKwanHostReport(nodeID, string(stored), now)
 	if snap, err := json.Marshal(lkSnapshotFromReport(&rep, now)); err == nil {
 		_ = h.repo.SaveLeiKwanHostState(nodeID, string(snap), "agent", now)
@@ -1448,6 +1497,7 @@ func (h *Handler) runLeiKwanHostLoop(ctx context.Context) {
 		}
 		h.leiKwanReconcileBlocks()
 		h.leiKwanEntryPhasePass(time.Now())
+		h.leiKwanPhoneRelaySync() // plan 431: relay ports follow the 备线
 		h.leiKwanPushEntryHosts()
 	}
 }

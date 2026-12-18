@@ -189,6 +189,8 @@ export interface PhonePlan {
     warm: number;
     backupWarm: number;
     returnCheck: boolean;
+    /** Plan 431: the 利群入口 relaying an IXP 备线 (the App ignores it) */
+    via?: string;
   }[];
   entries: { name: string; host: string }[];
 }

@@ -330,7 +330,7 @@ export function RuleRow({
           <RuleLatencyTag phone={phoneArg(pv)} rule={r} />
           {admin ? (
             <>
-              <AdminBackupChip rule={r} />
+              <AdminBackupChip rule={r} via={pv ? r.phoneVia : undefined} />
               {pv ? <PhoneWarmChip view={pv} /> : <WarmChip rule={r} />}
               <EntryLimitPills limits={pv ? pv.limits : r.entryLimits} />
               <EntryClosedPill rule={r} />
@@ -645,7 +645,7 @@ export function RuleCard({
       <LkField label="标签">
         {admin ? (
           <>
-            <AdminBackupChip rule={r} />
+            <AdminBackupChip rule={r} via={pv ? r.phoneVia : undefined} />
             {pv ? <PhoneWarmChip view={pv} /> : <WarmChip rule={r} />}
             <EntryLimitPills limits={pv ? pv.limits : r.entryLimits} />
             {/* Plan 346: the old 「说明」 line, behind a ⓘ after its pill. */}

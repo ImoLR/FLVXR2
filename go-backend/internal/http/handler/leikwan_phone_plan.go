@@ -22,8 +22,10 @@ import (
 // owner's 主入口 when it runs the whole stack, else the first full 利群入口 —
 // on prod 百度云广州), per forward as if the phone were the owner's 主入口.
 // The 备线 is the 备线 forward's own entry (the phone dials it directly; IP
-// literals only — the App never resolves a name). The page hands the plan
-// to the App over the bridge (setPlan); nothing is written anywhere.
+// literals only — the App never resolves a name). Plan 431: a 备线 entering
+// at a node that only accepts cloud-vendor sources (IXP) is handed as the
+// 主入口's 手机中转 port instead (leikwan_phone_relay.go). The page hands the
+// plan to the App over the bridge (setPlan); nothing else is written.
 
 type lkPhoneFwd struct {
 	ForwardID   int64  `json:"forwardId"`
@@ -33,6 +35,9 @@ type lkPhoneFwd struct {
 	Warm        int    `json:"warm"`
 	BackupWarm  int    `json:"backupWarm"`
 	ReturnCheck bool   `json:"returnCheck"`
+	// Plan 431: the 利群入口 the 备线 is relayed through (name; "" = the
+	// phone dials the 备线 entry itself). The App ignores it.
+	Via string `json:"via,omitempty"`
 }
 
 type lkPhonePlanWarm struct {
@@ -159,6 +164,9 @@ func (h *Handler) leiKwanPhonePlan(userID int64) (*lkPhonePlan, error) {
 	}
 	entries := h.leiKwanEntryNodes(setting.EntryGroupID)
 	infos := h.leiKwanEntryInfos(entries)
+	if h.leiKwanPhoneRelaySync() {
+		h.leiKwanHostKick() // new relay ports → the hosts write them now
+	}
 	g, err := h.newLKGen()
 	if err != nil {
 		return nil, errors.New("读取利群数据失败")
@@ -202,7 +210,13 @@ func (h *Handler) leiKwanPhonePlan(userID int64) (*lkPhonePlan, error) {
 		if x.ListenPort <= 0 {
 			continue
 		}
-		plan.Forwards = append(plan.Forwards, g.phoneForward(x, ref))
+		f := g.phoneForward(x, ref)
+		if f.Backup != "" {
+			if v := g.phoneVia(entries, infos, userID, g.byAddr[f.Backup]); v != nil {
+				f.Backup, f.Via = v.Addr, v.Name
+			}
+		}
+		plan.Forwards = append(plan.Forwards, f)
 	}
 	sort.Slice(plan.Forwards, func(a, b int) bool { return plan.Forwards[a].ForwardID < plan.Forwards[b].ForwardID })
 	for _, e := range entries {

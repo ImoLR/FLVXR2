@@ -221,6 +221,11 @@ type Node struct {
 	// keeps the node's IP literals current itself (Chinese clouds freeze
 	// accounts whose IP is the target of a non-ICP domain).
 	NoDomain bool `gorm:"column:no_domain;not null;default:false"`
+	// CloudSourceOnly (plan 431): 「只收云厂商来源」 — the node's network accepts
+	// connections only from cloud-vendor machines (the Mkcloud IXP entries).
+	// A phone can never dial it: 手机本地 reaches a 利群 备线 entering here
+	// through a 利群入口 host (手机中转 port, leikwan_phone_relay).
+	CloudSourceOnly bool `gorm:"column:cloud_source_only;not null;default:false"`
 	// Plan 149: the public addresses the agent last reported (what ip.sb saw:
 	// the node's real egress, e.g. behind NAT). Never dialed or shown; only
 	// the chain-upstream guard reads them (plan 108: a 链式代理 upstream must

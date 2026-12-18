@@ -224,8 +224,17 @@ export function RuleDot({ rule }: { rule: LeiKwanRule }) {
   );
 }
 
-/** Admin: 备线 #id (+ 与 X 共用) or the ⚠ 「备线未建好」 chip. */
-export function AdminBackupChip({ rule }: { rule: LeiKwanRule }) {
+/**
+ * Admin: 备线 #id (+ 与 X 共用) or the ⚠ 「备线未建好」 chip. Plan 431: `via`
+ * (手机本地 rows) = the 利群入口 the phone dials an IXP 备线 through.
+ */
+export function AdminBackupChip({
+  rule,
+  via,
+}: {
+  rule: LeiKwanRule;
+  via?: LeiKwanRule["phoneVia"];
+}) {
   if (rule.backupError)
     return (
       <Pill
@@ -243,10 +252,11 @@ export function AdminBackupChip({ rule }: { rule: LeiKwanRule }) {
 
   return (
     <Pill
-      title={`${b.name || ""} · ${b.tunnelName || ""} · 入口 ${b.entry || "—"} → ${b.remoteAddr || "—"}\n${b.mode === "linked" ? "导入时链接的现有转发" : "面板自动建的"} · 已用 ${fmtBytes((b.inFlow || 0) + (b.outFlow || 0))}`}
-      tone={b.missing ? "amber" : "green"}
+      title={`${b.name || ""} · ${b.tunnelName || ""} · 入口 ${b.entry || "—"} → ${b.remoteAddr || "—"}\n${b.mode === "linked" ? "导入时链接的现有转发" : "面板自动建的"} · 已用 ${fmtBytes((b.inFlow || 0) + (b.outFlow || 0))}${via ? `\n手机本地：备线入口只收云厂商来源，手机经 ${via.name} 的中转端口 :${via.port} 过去${via.live ? "" : "（端口还没写到主机上）"}` : ""}`}
+      tone={b.missing || (via && !via.live) ? "amber" : "green"}
     >
       备线 #{b.forwardId}
+      {via ? ` · 经${via.name}` : ""}
       {shared.length > 0 ? ` · 与 ${shared.join("、")} 共用` : ""}
     </Pill>
   );

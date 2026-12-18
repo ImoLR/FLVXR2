@@ -927,6 +927,15 @@ func (h *Handler) nodeCreate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if asBool(req["cloudSourceOnly"], false) {
+		// Plan 431: 「只收云厂商来源」 (a new node carries no 备线 yet).
+		if created, err := h.repo.GetNodeBySecret(secret); err == nil && created != nil {
+			if err := h.repo.SetNodeCloudSourceOnly(created.ID, true); err != nil {
+				response.WriteJSON(w, response.Err(-2, err.Error()))
+				return
+			}
+		}
+	}
 	// New nodes get the column defaults (protection on, 1000 / 200 / 10 s); a
 	// different choice in the create dialog is written explicitly (GORM would
 	// replace false/0 by the column default on insert).
@@ -1290,6 +1299,14 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 			response.WriteJSON(w, response.Err(-2, err.Error()))
 			return
 		}
+	}
+	if v, ok := req["cloudSourceOnly"]; ok && asBool(v, false) != oldNode.CloudSourceOnly {
+		// Plan 431: 「只收云厂商来源」 → the 利群 手机中转 ports follow.
+		if err := h.repo.SetNodeCloudSourceOnly(id, asBool(v, false)); err != nil {
+			response.WriteJSON(w, response.Err(-2, err.Error()))
+			return
+		}
+		h.leiKwanHostKick()
 	}
 	if machineSet && machine != repo.NodeMachineProtection(oldNode) {
 		if err := h.repo.SetNodeMachineProtection(id, machine); err != nil {

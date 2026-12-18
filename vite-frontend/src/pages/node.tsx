@@ -196,6 +196,7 @@ import {
 } from "@/pages/node/system-info";
 import { useNodeOfflineTimers } from "@/pages/node/use-node-offline-timers";
 import { useNodeRealtime } from "@/pages/node/use-node-realtime";
+import { HelpTip } from "@/components/help-tip";
 import { useLocalStorageState } from "@/hooks/use-local-storage-state";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
@@ -253,6 +254,8 @@ interface Node extends LeiKwanNodeDetection {
   crown?: boolean;
   // Plan 381: 「国内入口：不用域名」 (admins only).
   noDomain?: boolean;
+  // Plan 431: 「只收云厂商来源」 (admins only).
+  cloudSourceOnly?: boolean;
   id: number;
   inx?: number;
   name: string;
@@ -346,6 +349,7 @@ interface NodeForm extends MachineProtectForm {
   interfaceName: string;
   defaultUserQuotaBytes: number;
   lineMachine: boolean;
+  cloudSourceOnly: boolean;
   extraIPs: string;
   ddns: NodeDDNSPayload;
   // Plan 381: 「国内入口：不用域名」.
@@ -574,6 +578,7 @@ export default function NodePage() {
     interfaceName: "",
     defaultUserQuotaBytes: 0,
     lineMachine: false,
+    cloudSourceOnly: false,
     extraIPs: "",
     ddns: emptyDDNS(),
     http: 0,
@@ -1457,6 +1462,7 @@ export default function NodePage() {
       interfaceName: (node as any).interfaceName || "",
       defaultUserQuotaBytes: node.defaultUserQuotaBytes || 0,
       lineMachine: node.lineMachine === true,
+      cloudSourceOnly: node.cloudSourceOnly === true,
       extraIPs: extraIPsToText(node.extraIPs),
       ddns: ddnsFromView(node.ddns),
       http: typeof node.http === "number" ? node.http : 1,
@@ -2056,6 +2062,7 @@ export default function NodePage() {
         groupId: nodeGroupId,
         extraIPs: form.extraIPs,
         lineMachine: form.lineMachine,
+        cloudSourceOnly: form.cloudSourceOnly,
         ddns: form.ddns,
         // 分别传递三个字段给后端
         intranetIp: intranetIp?.trim(),
@@ -2144,6 +2151,7 @@ export default function NodePage() {
                     udpListenAddr: form.udpListenAddr,
                     interfaceName: form.interfaceName,
                     lineMachine: form.lineMachine,
+                    cloudSourceOnly: form.cloudSourceOnly,
                     ...(() => {
                       const m = machinePayload(form);
 
@@ -2228,6 +2236,7 @@ export default function NodePage() {
       interfaceName: "",
       defaultUserQuotaBytes: 0,
       lineMachine: false,
+      cloudSourceOnly: false,
       extraIPs: "",
       ddns: emptyDDNS(),
       http: 0,
@@ -2741,6 +2750,18 @@ export default function NodePage() {
                   variant="flat"
                 >
                   不用域名
+                </Chip>
+              )}
+              {node.cloudSourceOnly && (
+                <Chip
+                  className="shrink-0"
+                  color="default"
+                  data-testid="cloud-source-only-tag"
+                  size="sm"
+                  title="只收云厂商来源：手机连不上这台；利群备线入口在这台时，手机本地经主入口中转"
+                  variant="flat"
+                >
+                  只收云厂商
                 </Chip>
               )}
               {node.lineMachine && (
@@ -4002,6 +4023,25 @@ export default function NodePage() {
                 <p className="text-xs text-default-500">
                   公网线路（如 DMIT，非专线/IPLC）。作为隧道入口时，转发的目标只能是 VLESS Reality Vision / AnyTLS 落地或「我的外部节点」；线路机本身不会承载链式节点。
                 </p>
+              </div>
+              {/* Plan 431 (owner 12-18): IXP entries accept only cloud-vendor
+                  sources → 手机本地 reaches a 利群 备线 entering here through
+                  the 主入口 (手机中转). Explanation behind the ⓘ only. */}
+              <div className="flex items-center gap-2 text-sm">
+                <Switch
+                  aria-label="只收云厂商来源"
+                  data-testid="node-cloud-source-only"
+                  isSelected={form.cloudSourceOnly}
+                  onValueChange={(cloudSourceOnly) =>
+                    setForm((prev) => ({ ...prev, cloudSourceOnly }))
+                  }
+                />
+                <span>只收云厂商来源（手机经入口机中转）</span>
+                <HelpTip label="只收云厂商来源">
+                  {
+                    "这台节点（如 IXP 入口）只接受云厂商机器连进来，手机、家宽连不上。利群备线的入口在这台时，手机本地的备线改走主入口（百度云广州 / 阿里广州）上的中转端口；入口机自己的日志快切照旧直连。"
+                  }
+                </HelpTip>
               </div>
               {(() => {
                 const editing = isEdit

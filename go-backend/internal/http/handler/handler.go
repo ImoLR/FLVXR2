@@ -1030,6 +1030,7 @@ func (h *Handler) nodeList(w http.ResponseWriter, r *http.Request) {
 			delete(item, "priceCurrency") // plan 378
 			delete(item, "crown")         // plan 378
 			delete(item, "noDomain")      // plan 381
+			delete(item, "cloudSourceOnly") // plan 431
 		}
 	}
 

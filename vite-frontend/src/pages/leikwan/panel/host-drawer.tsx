@@ -151,16 +151,16 @@ export function HostDetails({
               {s.coalesce || "—"}
             </Pill>
           </KV>
-          {/* Plan 344: 手机备线 is retired (no App dials it) — the row stays
-              only while a host still carries the old nft file, never a gap. */}
+          {/* Plan 431: 手机中转 — the phone reaches IXP 备线 (cloud sources
+              only) through these ports (file 「phone」, written by the panel
+              under 接管); shown only while the host has such ports. */}
           {s.phoneBackup && s.phoneBackup.length > 0 && (
-            <KV label="手机备线" labelClassName={kvw}>
+            <KV label="手机中转" labelClassName={kvw}>
               <Pill
                 wrap
-                title={`主机上还留着旧的手机备线文件（${s.phoneBackup.map((p) => p.note).join(" · ")}）；面板和 App 都不再用它`}
-                tone="slate"
+                title={`手机本地连不上只收云厂商来源的备线入口，经这台中转：\n${s.phoneBackup.map((p) => `:${p.port} → ${p.target}`).join("\n")}`}
+                tone="green"
               >
-                旧端口（不再使用）{" "}
                 {s.phoneBackup.map((p) => p.port).join(" · ")}
               </Pill>
             </KV>

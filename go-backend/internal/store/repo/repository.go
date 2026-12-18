@@ -391,6 +391,7 @@ func autoMigrateAll(db *gorm.DB) error {
 		&model.LeiKwanHost{}, // plan 269
 		&model.LeiKwanUsageSnapshot{}, // plan 273
 		&model.LeiKwanEntryDomain{},   // plan 370
+		&model.LeiKwanPhoneRelay{},    // plan 431 手机中转
 		&model.RedeemCode{},
 		&model.DiscountCode{},
 		&model.SubscriptionPackage{},
@@ -1204,6 +1205,8 @@ func (r *Repository) ListNodes(opts *ListNodesOptions) ([]map[string]interface{}
 			"priceCents": n.PriceCents, "priceCurrency": n.PriceCurrency, "crown": n.Crown,
 			// Plan 381: 「国内入口：不用域名」 (admins only, stripped like adminNotice).
 			"noDomain": n.NoDomain,
+			// Plan 431: 「只收云厂商来源」 (admins only, stripped like adminNotice).
+			"cloudSourceOnly": n.CloudSourceOnly,
 			"remark":       nullableString(n.Remark),
 			"expiryTime":   nullableInt64(n.ExpiryTime),
 			"renewalCycle": nullableString(n.RenewalCycle),

@@ -31,3 +31,19 @@ type LeiKwanHost struct {
 }
 
 func (LeiKwanHost) TableName() string { return "leikwan_host" }
+
+// LeiKwanPhoneRelay (plan 431) is one 手机中转 port on a 利群入口 host: the
+// phone (手机本地) dials <host>:Port and the host DNATs it (利群 host file
+// 「phone」, table ip leikwan_phone_backup) to the entry of 备线 forward
+// BackupForwardID, whose entry node only accepts cloud-vendor sources
+// (node.cloud_source_only). One row per (host, 备线 forward), stable while
+// that 备线 exists; the target follows the forward's current entry.
+type LeiKwanPhoneRelay struct {
+	ID              int64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	NodeID          int64 `gorm:"not null;uniqueIndex:idx_lk_phone_relay_fwd,priority:1;uniqueIndex:idx_lk_phone_relay_port,priority:1" json:"nodeId"`
+	BackupForwardID int64 `gorm:"not null;uniqueIndex:idx_lk_phone_relay_fwd,priority:2" json:"backupForwardId"`
+	Port            int   `gorm:"not null;uniqueIndex:idx_lk_phone_relay_port,priority:2" json:"port"`
+	CreatedTime     int64 `gorm:"not null;default:0" json:"createdTime"`
+}
+
+func (LeiKwanPhoneRelay) TableName() string { return "leikwan_phone_relay" }

@@ -1116,8 +1116,12 @@ func landingUsedPorts(tx *gorm.DB, s model.LandingServer) (map[int]bool, model.N
 		for p := range nativeBusyPortsFresh(&s, time.Now()) {
 			used[p] = true
 		}
-		// Plan 265: ports the machine's LeiKwan client listens on.
-		for p := range LeiKwanReservedFromRaw(node.LeiKwanForwards) {
+		// Plan 265: ports the machine's LeiKwan client listens on (+ plan 431 手机中转).
+		lkReserved, err := leiKwanNodeReservedTx(tx, node.ID, node.LeiKwanForwards)
+		if err != nil {
+			return nil, node, 0, err
+		}
+		for p := range lkReserved {
 			used[p] = true
 		}
 	}

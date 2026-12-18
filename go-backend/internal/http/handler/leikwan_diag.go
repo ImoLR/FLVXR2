@@ -193,13 +193,16 @@ type lkDiagPhone struct {
 
 // lkDiagJob: one diagnose run of a rule.
 type lkDiagJob struct {
-	h       *Handler
-	admin   bool
-	rule    model.LeiKwanRule
-	line    model.LeiKwanLine
-	entry   *lkEntry
-	local   bool // 手机本地 (the phone is the entry)
-	phone   *lkDiagPhone
+	h     *Handler
+	admin bool
+	rule  model.LeiKwanRule
+	line  model.LeiKwanLine
+	entry *lkEntry
+	local bool // 手机本地 (the phone is the entry)
+	phone *lkDiagPhone
+	// via (plan 431, 手机本地): the 利群入口 relaying an IXP 备线 for the
+	// phone (nil = the phone dials the 备线 entry itself).
+	via     *lkPhoneVia
 	landing string // landing display name
 	path    map[string]interface{}
 	// exitNode: FLVX node of a native landing server (0 = no exit test).
@@ -366,6 +369,12 @@ func (h *Handler) leiKwanDiagPrepare(r *http.Request) (*lkDiagJob, error) {
 		j.iExit = add(lkDiagRow("exit", j.landingTitle()+" → 外网", ""))
 	}
 	if x.BackupForwardID > 0 {
+		if j.local {
+			j.via = h.leiKwanPhoneViaFor(uid, x.BackupForwardID)
+			if j.via != nil {
+				path["backupVia"] = j.via.Name
+			}
+		}
 		j.iBackup = add(lkDiagRow("backup", j.backupTitle(""), ""))
 	}
 	for _, it := range j.items {
@@ -1238,10 +1247,14 @@ func (j *lkDiagJob) backupTitle(tunnelName string) string {
 	if !j.admin {
 		return j.entryTitle() + " → 备线（FLVX 隧道） → " + j.landingTitle()
 	}
-	if tunnelName != "" {
-		return j.entryTitle() + " → " + tunnelName + " → " + j.landingTitle()
+	start := j.entryTitle()
+	if j.via != nil {
+		start += " → " + j.via.Name // plan 431: 手机中转
 	}
-	return j.entryTitle() + " → 备线 → " + j.landingTitle()
+	if tunnelName != "" {
+		return start + " → " + tunnelName + " → " + j.landingTitle()
+	}
+	return start + " → 备线 → " + j.landingTitle()
 }
 
 func (j *lkDiagJob) redact(s string) string {
@@ -1285,8 +1298,34 @@ func (j *lkDiagJob) runBackup(ctx context.Context, idx int) {
 	ok, sum, loss := true, 0.0, 0.0
 	msg := ""
 	// The 备线 starts at the chosen entry: the 主入口 (logswitch / phone DNAT)
-	// → the 备线 forward's entry port; 手机本地: the phone dials it itself.
+	// → the 备线 forward's entry port; 手机本地: the phone dials it itself, or
+	// (plan 431, IXP 备线) dials the relay 利群入口, which goes on to it.
 	switch {
+	case j.local && j.via != nil:
+		first := map[string]interface{}{"description": "手机 → " + j.via.Name, "success": false, "averageTime": 0.0, "packetLoss": 100.0, "message": "App 没有测到"}
+		if j.phone != nil && j.phone.Backup != nil {
+			b := j.phone.Backup
+			first["success"], first["averageTime"], first["packetLoss"] = b.OK, b.AvgMs, b.Loss
+			if !b.OK {
+				first["message"] = "手机连不上 " + j.via.Name + " 的中转端口 :" + strconv.Itoa(j.via.Port)
+				if !j.via.Live {
+					first["message"] = j.via.Name + " 的中转端口 :" + strconv.Itoa(j.via.Port) + " 还没生效（面板接管写入后可用）"
+				}
+			} else {
+				delete(first, "message")
+			}
+		}
+		hops := []map[string]interface{}{first}
+		if entryHost != "" && entryPort > 0 {
+			second := []map[string]interface{}{}
+			h.appendPathDiagnosis(&second, map[int64]*nodeRecord{}, j.via.NodeID, entryHost, entryPort, j.via.Name+" → 备线入口",
+				map[string]interface{}{}, diagnosisExecOptions{commandTimeout: 12 * time.Second, pingTimeoutMS: 2000, pingCount: 3})
+			if len(second) > 0 {
+				second[0]["description"] = j.via.Name + " → 备线入口"
+				hops = append(hops, second...)
+			}
+		}
+		results = append(hops, results...)
 	case j.local:
 		first := map[string]interface{}{"description": "手机 → 备线入口", "success": false, "averageTime": 0.0, "packetLoss": 100.0, "message": "App 没有测到"}
 		if j.phone != nil && j.phone.Backup != nil {

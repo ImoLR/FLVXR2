@@ -482,6 +482,9 @@ export interface LeiKwanRule {
   // Plan 297 (admin, im.gamer App): the same for 手机本地 (own rules only,
   // when the list was asked with `phone`).
   phoneLimits?: LeiKwanEntryLimit[];
+  // Plan 431 (admin, im.gamer App): the 备线 entry only accepts cloud-vendor
+  // sources → 手机本地 dials it through this 利群入口's 手机中转 port.
+  phoneVia?: { nodeId: number; name: string; port: number; live: boolean };
   // Plan 301 (admin): 「只开主入口」 keeps it closed on the shown entry.
   entryClosed?: boolean;
   // Plan 310 (admin + owner): 全程 of the shown entry (入口机 → 利群专线出口,
@@ -808,6 +811,8 @@ export interface LeiKwanDiagPath {
   device?: boolean;
   /** Plan 301: 专线出口 → 落地 can be measured (native landing) */
   landingMeasurable?: boolean;
+  /** Plan 431 (手机本地): the 利群入口 relaying the IXP 备线 */
+  backupVia?: string;
 }
 
 export interface LeiKwanDiagSummary {

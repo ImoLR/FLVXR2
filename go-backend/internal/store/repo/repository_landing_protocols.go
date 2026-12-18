@@ -441,8 +441,12 @@ func sharedMachineBusyPorts(tx *gorm.DB, s model.LandingServer) (map[int]bool, e
 				used[p] = true
 			}
 		}
-		// Plan 265: the machine's LeiKwan client ports (row already loaded).
-		for p := range LeiKwanReservedFromRaw(n.LeiKwanForwards) {
+		// Plan 265: the machine's LeiKwan client ports (row already loaded; + plan 431 手机中转).
+		lkReserved, err := leiKwanNodeReservedTx(tx, n.ID, n.LeiKwanForwards)
+		if err != nil {
+			return nil, err
+		}
+		for p := range lkReserved {
 			used[p] = true
 		}
 	}

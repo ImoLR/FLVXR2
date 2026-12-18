@@ -102,7 +102,10 @@ func pickLineMonitorPortTx(tx *gorm.DB, nodeID int64, exclude map[int]bool) (int
 	if err != nil {
 		return 0, err
 	}
-	leikwan := LeiKwanReservedFromRaw(node.LeiKwanForwards)
+	leikwan, err := leiKwanNodeReservedTx(tx, nodeID, node.LeiKwanForwards) // + plan 431 手机中转
+	if err != nil {
+		return 0, err
+	}
 	var free []int
 	for _, p := range parsePortRangeSpec(node.Port) {
 		if p < 1024 || p > 65535 || p == 22 || used[p] || exclude[p] || leikwan[p] {

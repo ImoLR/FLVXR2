@@ -60,10 +60,40 @@ func leiKwanReservedPortsTx(tx *gorm.DB, nodeID int64) (map[int]bool, error) {
 	if err := tx.Model(&model.Node{}).Where("id = ?", nodeID).Pluck("leikwan_forwards", &raw).Error; err != nil {
 		return nil, err
 	}
-	if len(raw) == 0 {
-		return nil, nil
+	var out map[int]bool
+	if len(raw) > 0 {
+		out = LeiKwanReservedFromRaw(raw[0])
 	}
-	return LeiKwanReservedFromRaw(raw[0]), nil
+	// Plan 431: the node's 手机中转 ports (a DNAT there would take the port).
+	relay, err := leiKwanRelayPortsTx(tx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	return mergeReserved(out, relay), nil
+}
+
+// mergeReserved: a ∪ b (nil when both are empty).
+func mergeReserved(a, b map[int]bool) map[int]bool {
+	if len(b) == 0 {
+		return a
+	}
+	if a == nil {
+		a = map[int]bool{}
+	}
+	for p := range b {
+		a[p] = true
+	}
+	return a
+}
+
+// leiKwanNodeReservedTx: the LeiKwan client ports of a node row already
+// loaded (raw leikwan_forwards) plus its 手机中转 ports (plan 431).
+func leiKwanNodeReservedTx(tx *gorm.DB, nodeID int64, raw string) (map[int]bool, error) {
+	relay, err := leiKwanRelayPortsTx(tx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	return mergeReserved(LeiKwanReservedFromRaw(raw), relay), nil
 }
 
 // LeiKwanReservedPortsTx: ports the node's LeiKwan client listens on.

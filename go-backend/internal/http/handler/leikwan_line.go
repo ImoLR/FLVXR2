@@ -1300,6 +1300,9 @@ type leiKwanRuleCtx struct {
 	limits map[int64][]lkCapLimit
 	// Plan 297 (admin, App): own rule id → what 手机本地 cannot run.
 	phoneLimits map[int64][]lkCapLimit
+	// Plan 431 (admin, App): rule id → the 利群入口 手机本地 reaches its IXP
+	// 备线 through (手机中转).
+	phoneVia map[int64]*lkPhoneVia
 	// Plan 301 (admin list): the viewer's own 主入口 — every row shows that
 	// entry only (0 = each owner's 主入口, as before).
 	viewerEntry int64
@@ -1568,6 +1571,9 @@ func (h *Handler) leiKwanRuleView(x model.LeiKwanRule, c *leiKwanRuleCtx, admin 
 	if l, ok := c.phoneLimits[x.ID]; ok {
 		v["phoneLimits"] = l
 	}
+	if via := c.phoneVia[x.ID]; via != nil {
+		v["phoneVia"] = via
+	}
 	v["userId"], v["userName"], v["forwardId"], v["source"] = x.UserID, c.users[x.UserID], x.ForwardID, x.Source
 	v["allEntries"] = x.AllEntries == 1
 	accel := parseLeiKwanAccel(line.Accel)
@@ -1649,6 +1655,7 @@ func (h *Handler) leikwanRuleList(w http.ResponseWriter, r *http.Request) {
 	c := h.leiKwanRuleContextFor(rules, admin, uid)
 	if admin && req.Phone != nil {
 		c.phoneLimits = h.leiKwanRulePhoneLimits(rules, uid, *req.Phone, c)
+		c.phoneVia = h.leiKwanRulePhoneVia(rules, uid)
 	}
 	out := make([]map[string]interface{}, 0, len(rules))
 	for _, x := range rules {

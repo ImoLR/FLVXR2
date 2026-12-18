@@ -1267,8 +1267,13 @@ func (r *Repository) pickNodePortTx(tx *gorm.DB, nodeID int64, allocated map[int
 	for _, p := range monitorPorts {
 		used[p] = struct{}{}
 	}
-	// Plan 265: ports the node's LeiKwan client listens on (loaded with the node).
-	for p := range LeiKwanReservedFromRaw(node.LeiKwanForwards) {
+	// Plan 265: ports the node's LeiKwan client listens on (loaded with the node);
+	// plan 431: plus its 手机中转 ports.
+	lkReserved, err := leiKwanNodeReservedTx(tx, nodeID, node.LeiKwanForwards)
+	if err != nil {
+		return 0, err
+	}
+	for p := range lkReserved {
 		used[p] = struct{}{}
 	}
 	var available []int
