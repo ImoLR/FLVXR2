@@ -1250,3 +1250,30 @@ func (h *Handler) forwardRuleBestReenable(w http.ResponseWriter, r *http.Request
 	}
 	response.WriteJSON(w, response.OKEmpty())
 }
+
+// forwardRuleBestReenableAll: POST /api/v1/forward/rule-best/reenable-all —
+// admin only (plan 429): the same as 「重新开启转发最优」 on every rule that
+// is auto-off now. Rules deleted meanwhile are simply not in the list.
+func (h *Handler) forwardRuleBestReenableAll(w http.ResponseWriter, r *http.Request) {
+	if !requireAdminRequest(w, r) {
+		return
+	}
+	ids, err := h.repo.ForwardRuleBestOffIDs()
+	if err != nil {
+		response.WriteJSON(w, response.ErrDefault(err.Error()))
+		return
+	}
+	done, failed := 0, 0
+	for _, id := range ids {
+		if err := h.reenableRuleBest(id); err != nil {
+			failed++
+			log.Printf("[rule-best] re-enable all: rule %d failed: %v", id, err)
+			continue
+		}
+		done++
+	}
+	if len(ids) > 0 {
+		log.Printf("[rule-best] re-enable all by an admin: done=%d failed=%d", done, failed)
+	}
+	response.WriteJSON(w, response.OK(map[string]interface{}{"total": len(ids), "done": done, "failed": failed}))
+}

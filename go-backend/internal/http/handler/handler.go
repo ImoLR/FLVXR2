@@ -508,6 +508,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	// Plan 164: admin 「已确认合规」 on a hand-typed 线路机 rule target.
 	mux.HandleFunc("/api/v1/forward/line-compliance-ack", h.forwardLineComplianceAck)
 	mux.HandleFunc("/api/v1/forward/rule-best-reenable", h.forwardRuleBestReenable)
+	mux.HandleFunc("/api/v1/forward/rule-best/reenable-all", h.forwardRuleBestReenableAll)
 	mux.HandleFunc("/api/v1/forward/batch-delete", h.limitMutation(mutationForward, h.forwardBatchDelete))
 	mux.HandleFunc("/api/v1/forward/batch-pause", h.limitMutation(mutationForward, h.forwardBatchPause))
 	mux.HandleFunc("/api/v1/forward/batch-resume", h.limitMutation(mutationForward, h.forwardBatchResume))

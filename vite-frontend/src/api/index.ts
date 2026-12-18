@@ -448,6 +448,9 @@ export const updateForward = (data: ForwardMutationPayload) =>
 // Plan 180 r2: admin turns 「规则最优」 back on after an automatic shut-off.
 export const reenableRuleBest = (id: number) =>
   Network.post("/forward/rule-best-reenable", { id });
+// Plan 429: the same for every auto-off rule at once → {total, done, failed}.
+export const reenableAllRuleBest = () =>
+  Network.post("/forward/rule-best/reenable-all", {});
 export const deleteForward = (id: number) =>
   Network.post("/forward/delete", { id });
 export const forceDeleteForward = (id: number) =>

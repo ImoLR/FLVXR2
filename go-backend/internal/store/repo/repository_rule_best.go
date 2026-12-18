@@ -118,6 +118,26 @@ func (r *Repository) ForwardRuleBestOffs(ids []int64) (map[int64]RuleBestOffInfo
 	return out, nil
 }
 
+// ForwardRuleBestOffIDs returns every rule whose 「规则最优」 auto-off is
+// valid now (plan 429 「全部重新开启」; one query, only marked rows are read).
+func (r *Repository) ForwardRuleBestOffIDs() ([]int64, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("repository not initialized")
+	}
+	var rows []RuleBestForward
+	if err := r.db.Model(&model.Forward{}).Select("id, tunnel_id, remote_addr, rule_best_off_sig").
+		Where("rule_best_off_sig <> ''").Order("id").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.RuleBestOff() {
+			ids = append(ids, row.ID)
+		}
+	}
+	return ids, nil
+}
+
 // SetTunnelRuleBestTx stores the switch (1 on, 0 off).
 func (r *Repository) SetTunnelRuleBestTx(tx *gorm.DB, tunnelID int64, value int) error {
 	if r == nil || r.db == nil {

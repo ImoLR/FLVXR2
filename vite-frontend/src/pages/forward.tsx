@@ -117,6 +117,7 @@ import {
   deleteForwardTrafficResetLog,
   getPathTunnelDetail,
   getPathTunnelList,
+  reenableAllRuleBest,
 } from "@/api";
 import {
   type ForwardAddressItem,
@@ -5204,6 +5205,35 @@ export default function ForwardPage() {
   };
   const handleLineJump = () => handleJump("line");
   const handleRuleBestJump = () => handleJump("ruleBest");
+  // Plan 429: 「全部重新开启」 = 「重新开启转发最优」 on every auto-off rule.
+  const [ruleBestAllOpen, setRuleBestAllOpen] = useState(false);
+  const [ruleBestAllBusy, setRuleBestAllBusy] = useState(false);
+  const confirmRuleBestReenableAll = async () => {
+    setRuleBestAllBusy(true);
+    try {
+      const res = await reenableAllRuleBest();
+
+      if (res.code === 0) {
+        const data = (res.data || {}) as { done?: number; failed?: number };
+        const done = Number(data.done) || 0;
+        const failed = Number(data.failed) || 0;
+
+        if (failed > 0) {
+          toast.error(`已重新开启 ${done} 条，${failed} 条失败`);
+        } else {
+          toast.success(`已重新开启 ${done} 条`);
+        }
+        setRuleBestAllOpen(false);
+        window.dispatchEvent(new Event(RULE_BEST_OFF_CHANGED));
+      } else {
+        toast.error(res.msg || "重新开启失败");
+      }
+    } catch {
+      toast.error("重新开启失败");
+    } finally {
+      setRuleBestAllBusy(false);
+    }
+  };
 
   // Plan 164: once the list shows every flagged rule (filters applied), pick
   // the next one, go to its page, open its group, scroll it to the centre and
@@ -5957,6 +5987,28 @@ export default function ForwardPage() {
                       · {ruleBestJumpPosition}/{ruleBestOffCount}
                     </span>
                   )}
+                </Chip>
+              )}
+              {isAdmin && ruleBestOffCount > 0 && (
+                <Chip
+                  aria-label={`全部重新开启 ${ruleBestOffCount} 条转发最优`}
+                  className="cursor-pointer select-none"
+                  color="success"
+                  data-rule-best-reenable-all={ruleBestOffCount}
+                  role="button"
+                  size="sm"
+                  tabIndex={0}
+                  title="把自动关闭的转发最优全部重新开启（与在每条转发上点「重新开启转发最优」相同）"
+                  variant="flat"
+                  onClick={() => setRuleBestAllOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setRuleBestAllOpen(true);
+                    }
+                  }}
+                >
+                  全部重新开启
                 </Chip>
               )}
               <Button
@@ -7297,6 +7349,56 @@ export default function ForwardPage() {
                   onPress={handleSubmit}
                 >
                   {isEdit ? "保存" : "创建"}
+                </Button>
+              </ModalFooter>
+            </>
+          )}
+        </ModalContent>
+      </Modal>
+      {/* Plan 429: 全部重新开启转发最优 确认 */}
+      <Modal
+        backdrop="blur"
+        classNames={{
+          base: "!w-[calc(100%-32px)] !mx-auto sm:!w-full rounded-2xl overflow-hidden",
+        }}
+        isOpen={ruleBestAllOpen}
+        placement="center"
+        size="md"
+        onOpenChange={(open) => {
+          if (!ruleBestAllBusy) setRuleBestAllOpen(open);
+        }}
+      >
+        <ModalContent>
+          {(onClose) => (
+            <>
+              <ModalHeader className="flex flex-col gap-1">
+                <h2 className="text-lg font-bold">全部重新开启转发最优</h2>
+              </ModalHeader>
+              <ModalBody>
+                <p
+                  className="text-default-600"
+                  data-rule-best-reenable-all-confirm="1"
+                >
+                  {`重新开启全部 ${ruleBestOffCount} 条转发最优？下一轮探测（约 1 分钟内）开始；落地仍连不上的会按原规则（1/3/10/60 分钟重试后）再次自动关闭。`}
+                </p>
+              </ModalBody>
+              <ModalFooter>
+                <Button
+                  color="danger"
+                  isDisabled={ruleBestAllBusy}
+                  variant="flat"
+                  onPress={onClose}
+                >
+                  取消
+                </Button>
+                <Button
+                  color="success"
+                  data-rule-best-reenable-all-ok="1"
+                  isLoading={ruleBestAllBusy}
+                  variant="flat"
+                  onPress={confirmRuleBestReenableAll}
+                >
+                  全部重新开启
                 </Button>
               </ModalFooter>
             </>
