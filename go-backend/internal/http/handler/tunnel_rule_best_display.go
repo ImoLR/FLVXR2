@@ -42,6 +42,9 @@ type rulePickItem struct {
 	// node on the path has no (known) region — the UI keeps the node names.
 	RegionLabel string `json:"regionLabel,omitempty"`
 	RegionHint  string `json:"regionHint,omitempty"`
+	// Plan 427 (never sent): the 出口 the walk ended on (0 = no applied
+	// walk), for 线路状态's 出口 → 落地 link.
+	exit int64
 }
 
 type rulePickLayer struct {
@@ -84,18 +87,7 @@ func (h *Handler) attachRuleBestPicks(items []map[string]interface{}, entryNodes
 	if h == nil || h.ruleBest == nil || len(items) == 0 {
 		return
 	}
-	owners := map[int64]rulePickOwner{}
-	owner := func(id int64) rulePickOwner {
-		if v, ok := owners[id]; ok {
-			return v
-		}
-		var v rulePickOwner
-		v.Online = h.nodeAgentOnline(id)
-		v.ChainSwap = v.Online && h.chainSwapCapable(id)
-		v.DestOrder = v.ChainSwap && h.destOrderCapable(id)
-		owners[id] = v
-		return v
-	}
+	owner := h.rulePickOwners()
 	for _, item := range items {
 		delete(item, "bestPick")
 		forwardID := asInt64(item["id"], 0)
@@ -111,6 +103,23 @@ func (h *Handler) attachRuleBestPicks(items []map[string]interface{}, entryNodes
 		if pick := h.buildRulePick(asInt64(item["tunnelId"], 0), view, entryNodes[forwardID], asString(item["remoteAddr"]), owner, now); pick != nil {
 			item["bestPick"] = pick
 		}
+	}
+}
+
+// rulePickOwners: what the walk needs to know about an owner (agent online,
+// gap-free chain swap, destOrder), asked once per owner and call (memory).
+func (h *Handler) rulePickOwners() func(int64) rulePickOwner {
+	owners := map[int64]rulePickOwner{}
+	return func(id int64) rulePickOwner {
+		if v, ok := owners[id]; ok {
+			return v
+		}
+		var v rulePickOwner
+		v.Online = h.nodeAgentOnline(id)
+		v.ChainSwap = v.Online && h.chainSwapCapable(id)
+		v.DestOrder = v.ChainSwap && h.destOrderCapable(id)
+		owners[id] = v
+		return v
 	}
 }
 
@@ -301,6 +310,7 @@ func (h *Handler) walkRulePick(tunnelID int64, view *ruleBestView, entryID int64
 		}
 	}
 	item.Ms = roundMS(ms)
+	item.exit = cur
 	return item
 }
 

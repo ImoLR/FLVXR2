@@ -23,6 +23,9 @@ type TGLineForward struct {
 	Inx            int    `gorm:"column:inx"`
 	TunnelType     int    `gorm:"column:tunnel_type"`
 	TunnelStatus   int    `gorm:"column:tunnel_status"`
+	// Plan 427: gost / nftables (the entry's own chain or kernel DNAT) —
+	// which exit a rule uses comes from the chain only for gost.
+	Mode string `gorm:"column:mode"`
 }
 
 // TGLineNode is a chain_tunnel row (TunnelID, ChainType 1 entry / 2 hop /
@@ -77,7 +80,7 @@ func (r *Repository) TGLineRows(userID int64) (TGLineData, error) {
 		return out, errors.New("repository not initialized")
 	}
 	if err := r.db.Table("forward AS f").
-		Select("f.id, f.name, f.tunnel_id, f.remote_addr, f.status, f.landing_node_id, f.external_node_id, f.inx, COALESCE(t.type, 0) AS tunnel_type, COALESCE(t.status, 0) AS tunnel_status").
+		Select("f.id, f.name, f.tunnel_id, f.remote_addr, f.status, f.landing_node_id, f.external_node_id, f.inx, COALESCE(t.type, 0) AS tunnel_type, COALESCE(t.status, 0) AS tunnel_status, COALESCE(f.mode, '') AS mode").
 		Joins("LEFT JOIN tunnel AS t ON t.id = f.tunnel_id").
 		Where("f.user_id = ? AND (f.mode IS NULL OR f.mode <> ?)", userID, "wg_path").
 		Order("f.inx ASC, f.id ASC").Scan(&out.Forwards).Error; err != nil {

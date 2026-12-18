@@ -5,7 +5,8 @@ package handler
 // POST|GET /api/v1/tg/lines — the caller's OWN lines (forwards) as chains
 // 入口 → 中转 → 落地 (a panel landing node, or the user's own target shown as
 // 「自有落地 host:port」) with each hop's state and the hop latency the panel
-// already keeps (the 60 s path-latency rounds), plus the entry / landing
+// already keeps (the 60 s path-latency rounds; 出口 → 落地 from the same
+// round's 「规则最优」 exit → target numbers, plan 427), plus the entry / landing
 // servers those lines use: online, CPU, 内存 and current speed from the
 // agents' latest reports (memory) and the 落地 monitor. Nothing is probed;
 // the page asks again only while it is visible.
@@ -170,6 +171,8 @@ type tgLinesCtx struct {
 	servers  []tgLineServer
 	srvIndex map[string]int
 	now      time.Time
+	// Plan 427: the 规则最优 exit → target numbers of the same round (memory).
+	rb tgRuleBest
 }
 
 func (h *Handler) tgLinesCtxOf(u *model.User, now time.Time) (*tgLinesCtx, error) {
@@ -237,6 +240,7 @@ func (h *Handler) tgLinesCtxOf(u *model.User, now time.Time) (*tgLinesCtx, error
 				c.edges[[2]int64{e.From, e.To}] = e
 			}
 		}
+		c.rb = h.tgRuleBestOf(data.Forwards)
 	}
 	want := map[int64]bool{}
 	for _, n := range data.Ports {
@@ -547,9 +551,15 @@ func (c *tgLinesCtx) lineOf(f repo.TGLineForward) (tgLine, []tgLineStage) {
 	for i := 0; i+1 < len(stages); i++ {
 		line.Links = append(line.Links, c.linkFromEdges(stageNodeIDs(stages[i]), stageNodeIDs(stages[i+1])))
 	}
-	last := tgLineLink{Status: tgUnknown}
-	if landNode > 0 && len(stages) > 0 {
-		last = c.linkFromEdges(stageNodeIDs(stages[len(stages)-1]), []int64{landNode})
+	// 出口 → 落地 (plan 427): the 规则最优 numbers of the round (the exit the
+	// rule uses → its target); else, as before, an edge of the latency book
+	// to the landing server's node when one happens to exist.
+	last, ok := c.exitTargetLink(f, stageNodeIDs(stages[0]))
+	if !ok {
+		last = tgLineLink{Status: tgUnknown}
+		if landNode > 0 && len(stages) > 0 {
+			last = c.linkFromEdges(stageNodeIDs(stages[len(stages)-1]), []int64{landNode})
+		}
 	}
 	line.Links = append(line.Links, last)
 	switch {
