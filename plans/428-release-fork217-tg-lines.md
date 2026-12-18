@@ -17,10 +17,10 @@ then release without another look (「基本上就没什么问题了，就可以
 
 ## Checklist
 - [x] Archive branch + tag for design A pushed (verified: backend fix in, frontend = fork.216)
-- [ ] Tweak: centred, bigger section titles (frontend only)
-- [ ] Gates: tsc, eslint (changed files), build; go vet; SQLite go test; PG handler / repo / contract
-- [ ] Push branch, CI Build Check green
-- [ ] Lab on a prod copy: after-shots 390 px light + dark (DSF 1) → gallery 「最终 · 标题居中」; copy deleted
+- [x] Tweak: centred, bigger section titles (frontend only)
+- [x] Gates: tsc, eslint (changed files), build; go vet; SQLite go test; PG handler / repo / contract
+- [x] Push branch, CI Build Check green
+- [x] Lab on a prod copy: after-shots 390 px light + dark (DSF 1) → gallery 「最终 · 标题居中」; copy deleted
 - [ ] Prod-copy check fork.216 vs fork.217 (unshare -n): subs identical, API identical except /tg/lines, schema diff none
 - [ ] Tag `3.0.27-fork.217`, Images + release green, assets = fork.216 set, PINNED/REPO ok
 - [ ] Prod backup + rollback dir pre-fork217-* (→ fork.216), prune to one per kind
@@ -31,3 +31,10 @@ then release without another look (「基本上就没什么问题了，就可以
 - [ ] Plan marked complete
 
 ## Results
+- Tweak commit a6d29c25. Gates (head a6d29c25): go vet 0; SQLite `go test ./...` all ok except the known flake
+  `TestLandingRateTrackerMemoryFootprint` (heap-delta underflow; passes alone 3/3); PG handler 460 s / repo 542 s /
+  contract 717 s ok; tsc 0; eslint 0 on the 3 changed files; vite build ok. CI Build Check 50272050139 green.
+- Lab (fresh read-only prod copy 10:03 UTC, unshare -n, branch backend + lab seed, fork.217 UI): checks 4/4 — the 3
+  section titles are 16 px / 600, title + ⓘ group centred in the card (offset 0 px; the title itself sits ~12 px left of
+  centre because ⓘ is centred with it), page-header pill still 14 px. Shots at the top of
+  http://104.145.236.29:8791/tg-lines-427/ 「最终 · 标题居中」 (usb2 + usb, 390 px light / dark, DSF 1). Copy + lab secrets deleted.
