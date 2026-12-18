@@ -48,21 +48,22 @@ const toneClass: Record<TgTone, string> = {
 export function Tag({
   tone,
   icon,
-  end,
+  shrink = false,
   children,
   className = "",
   ...rest
 }: {
   tone: TgTone;
   icon?: ReactNode;
-  /** plan 435: after the text (the 「使用中」 dots) */
-  end?: ReactNode;
+  /** plan 435 r3: may shrink (text ellipsis) instead of pushing its row
+   *  wider — the protocol chip next to the 「使用中」 pill at 360 px */
+  shrink?: boolean;
   children: ReactNode;
   className?: string;
 } & DataAttrs) {
   return (
     <span
-      className={`inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-semibold leading-5 ${toneClass[tone]} ${className}`}
+      className={`inline-flex max-w-full ${shrink ? "min-w-0" : "shrink-0"} items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-semibold leading-5 ${toneClass[tone]} ${className}`}
       {...rest}
     >
       {icon ? (
@@ -71,7 +72,6 @@ export function Tag({
         </span>
       ) : null}
       <span className="min-w-0 truncate">{children}</span>
-      {end}
     </span>
   );
 }

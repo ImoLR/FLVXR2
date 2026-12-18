@@ -7,11 +7,12 @@
 // Status = the panel's own view (server / Core / config); no 诊断 here.
 // Plan 427 (方案 B): the section is the muted outer card; each node is its
 // own inner card under its server's name (the tree line runs beside them).
-// Plan 435: 「未使用」 is never shown; 「使用中」 is a green pill whose three
-// dots light up in turn (CSS only, .flvx-typing in globals.css) and sits at
-// the left of the bottom row with the live numbers (方案 A) —
-// `[使用中 •••] 1 IP · 32 连接 ……… 本期 7.30 GB`; the protocol row keeps only
-// static chips. 方案 B (gallery only): the pill replaces 「正常」 top right.
+// Plan 435: 「未使用」 is never shown; 「使用中」 is a SOLID gold pill (filled,
+// unlike the tinted amber 「注意」) whose three dots light up in turn (CSS
+// only, .flvx-typing in globals.css; no glow / pulse). Round 3: it sits alone
+// at the right end of the protocol row —
+// `[VLESS Reality] [仅中转] ……… [使用中 •••]`; the bottom row is
+// `1 IP · 32 连接 ……… 本期 7.30 GB / 不限`.
 
 import type { TgLines, TgLineState, TgMyNode } from "@/api/tgpanel";
 import type { TgTone } from "@/components/tg/tg-ui";
@@ -25,11 +26,6 @@ import { bytes, INNER_CARD_CLASS, limitText, Tag } from "@/components/tg/tg-ui";
 
 /** Rows shown before 「展开全部」. */
 export const MY_NODES_SHOWN = 5;
-
-/** Plan 435: where 「使用中」 sits — "row" (方案 A, built: bottom row, left
- *  of the live numbers) or "status" (方案 B, gallery: replaces 「正常」 top
- *  right while the node is 正常; any problem status still wins). */
-export const IN_USE_AT: "row" | "status" = "row";
 
 const pillTone: Record<TgLineState, TgTone> = {
   ok: "green",
@@ -53,8 +49,7 @@ const protoTone = (p: string): TgTone =>
 const TREE_ROW =
   "relative before:absolute before:-left-3 before:-top-2 before:bottom-0 before:border-l-2 before:border-teal-500/30 after:absolute after:-left-3 after:top-[21px] after:w-3 after:border-t-2 after:border-teal-500/30 last:before:bottom-auto last:before:h-[31px] dark:before:border-teal-400/30 dark:after:border-teal-400/30";
 
-/** 「2 IP · 7 连接」 (plan 435: short, it follows the 使用中 pill), else
- *  the rate, else "". */
+/** 「2 IP · 7 连接」 (plan 435: short), else the rate, else "". */
 function usageText(n: TgMyNode) {
   const parts: string[] = [];
 
@@ -67,22 +62,22 @@ function usageText(n: TgMyNode) {
 }
 
 /** Plan 435: 「使用中」 + three dots lighting up one after another
- *  (typing-indicator style, 1.2 s loop; static with reduced motion). */
+ *  (typing-indicator style, 1.2 s loop; static with reduced motion). Round 3:
+ *  solid gold fill + dark text in both themes (the Tag geometry, not its
+ *  tinted tones), pushed to the right end of its row. */
 export function InUsePill() {
   return (
-    <Tag
+    <span
+      className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-400 px-2 text-xs font-semibold leading-5 text-amber-950"
       data-tg-inuse=""
-      end={
-        <span aria-hidden className="flvx-typing">
-          <span />
-          <span />
-          <span />
-        </span>
-      }
-      tone="green"
     >
       使用中
-    </Tag>
+      <span aria-hidden className="flvx-typing">
+        <span />
+        <span />
+        <span />
+      </span>
+    </span>
   );
 }
 
@@ -91,8 +86,6 @@ function NodeRow({ n }: { n: TgMyNode }) {
   const live = n.status === "ok" || n.status === "warn";
   const inUse = live && n.inUse;
   const usage = inUse ? usageText(n) : "";
-  // 方案 B: 使用中 takes the 「正常」 spot; a problem status keeps its pill.
-  const atStatus = IN_USE_AT === "status" && inUse && n.status === "ok";
 
   return (
     <div
@@ -104,18 +97,17 @@ function NodeRow({ n }: { n: TgMyNode }) {
         <span className="min-w-0 flex-1 truncate text-sm font-semibold leading-6">
           {n.name}
         </span>
-        {atStatus ? (
-          <InUsePill />
-        ) : (
-          <Tag tone={pillTone[n.status] ?? "slate"}>{n.reason || "正常"}</Tag>
-        )}
+        <Tag tone={pillTone[n.status] ?? "slate"}>{n.reason || "正常"}</Tag>
       </div>
-      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <Tag tone={protoTone(n.protocol)}>{n.protocol}</Tag>
+      {/* one line: only the protocol chip gives way (…) when it is tight */}
+      <div className="mt-0.5 flex items-center gap-1.5">
+        <Tag shrink tone={protoTone(n.protocol)}>
+          {n.protocol}
+        </Tag>
         {n.relayOnly ? <Tag tone="orange">仅中转</Tag> : null}
+        {inUse ? <InUsePill /> : null}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums">
-        {inUse && !atStatus ? <InUsePill /> : null}
         {usage ? (
           <span
             className="min-w-0 truncate text-green-700 dark:text-green-300"
