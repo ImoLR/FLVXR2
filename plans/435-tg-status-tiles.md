@@ -24,7 +24,7 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - [x] 10. Round 2 gates (tsc, eslint changed file, build), browser check (0 open on load for ≥ 2 accounts incl. a problem line, tap opens one, 5 s refresh keeps it, request count same as round 1), gallery top section 「线路默认全部收起」, push + CI (50340311637 green on 640ffc7e: Go backend, frontend, agent, PG contract), ledger note, lab cleanup (prod DB copy + lab binaries / dists / snapshots / secrets deleted; scripts, shots, logs kept, 6.2 MB)
 
 - [x] 11. Round 3 (owner 12-19, task `tg-status-tiles-435-r3`): 我的节点 「使用中」 = SOLID gold pill (amber-400 fill + amber-950 text, both themes; filled vs the tinted amber 「注意」; dots kept, no glow / pulse), alone at the right end of the protocol row (`ml-auto`); bottom row = 「N IP · N 连接 … 本期 x / y」; `IN_USE_AT` + 方案 B code dropped, header comments updated
-- [ ] 12. Round 3 gates (tsc, eslint changed file, build), lab on ONE fresh read-only prod DB copy (before = 609940ec dist, after = working tree), browser check 360 / 390 / 450 + request count, gallery top section 「使用中：金色，放右边」, push + CI, ledger note, lab cleanup (DB copy deleted)
+- [x] 12. Round 3 gates (tsc, eslint changed files, build), lab on ONE fresh read-only prod DB copy (before = 609940ec dist, after = working tree), browser check 360 / 390 / 450 + request count (41/41), gallery top section 「使用中：金色，放右边」, push + CI (50390539353 green on 520adbe5: Go backend, frontend, agent, PG contract), ledger note, lab cleanup (prod DB copy, lab binaries / dists / snapshots / lab secrets deleted per path; scripts, shots, logs kept, 7.4 MB)
 
 ## Notes
 
