@@ -8,7 +8,7 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 ## Owner request (12-18)
 1. 我的状态 top: 账号 + 总流量 as two equal small tiles side by side (主页 MetricCard look), then ONE slim 订阅 strip (icon + 订阅 + client select + 复制订阅 on one line). 切换账号 → small round purple ⇄ in the 账号 tile corner (only with ≥ 2 linked accounts). Variant: 状态 / 通知 as two tiles too.
 2. 入口服务器 / 落地服务器 → the 线路状态 section style (plan 427 B + 428): muted outer section card, centred one-step-bigger pill title + ⓘ, every server its own inner card (落地: node tree inside the server card). All data / behaviour kept.
-3. 线路状态 → 我的节点: 「未使用」 never shown; 「使用中」 = green pill with three dots lighting up in turn (CSS only, reduced motion → static), moved to the left of the bottom row with the live numbers (A, built). B (shots only): 使用中 replaces 「正常」 in the top-right status pill.
+3. 线路状态 → 我的节点 (superseded in round 3: solid gold pill at the right end of the protocol row): 「未使用」 never shown; 「使用中」 = green pill with three dots lighting up in turn (CSS only, reduced motion → static), moved to the left of the bottom row with the live numbers (A, built). B (shots only): 使用中 replaces 「正常」 in the top-right status pill.
 
 ## Checklist
 - [x] 0. Worktree from tag fork.219, plan doc, read 419 / 427 / 428 plans + memories
@@ -22,6 +22,9 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - [x] 8. Push, CI green (50337821727: Go backend, frontend, agent, PG contract), ledger row 「待发布」, summary — lab DB copy NOT deleted: the `rm -rf` was refused by the session permission system (left for the coordinator, see Lab)
 - [x] 9. Round 2 (owner addendum 12-18, task `tg-status-tiles-435-r2`): 线路状态 → 线路: every line starts COLLAPSED (no auto-open on load, incl. 不通; 5 s refresh / button / 诊断 never open one; tap / 收起 / one-open via `useLkAccordion` unchanged; sort-once unchanged); drop the auto-open effect + ref, fix the header comments; check 我的节点 / 服务器 for auto-open (report only)
 - [x] 10. Round 2 gates (tsc, eslint changed file, build), browser check (0 open on load for ≥ 2 accounts incl. a problem line, tap opens one, 5 s refresh keeps it, request count same as round 1), gallery top section 「线路默认全部收起」, push + CI (50340311637 green on 640ffc7e: Go backend, frontend, agent, PG contract), ledger note, lab cleanup (prod DB copy + lab binaries / dists / snapshots / secrets deleted; scripts, shots, logs kept, 6.2 MB)
+
+- [x] 11. Round 3 (owner 12-19, task `tg-status-tiles-435-r3`): 我的节点 「使用中」 = SOLID gold pill (amber-400 fill + amber-950 text, both themes; filled vs the tinted amber 「注意」; dots kept, no glow / pulse), alone at the right end of the protocol row (`ml-auto`); bottom row = 「N IP · N 连接 … 本期 x / y」; `IN_USE_AT` + 方案 B code dropped, header comments updated
+- [ ] 12. Round 3 gates (tsc, eslint changed file, build), lab on ONE fresh read-only prod DB copy (before = 609940ec dist, after = working tree), browser check 360 / 390 / 450 + request count, gallery top section 「使用中：金色，放右边」, push + CI, ledger note, lab cleanup (DB copy deleted)
 
 ## Notes
 
@@ -53,3 +56,11 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - Browser checks 29/29: on load before + round 1 open exactly the first line (usb2 / arxiv: the 不通 one), after opens 0 (usb2 4 lines, arxiv 3, ns-panfeng 3); 2 auto refreshes keep that; requests in the same ~12 s window identical across the three builds (webapp/login 1 + tg/lines 3); tap the 不通 line → only it opens, header Δy 0 (light + dark); 2 refreshes keep it open; tap again → closed and the next refresh leaves it closed; 「收起」 closes; a 诊断 answer (lab, code 0) arriving after the line was folded does not reopen it; no page errors.
 - Gallery: new section 0 「第二轮：线路默认全部收起」 at the top of http://104.145.236.29:8791/tg-status-435/ (usb2 改前 / 改后 / 点了「Dmit中转」, light + dark, arxiv 改前 / 改后, 390 px full-length TG frame, DSF 1; check table).
 
+### Round 3 — 使用中 solid gold, right end of the protocol row (code ca81638b)
+- `tg-my-nodes.tsx`: `InUsePill` = own span with the Tag geometry, `bg-amber-400 text-amber-950` in both themes (solid; the 注意 / 同步中 tag stays the tinted `bg-amber-500/15`), `.flvx-typing` dots unchanged (inherit the dark text), no shadow / pulse; `ml-auto` at the right end of the protocol row. Bottom row = 「N IP · N 连接 … 本期 x / y」 (usage colour unchanged). Top-right status pill unchanged. `IN_USE_AT` + the 方案 B branch removed, header comments updated. Same rule: only when live (ok / warn) and in use.
+- `tg-ui.tsx`: `Tag` gets an opt-in `shrink` (min-w-0 instead of shrink-0 → the text ellipsis); used only by the protocol chip, so the protocol row stays one line (no wrap) — at 360 px the longest label 「VLESS Encryption」 + 仅中转 + 使用中 shortens the label to 「VLESS Encrypt…」 (dev-box fonts). The round-1 `end` prop is gone (no user left).
+- Gates: tsc 0; eslint 0 on the 2 files; `npm run build` ok (tg-lines chunk 20.69 → 20.83 kB).
+- Lab: ONE fresh read-only prod SQLite copy (sqlite backup API, `mode=ro`) 2026-12-18 20:00:09 UTC + read-only prod snapshots 20:00:12 UTC; fork.219 backend + the lab seed patch, fake Telegram, netns. Dists: before = branch 609940ec, after = working tree. Scripts `lab/build-r3.sh`, `run-r3.sh`, `inner-r3.sh`, `probe-r3.py`, `shots-435r3.cjs`; log `lab/shots-r3.json`.
+- Data: no 注意 node in the copy → the 注意-next-to-使用中 shots are 概念 (browser-side: one in-use node → 同步中, another → VLESS Encryption + 仅中转).
+- Browser checks 41/41: ns-panfeng (4 in use), usb (2), khalilgao (2): every pill in the protocol row, right gap 0, same line as the protocol chip, opaque gold, contrast ≥ 7:1, box-shadow none / no pill animation, dots `flvx-typing`, bottom row without 使用中, 未使用 absent, no card overflow; requests in the same ~12 s window identical to 609940ec (login 1 + tg/lines 3); 360 / 390 / 450 no sideways overflow and the long row one line (row 20 px); 注意 tint translucent vs pill solid (light + dark); reduced motion → static dots.
+- Gallery: new top section 「第三轮：「使用中」金色，放右边」 http://104.145.236.29:8791/tg-status-435/#r3 (12 shots).
