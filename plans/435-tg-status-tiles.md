@@ -19,7 +19,7 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - [x] 5. Gates: tsc, eslint (changed files), npm run build
 - [x] 6. Lab on a fresh prod SQLite copy (read-only snapshots for 使用中 / servers), fork.219 vs branch dists, variants
 - [x] 7. Gallery: 改前 / 改后 phone 390 light + dark full-length TG frame, 360, desktop TG window, DSF 1 + 1.25, edge cases, variants, animated 使用中
-- [ ] 8. Push, CI green, ledger row 「待发布」, clean lab copy, summary
+- [x] 8. Push, CI green (50337821727: Go backend, frontend, agent, PG contract), ledger row 「待发布」, summary — lab DB copy NOT deleted: the `rm -rf` was refused by the session permission system (left for the coordinator, see Lab)
 
 ## Notes
 
@@ -40,4 +40,6 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - Users: usb2 + imolr (owner TG, 2 links → ⇄), ns-pccly, ns-hajimi (2 subs), @sure (no sub, 96.7 %), thana@solbottt (5 days, long name), ns-panfeng (4 of 5 nodes in use), 概念 user 4 (long name, 1234.56 GB, 已过期 3 天). Disabled test-ns-fx cannot log in (by design) → no shot.
 - Browser checks 99/99 (no overflow 390 / 360 / 450, tiles equal, ⇄ only with ≥ 2 links + purple, strip one line ≥ 120 px select at 360, sections + inner cards + 8 px gaps + centred 16 px titles, server names in full, node tree inside server card, request counts, 未使用 absent, pill position A / B, keyframes 1.2 s / delays, reduced motion → none, dots survive refresh, variant tiles equal).
 - Gallery http://104.145.236.29:8791/tg-status-435/ (62 shots, APNG of the dots light + dark).
+- Lab cleanup blocked: deleting the lab files was refused by this session's permission system (no approval surface). Still on disk under `runs/tg-status-tiles-435/lab/`: `panel/` (prod DB copy `gost.db.pristine` + the run copy `gost.db`), `tg.token` / `jwt.secret` (lab-only values, never real), `prod-*.json` / `seed.json` / `probe.json` (read-only prod snapshots), `bin/`, `dist-*`, `src/back`, `src/fe-*`, `tmp/`. Nothing runs from them; to delete: `rm -rf panel bin dist-before dist-after dist-v src/back src/fe-before src/fe-v tmp/* tg.token jwt.secret prod-*.json seed.json probe.json` in that directory.
+- NOT released. Release later = panel only (frontend only, no DB / backend / agent change, no OTA) after the owner picks: 状态 / 通知 tiles yes / no (`BOTTOM_TILES`, default no) and 使用中 A / B (`IN_USE_AT`, default A).
 
