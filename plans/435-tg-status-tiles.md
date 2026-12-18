@@ -21,7 +21,7 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - [x] 7. Gallery: 改前 / 改后 phone 390 light + dark full-length TG frame, 360, desktop TG window, DSF 1 + 1.25, edge cases, variants, animated 使用中
 - [x] 8. Push, CI green (50337821727: Go backend, frontend, agent, PG contract), ledger row 「待发布」, summary — lab DB copy NOT deleted: the `rm -rf` was refused by the session permission system (left for the coordinator, see Lab)
 - [x] 9. Round 2 (owner addendum 12-18, task `tg-status-tiles-435-r2`): 线路状态 → 线路: every line starts COLLAPSED (no auto-open on load, incl. 不通; 5 s refresh / button / 诊断 never open one; tap / 收起 / one-open via `useLkAccordion` unchanged; sort-once unchanged); drop the auto-open effect + ref, fix the header comments; check 我的节点 / 服务器 for auto-open (report only)
-- [ ] 10. Round 2 gates (tsc, eslint changed file, build), browser check (0 open on load for ≥ 2 accounts incl. a problem line, tap opens one, 5 s refresh keeps it, request count same as round 1), gallery top section 「线路默认全部收起」, push + CI, ledger note, lab cleanup
+- [x] 10. Round 2 gates (tsc, eslint changed file, build), browser check (0 open on load for ≥ 2 accounts incl. a problem line, tap opens one, 5 s refresh keeps it, request count same as round 1), gallery top section 「线路默认全部收起」, push + CI (50340311637 green on 640ffc7e: Go backend, frontend, agent, PG contract), ledger note, lab cleanup (prod DB copy + lab binaries / dists / snapshots / secrets deleted; scripts, shots, logs kept, 6.2 MB)
 
 ## Notes
 
