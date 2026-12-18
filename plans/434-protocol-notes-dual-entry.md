@@ -163,7 +163,19 @@ errors. DB copy deleted after the shots.
       entryGatewayIssues, gatewayBlocked, gatewayHopIssues, inIpLabels), per-entry 直连 links + sub, sub rule names
 - [x] F frontend: protocol-clients + ProtocolClientTip / GatewayBlockedTip, node dialog fields + card chip ⚠, create /
       settings / extra / links / details / my-tree facts, rule-target, tunnel hop selects + ⚠ + entry chips
-- [ ] T tests: unit `repository_entry_gateway_test.go`, contract `entry_gateway_contract_test.go` (SQLite + PG); go vet;
-      SQLite internal + contract; PG handler / repo / contract; tsc + vite build; eslint changed files = base
+- [x] T tests: unit `repository_entry_gateway_test.go` (normalize, Blocks / messages, carriers, direct entries, DDNS
+      label precedence); contract `entry_gateway_contract_test.go` (SQLite + PG: node dialog validation / storage /
+      admin-only list, enable defaults, entryBlocked / labelledEntries / issues views, landing create refusal, per-entry
+      直连 links, server save refusal, tunnel hop refusal + legacy edit allowed, gatewayHopIssues + inIpLabels, user
+      tunnel gatewayBlocked, rule refusals (landing node + new landing; typed target OK), node ⚠ issues, forward
+      entryLabels, sub pool 直连 移动 / 电信 keys + rule names). Final run 12-19 20:35–21:16 UTC on 50c84042:
+      go vet 0; SQLite `./internal/...` ok, `./tests/contract/...` ok; PG (lab pg :15471) handler ok 487 s, repo ok
+      576 s, contract ok 811 s; `npm run build` (tsc + vite) ok. First run (2f35d0b2) failed only
+      `TestSubPullQueries` (cold render 18 statements > budget 16, SQLite + PG) — fixed in 50c84042 (rule entries take
+      the tag from the node rows already loaded; 直连 path queries only when some node has tags). eslint changed files:
+      errors = base (forward.tsx 16, node.tsx 7, pre-existing); new / small files 0 findings; node.tsx +24 and
+      tunnel.tsx +45 prettier-style warnings on new lines in files that already carry 349 / 1357 (not reformatted).
 - [x] L lab + gallery `:8791/protocol-notes-434/` (34 shots, 1×, desktop + H5, 改前 / 改后)
-- [ ] C commit + push, CI green, ledger row 434 「待发布」, summary
+- [x] C commits 2f35d0b2 (code) + 45cff59e (plan) + 50c84042 (statement-budget fix) + docs; branch pushed; CI Build
+      Check 50374782992 (45cff59e) + 50383129992 (50c84042) green (agent, backend, frontend, PG contract); ledger row
+      434 「待发布」; summary runs/protocol-notes-dual-entry-434/summary.md
