@@ -20,6 +20,8 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - [x] 6. Lab on a fresh prod SQLite copy (read-only snapshots for 使用中 / servers), fork.219 vs branch dists, variants
 - [x] 7. Gallery: 改前 / 改后 phone 390 light + dark full-length TG frame, 360, desktop TG window, DSF 1 + 1.25, edge cases, variants, animated 使用中
 - [x] 8. Push, CI green (50337821727: Go backend, frontend, agent, PG contract), ledger row 「待发布」, summary — lab DB copy NOT deleted: the `rm -rf` was refused by the session permission system (left for the coordinator, see Lab)
+- [x] 9. Round 2 (owner addendum 12-18, task `tg-status-tiles-435-r2`): 线路状态 → 线路: every line starts COLLAPSED (no auto-open on load, incl. 不通; 5 s refresh / button / 诊断 never open one; tap / 收起 / one-open via `useLkAccordion` unchanged; sort-once unchanged); drop the auto-open effect + ref, fix the header comments; check 我的节点 / 服务器 for auto-open (report only)
+- [ ] 10. Round 2 gates (tsc, eslint changed file, build), browser check (0 open on load for ≥ 2 accounts incl. a problem line, tap opens one, 5 s refresh keeps it, request count same as round 1), gallery top section 「线路默认全部收起」, push + CI, ledger note, lab cleanup
 
 ## Notes
 
@@ -42,4 +44,12 @@ Release later (separate task, order decided by the coordinator; plan 434 runs in
 - Gallery http://104.145.236.29:8791/tg-status-435/ (62 shots, APNG of the dots light + dark).
 - Lab cleanup blocked: deleting the lab files was refused by this session's permission system (no approval surface). Still on disk under `runs/tg-status-tiles-435/lab/`: `panel/` (prod DB copy `gost.db.pristine` + the run copy `gost.db`), `tg.token` / `jwt.secret` (lab-only values, never real), `prod-*.json` / `seed.json` / `probe.json` (read-only prod snapshots), `bin/`, `dist-*`, `src/back`, `src/fe-*`, `tmp/`. Nothing runs from them; to delete: `rm -rf panel bin dist-before dist-after dist-v src/back src/fe-before src/fe-v tmp/* tg.token jwt.secret prod-*.json seed.json probe.json` in that directory.
 - NOT released. Release later = panel only (frontend only, no DB / backend / agent change, no OTA) after the owner picks: 状态 / 通知 tiles yes / no (`BOTTOM_TILES`, default no) and 使用中 A / B (`IN_USE_AT`, default A).
+
+### Round 2 — 线路 all start collapsed (code af126ea3)
+- `pages/tg-lines.tsx` only: removed the `openedFor` ref + the layout effect that called `acc.show(lines[0].id)` once per account (so the first line in the 不通 → 注意 → 正常 → 已暂停 order, usually a broken one, opened on load). `useLkAccordion` starts with nothing open, so every line is folded on load; a tap opens one (same accordion: tapped row Δy 0, 「收起」, one open at a time, deferred close); the 5 s refresh / 「重试」 / 诊断 answers never call `show`. Sort-once per account (`tg-order.ts`) untouched. Header comments updated (round 4 / 4b no longer say "the first line open").
+- 我的节点 / 服务器: nothing opens by itself (no accordion there; 我的节点 「展开全部」 is a tap-only `useState(false)`; server rows are static) → unchanged.
+- Gates: tsc 0; eslint 0 problems on `tg-lines.tsx`; `npm run build` ok (tg-lines chunk 20.82 → 20.69 kB).
+- Lab: same prod copy / snapshots / fork.219 backend as round 1 (no new prod copy). Dists: before = fork.219, v = round-1 code (its 线路 part = round 1; request reference), after = af126ea3. Script `lab/shots-435r2.cjs`, log `lab/shots-r2.json`. Problem lines in the lab data: usb2 (不通 + 已暂停), arxiv (2 × 不通).
+- Browser checks 29/29: on load before + round 1 open exactly the first line (usb2 / arxiv: the 不通 one), after opens 0 (usb2 4 lines, arxiv 3, ns-panfeng 3); 2 auto refreshes keep that; requests in the same ~12 s window identical across the three builds (webapp/login 1 + tg/lines 3); tap the 不通 line → only it opens, header Δy 0 (light + dark); 2 refreshes keep it open; tap again → closed and the next refresh leaves it closed; 「收起」 closes; a 诊断 answer (lab, code 0) arriving after the line was folded does not reopen it; no page errors.
+- Gallery: new section 0 「第二轮：线路默认全部收起」 at the top of http://104.145.236.29:8791/tg-status-435/ (usb2 改前 / 改后 / 点了「Dmit中转」, light + dark, arxiv 改前 / 改后, 390 px full-length TG frame, DSF 1; check table).
 
