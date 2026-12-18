@@ -5,6 +5,7 @@
 // Round 4: a ↓ arrow between two hops with the link's latency as a small
 // tag beside it (the panel's per-minute numbers, or the 诊断 answer), and
 // a 4th server number 连接 X / 上限 (the 监控 整机连接 / 整机兜底).
+// Plan 427 (方案 B): a server row is an inner card of the 服务器 section.
 
 import type { TgLine, TgLineServer, TgLineState } from "@/api/tgpanel";
 import type { TgTone } from "@/components/tg/tg-ui";
@@ -19,7 +20,7 @@ import {
 } from "lucide-react";
 
 import { HelpTip } from "@/components/help-tip";
-import { Tag } from "@/components/tg/tg-ui";
+import { INNER_CARD_CLASS, Tag } from "@/components/tg/tg-ui";
 import { connLevel } from "@/pages/landing/conn-mode";
 
 const dotClass: Record<TgLineState, string> = {
@@ -434,7 +435,7 @@ export function ServerRow({ s }: { s: TgLineServer }) {
   const live = s.online;
 
   return (
-    <div className="py-2.5" data-tg-server={s.key}>
+    <div className={`${INNER_CARD_CLASS} px-3 py-2.5`} data-tg-server={s.key}>
       <div className="flex items-center gap-2">
         <Dot size={10} status={live ? "ok" : "down"} />
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">
@@ -443,7 +444,7 @@ export function ServerRow({ s }: { s: TgLineServer }) {
         {live ? null : <Tag tone="red">离线</Tag>}
         <Tag tone={roleTag[s.role].tone}>{roleTag[s.role].text}</Tag>
       </div>
-      <div className="mt-2 grid grid-cols-[minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,1.3fr)_minmax(0,1.35fr)] gap-1.5 pl-[18px]">
+      <div className="mt-2 grid grid-cols-[minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,1.3fr)_minmax(0,1.35fr)] gap-1.5">
         <Stat
           className={pctTone(live ? s.cpu : null)}
           label="负载"

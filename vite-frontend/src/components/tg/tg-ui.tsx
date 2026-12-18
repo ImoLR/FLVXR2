@@ -126,6 +126,11 @@ export function IconTile({ tone, icon }: { tone: TgTone; icon: ReactNode }) {
 export const CARD_CLASS =
   "border border-gray-200 shadow-md dark:border-default-200";
 
+/** Plan 427 (线路状态, 方案 B): one item (line / node / server) as an inner
+ *  card inside a section card marked `data-tg-section` (the muted outer
+ *  surface) — the 主页 「服务器流量」 layering; colours in styles/globals.css. */
+export const INNER_CARD_CLASS = "flvx-tg-inner";
+
 /** A section card: icon tile + title (+ pills / an action on the right). */
 export function Section({
   tone,

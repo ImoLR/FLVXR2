@@ -16,6 +16,9 @@
 // lines and the servers (tg-my-nodes.tsx), same sort-once rule.
 // Round 4c: all lines in ONE 「线路」 card (title + ⓘ, divided rows) like
 // 我的节点 / 服务器; the 线路 ⓘ moved from the page header into it.
+// Plan 427 (方案 B): each section card is the muted outer surface
+// (data-tg-section) and every line / node / server is its own inner card
+// with a small gap (the 主页 「服务器流量」 layering) instead of divided rows.
 
 import type { TgLine, TgLines } from "@/api/tgpanel";
 import type { CSSProperties } from "react";
@@ -47,7 +50,12 @@ import {
 import { MyNodesCard } from "@/components/tg/tg-my-nodes";
 import { byOrder, nextOrder, type TgOrder } from "@/components/tg/tg-order";
 import { TgTabBar } from "@/components/tg/tg-tabbar";
-import { CARD_CLASS, Tag, TitlePill } from "@/components/tg/tg-ui";
+import {
+  CARD_CLASS,
+  INNER_CARD_CLASS,
+  Tag,
+  TitlePill,
+} from "@/components/tg/tg-ui";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Card, CardBody } from "@/shadcn-bridge/heroui/card";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
@@ -121,10 +129,10 @@ interface DiagState {
   next?: number;
 }
 
-/** One line as a foldable row inside the 「线路」 card (round 4c: one card
- *  for all lines, rows divided like 服务器): header = chevron + name +
- *  status pill (open: the tinted sticky header); body = the chain, the 诊断
- *  sentence and button; 「收起」 footer while open. */
+/** One line as a foldable inner card inside the 「线路」 section (plan 427
+ *  方案 B; round 4c had divided rows): header = chevron + name + status pill
+ *  (open: the tinted sticky header); body = the chain, the 诊断 sentence and
+ *  button; 「收起」 footer while open. */
 function LineRow({
   line,
   acc,
@@ -148,7 +156,7 @@ function LineRow({
 
   return (
     <div
-      className="flvx-rule-group flvx-tg-line py-1"
+      className={`flvx-rule-group flvx-tg-line ${INNER_CARD_CLASS} px-2 py-1`}
       data-lk-acc={acc["data-lk-acc"]}
       data-lk-acc-key={acc["data-lk-acc-key"]}
       data-lk-acc-rest=""
@@ -371,8 +379,8 @@ export default function TgLinesPage() {
           </span>
         </div>
 
-        <Card data-tg-lines-card className={CARD_CLASS}>
-          <CardBody className="p-3.5">
+        <Card data-tg-lines-card className={CARD_CLASS} data-tg-section="lines">
+          <CardBody className="p-3">
             <div className="flex items-center gap-1">
               <TitlePill icon={<Route />} tone="blue">
                 线路
@@ -396,7 +404,7 @@ export default function TgLinesPage() {
                 </p>
               </div>
             ) : (
-              <div className="mt-1 divide-y divide-divider">
+              <div className="mt-2.5 space-y-2">
                 {lines.map((l) => (
                   <LineRow
                     key={l.id}
@@ -421,8 +429,12 @@ export default function TgLinesPage() {
         {nodes.length > 0 ? <MyNodesCard data={data} nodes={nodes} /> : null}
 
         {data.servers.length > 0 ? (
-          <Card data-tg-servers className={CARD_CLASS}>
-            <CardBody className="p-3.5">
+          <Card
+            data-tg-servers
+            className={CARD_CLASS}
+            data-tg-section="servers"
+          >
+            <CardBody className="p-3">
               <div className="flex items-center gap-1">
                 <TitlePill icon={<Server />} tone="teal">
                   服务器
@@ -432,7 +444,7 @@ export default function TgLinesPage() {
                   内存占用，速率 = 整台服务器当前的网速（↑ 发出 ↓ 收到）。
                 </HelpTip>
               </div>
-              <div className="mt-1 divide-y divide-divider">
+              <div className="mt-2.5 space-y-2">
                 {data.servers.map((s) => (
                   <ServerRow key={s.key} s={s} />
                 ))}

@@ -5,6 +5,8 @@
 // 本期流量 used / limit (the 我的状态 numbers). The order is fixed when the
 // page loads (problems first, see tg-order.ts); 5 rows, then 展开全部.
 // Status = the panel's own view (server / Core / config); no 诊断 here.
+// Plan 427 (方案 B): the section is the muted outer card; each node is its
+// own inner card under its server's name (the tree line runs beside them).
 
 import type { TgLines, TgLineState, TgMyNode } from "@/api/tgpanel";
 import type { TgTone } from "@/components/tg/tg-ui";
@@ -17,6 +19,7 @@ import { Dot, mbps } from "@/components/tg/tg-lines-ui";
 import {
   bytes,
   CARD_CLASS,
+  INNER_CARD_CLASS,
   limitText,
   Tag,
   TitlePill,
@@ -43,10 +46,10 @@ const protoTone = (p: string): TgTone =>
         ? "violet"
         : "cyan";
 
-// The 我的状态 tree line (light teal): a vertical line left of the rows and
-// a short tick at each row's name line; the last one ends there.
+// The 我的状态 tree line (light teal): a vertical line left of the cards
+// and a short tick into each card at its name line; the last one ends there.
 const TREE_ROW =
-  "relative before:absolute before:-left-3 before:-top-2 before:bottom-0 before:border-l-2 before:border-teal-500/30 after:absolute after:-left-3 after:top-[11px] after:w-2 after:border-t-2 after:border-teal-500/30 last:before:bottom-auto last:before:h-[21px] dark:before:border-teal-400/30 dark:after:border-teal-400/30";
+  "relative before:absolute before:-left-3 before:-top-2 before:bottom-0 before:border-l-2 before:border-teal-500/30 after:absolute after:-left-3 after:top-[21px] after:w-3 after:border-t-2 after:border-teal-500/30 last:before:bottom-auto last:before:h-[31px] dark:before:border-teal-400/30 dark:after:border-teal-400/30";
 
 /** 「在线 2 个 IP · 7 个连接」, else the rate, else "". */
 function usageText(n: TgMyNode) {
@@ -67,7 +70,7 @@ function NodeRow({ n }: { n: TgMyNode }) {
 
   return (
     <div
-      className={TREE_ROW}
+      className={`${TREE_ROW} ${INNER_CARD_CLASS} px-3 py-2.5`}
       data-tg-mynode={n.id}
       data-tg-mynode-status={n.status}
     >
@@ -125,8 +128,8 @@ export function MyNodesCard({
   });
 
   return (
-    <Card data-tg-mynodes className={CARD_CLASS}>
-      <CardBody className="p-3.5">
+    <Card data-tg-mynodes className={CARD_CLASS} data-tg-section="nodes">
+      <CardBody className="p-3">
         <div className="flex items-center gap-1">
           <TitlePill icon={<Boxes />} tone="purple">
             我的节点
@@ -136,7 +139,7 @@ export function MyNodesCard({
             大陆不能直连这个节点，要经线路（中转）连。
           </HelpTip>
         </div>
-        <div className="mt-2 space-y-3">
+        <div className="mt-2.5 space-y-3">
           {groups.map((g) => {
             const s = data.servers[g.server];
 
@@ -148,7 +151,7 @@ export function MyNodesCard({
                     {s?.name ?? "落地服务器"}
                   </span>
                 </div>
-                <div className="mt-2 space-y-2.5 pl-[18px]">
+                <div className="mt-2 space-y-2 pl-[18px]">
                   {g.rows.map((n) => (
                     <NodeRow key={n.id} n={n} />
                   ))}
