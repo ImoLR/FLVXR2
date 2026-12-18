@@ -12,7 +12,12 @@ Base: tag `3.0.27-fork.217`, branch `feature/3.0.27-429-rule-best-reenable-all`.
 ## Checklist
 - [x] Repository `ForwardRuleBestOffIDs` + handler `forwardRuleBestReenableAll` + route
 - [x] Handler test `TestRuleBestReenableAll` (empty = 0, non-admin 403 no change, valid marks cleared, stale mark / unmarked untouched, schedules dropped, list count 0, second call 0)
-- [ ] Frontend button + confirm + toast + event
+- [x] Frontend button + confirm + toast + event
 - [ ] Gates: tsc 0, eslint 0 changed files, build; go vet; SQLite go test; PG handler/repo/contract
-- [ ] Lab on a prod DB copy: shots desktop + 390 px (chip + button, confirm, after) → /root/mmwx-preview/rule-best-reenable-429/
+- [x] Lab on a prod DB copy: shots desktop + 390 px (chip + button, confirm, after) → /root/mmwx-preview/rule-best-reenable-429/
 - [ ] Release → plan 430
+
+## Results
+- Commit aa37fb4c. tsc 0; eslint on the 2 changed files = base (forward.tsx 16 errors / 720 warnings before and after, none in new lines; api/index.ts 0); vite build ok. go vet 0; SQLite `go test ./...` ok; new test `TestRuleBestReenableAll` ok.
+- Lab (11:1x UTC, fresh read-only prod copy, `unshare -n -m`, branch paneld + dist): prod had **0** auto-off rules at that time (all 18 were re-enabled one by one by an admin at 18:38–18:46 TW, before the fork.217 swap), so the 16 historic marks of the 12-16 DB backup were copied onto the copy where tunnel + targets are unchanged → **15** valid auto-off rules. Checks 15/15: chip 「转发最优已关闭 15 条」 + green 「全部重新开启」 (desktop + 390 px), exact confirm text, 取消 keeps all, OK → toast 「已重新开启 15 条」, chip / button / every per-rule badge gone, API 0 left, second call total 0; panel log `re-enable all by an admin: done=15 failed=0`. Shots: http://104.145.236.29:8791/rule-best-reenable-429/
+- Prod-copy fork.217 vs fork.218 (unshare -n -m, fork.217 binary from the released image): subs 120/120 identical; API views identical except `bestPick.updatedAt` (13 lists), new keys none; tg/lines 27/27 ok; schema identical (no table/column diff).
