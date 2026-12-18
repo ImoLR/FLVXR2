@@ -29,7 +29,7 @@ The same 60 s round already measures exit → rule target for 「规则最优」
 - [x] 6. Gallery A vs B (phone 390 light + dark full-length TG frame, desktop TG window, DSF 1; latency cases: full total ms / single-exit 「—」 / exit→landing down / 诊断)
 - [x] 7. Gates: go vet, go test SQLite + PG handler/repo/contract (`-timeout 60m`), tsc, eslint (changed), npm build
 - [x] 8. Push, CI green, clean lab copy, summary (runs/tg-lines-exit-latency-427/summary.md); NOT released
-- [ ] 9. Owner 12-18: B chosen (+ section titles centred, a bit bigger — plan 428); design A archived as branch `archive/427-tg-lines-design-A` + tag `archive-427-design-A` (→ e83cf502); release fork.217 (plan 428)
+- [x] 9. Owner 12-18: B chosen (+ section titles centred, a bit bigger — plan 428); design A archived as branch `archive/427-tg-lines-design-A` + tag `archive-427-design-A` (→ e83cf502); release fork.217 (plan 428)
 
 ## Notes
 
@@ -59,3 +59,6 @@ The same 60 s round already measures exit → rule target for 「规则最优」
 - Lab cleaned: DB copies, lab binaries / secrets / dists, prod snapshots (rule list, monitor) deleted; scripts, logs, counts, shots kept. Shared test PG: no schema of this task left (2 older `landing_contract_*` of other runs left alone).
 - NOT released. Release = fork.217 (panel only, no OTA, no schema change) after the owner picks A / B.
 
+
+### Released
+- fork.217 (12-18 18:46 TW, release doc plan 428): B + centred section titles. Design A archived: branch `archive/427-tg-lines-design-A`, tag `archive-427-design-A` (→ e83cf502).
