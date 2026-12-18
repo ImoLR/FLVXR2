@@ -24,6 +24,7 @@ export function HelpTip({
   className,
   text,
   panelClassName,
+  icon,
 }: {
   children: ReactNode;
   /** What the tip is about (screen readers: 「<label>：说明」). */
@@ -34,6 +35,8 @@ export function HelpTip({
   text?: ReactNode;
   /** Plan 372: extra classes for the bubble (e.g. a wider max width). */
   panelClassName?: string;
+  /** Plan 434: another sign instead of the ⓘ (e.g. the amber ⚠). */
+  icon?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   // "hover" = opened by a resting mouse (closes when the mouse leaves);
@@ -111,7 +114,7 @@ export function HelpTip({
           onPointerEnter={onEnter}
           onPointerLeave={onLeave}
         >
-          <Info aria-hidden size={14} strokeWidth={2} />
+          {icon ?? <Info aria-hidden size={14} strokeWidth={2} />}
           {text}
         </button>
       </DropdownMenuTrigger>

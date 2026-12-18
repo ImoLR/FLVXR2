@@ -164,6 +164,10 @@ func (r *Repository) LoadEntryLabels() (*EntryLabels, error) {
 			}
 		}
 	}
+	// Plan 434: 「入口运营商标签」 of literal addresses (no DDNS record).
+	if err := r.mergeNodeEntryCarriers(x); err != nil {
+		return nil, err
+	}
 	// Users' names: the tag of the record they point at.
 	var names []model.UserSubdomain
 	if err := r.db.Select("node_id", "domain", "record_domain").

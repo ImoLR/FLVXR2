@@ -121,7 +121,28 @@ func (r *Repository) LandingNodeLinks(n model.LandingNode) ([]LandingLink, error
 			direct = uh.Host
 		}
 	}
-	if direct != "" {
+	// Plan 434: a node with several 电信 / 联通 / 移动 entries (「入口运营商标签」)
+	// hands out one 直连 per entry, named and tagged with its carrier.
+	var perEntry []LabelledEntry
+	if direct != "" && !v6Direct && s.NodeID > 0 && nodeAddressKey(direct) == nodeAddressKey(s.PublicHost) {
+		if node, err := r.GetNodeByID(s.NodeID); err == nil && node != nil {
+			perEntry = directEntries(direct, NodeLabelledEntries(node))
+		}
+	}
+	if len(perEntry) > 0 {
+		base := n
+		for _, e := range perEntry {
+			nn := base
+			nn.Name = base.Name + " " + e.Carrier
+			l := LandingLink{Name: "直连", URL: LandingURL(nn, e.Host, n.Port), Kind: "direct"} // the card tags it 移动 / 电信
+			if landingcustom.IsCapProtocol(n.Protocol) {
+				l.Clash, l.Surge, l.SurgeNote = LandingClientConfigs(nn, e.Host, n.Port, udp)
+			}
+			ip := net.ParseIP(e.Host)
+			l.EntryLabel = &EntryLabel{Carrier: e.Carrier, IPv6: ip != nil && ip.To4() == nil}
+			out = append(out, l)
+		}
+	} else if direct != "" {
 		l := link("直连", "direct", direct, n.Port)
 		if v6Direct {
 			l.EntryLabel = &EntryLabel{IPv6: true}

@@ -157,7 +157,7 @@ const (
 type Ref struct {
 	Kind       string `json:"kind"`
 	ForwardID  int64  `json:"forwardId,omitempty"`
-	Entry      string `json:"entry,omitempty"` // forward_link: "<entryNodeId>|<host>"
+	Entry      string `json:"entry,omitempty"` // forward_link: "<entryNodeId>|<host>"; landing_direct (plan 434): 2nd+ entry host
 	LandingID  int64  `json:"landingId,omitempty"`
 	ExternalID int64  `json:"externalId,omitempty"`
 	SourceID   int64  `json:"sourceId,omitempty"`
@@ -172,6 +172,11 @@ func (r Ref) Key() string {
 	case RefForwardLink:
 		return "f:" + strconv.FormatInt(r.ForwardID, 10) + ":" + r.Entry
 	case RefLandingDirect:
+		// Plan 434: the 2nd+ 电信 / 联通 / 移动 直连 of a landing carries its
+		// host; the first keeps the old key (existing picks stay valid).
+		if r.Entry != "" {
+			return "l:" + strconv.FormatInt(r.LandingID, 10) + ":" + r.Entry
+		}
 		return "l:" + strconv.FormatInt(r.LandingID, 10)
 	case RefExternalNode:
 		return "e:" + strconv.FormatInt(r.ExternalID, 10)

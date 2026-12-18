@@ -1,7 +1,9 @@
+import { EntryLabelPills } from "@/components/entry-label";
 import { TipLabel } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
   addressKey,
+  nodeAddressCarrier,
   nodeIpOptions,
   splitEntryAddresses,
   type NodeIpSource,
@@ -68,6 +70,14 @@ export function EntryIpPicker({ nodes, value, onChange }: EntryIpPickerProps) {
                 <span aria-hidden="true">{active ? "✓" : "+"}</span>
                 <span className="text-[11px] opacity-80">{option.label}</span>
                 <span className="font-mono">{option.ip}</span>
+                {/* Plan 434: the address's 移动 / 电信 tag. */}
+                <EntryLabelPills
+                  label={
+                    nodeAddressCarrier(node, option.ip)
+                      ? { carrier: nodeAddressCarrier(node, option.ip) }
+                      : undefined
+                  }
+                />
               </Button>
             );
           })}

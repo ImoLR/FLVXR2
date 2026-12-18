@@ -11,6 +11,7 @@ import {
   isLandingExtraProtocol,
   isMieruUdp,
   landingCreatableProtocols,
+  landingEntryBlockedReason,
   landingFeatureBlockedReason,
   landingProtocolLabel,
   landingProtocolSummary,
@@ -18,6 +19,10 @@ import {
   sharedProtocolCap,
 } from "@/api/landing";
 import { UserApiItem } from "@/api/types";
+import {
+  GatewayBlockedTip,
+  ProtocolClientTip,
+} from "@/components/protocol-client-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Input } from "@/shadcn-bridge/heroui/input";
 import {
@@ -43,6 +48,7 @@ export function CreateLandingNodeDialog({
   nodes = [],
   lineMachine = false,
   blockedFeatures = [],
+  gatewayBlocked,
   onClose,
   onCreated,
   onUseNode,
@@ -54,6 +60,9 @@ export function CreateLandingNodeDialog({
   lineMachine?: boolean;
   /** Plan 224: opened from a rule on a tunnel blocking these features. */
   blockedFeatures?: string[];
+  /** Plan 434: opened from a rule whose tunnel enters at a node with
+   *  「入口协议限制」: protocol → why its gateway swallows it. */
+  gatewayBlocked?: Record<string, string>;
   onClose: () => void;
   onCreated: (node: LandingNode) => void | Promise<void>;
   onUseNode?: (node: LandingNode) => void;
@@ -79,6 +88,9 @@ export function CreateLandingNodeDialog({
     target: LandingServer | undefined,
     item: string,
   ) =>
+    // Plan 434: the server's own entry gateway, then the rule's tunnel entry.
+    landingEntryBlockedReason(target, item) ||
+    gatewayBlocked?.[item] ||
     landingFeatureBlockedReason(
       blockedFeatures,
       target?.protocolFilterFeatures?.[item],
@@ -281,7 +293,21 @@ export function CreateLandingNodeDialog({
             errorMessage={blockedReason || undefined}
             isDisabled={lineMachine && protocolOptions.length < 2}
             isInvalid={Boolean(blockedReason)}
-            label="协议模板"
+            label={
+              <span className="inline">
+                协议模板
+                <ProtocolClientTip protocol={protocol} />
+                {/* Plan 434: what the entry gateway swallows (greyed below). */}
+                <GatewayBlockedTip
+                  reasons={protocolOptions.map(
+                    (item) =>
+                      landingEntryBlockedReason(server, item) ||
+                      gatewayBlocked?.[item] ||
+                      "",
+                  )}
+                />
+              </span>
+            }
             selectedKeys={[protocol]}
             variant="bordered"
             onSelectionChange={(keys) => {
@@ -295,6 +321,10 @@ export function CreateLandingNodeDialog({
                 description={protocolBlockedReason(server, item) || undefined}
               >
                 {landingProtocolLabel(item)}
+                {landingEntryBlockedReason(server, item) ||
+                gatewayBlocked?.[item]
+                  ? "（入口网关会拦截）"
+                  : ""}
               </SelectItem>
             ))}
           </Select>

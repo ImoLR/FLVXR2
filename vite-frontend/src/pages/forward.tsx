@@ -245,6 +245,8 @@ interface Tunnel {
   lineMachine?: boolean;
   // Plan 224: what the entry protocol filter blocks ("tls" / "http").
   blockedFeatures?: string[];
+  // Plan 434: landing protocol → why an entry node's gateway swallows it.
+  gatewayBlocked?: Record<string, string>;
   // Plan 284: every filter kind it blocks (「我的外部节点」 picker).
   blockedFilters?: string[];
   chainAvailable?: boolean;

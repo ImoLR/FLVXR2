@@ -163,7 +163,11 @@ import { compareVersions } from "@/utils/version-update";
 import { PageLoadingState } from "@/components/page-state";
 import { timestampToCalendarDate, calendarDateToTimestamp } from "@/utils/date";
 import { getConnectionStatusMeta } from "@/pages/node/display";
-import { extraIPsToText, validateExtraIPsText } from "@/utils/node-ips";
+import {
+  extraIPsToText,
+  parseExtraIPs,
+  validateExtraIPsText,
+} from "@/utils/node-ips";
 import {
   listDNSProviders,
   type DNSProviderView,
@@ -197,6 +201,13 @@ import {
 import { useNodeOfflineTimers } from "@/pages/node/use-node-offline-timers";
 import { useNodeRealtime } from "@/pages/node/use-node-realtime";
 import { HelpTip } from "@/components/help-tip";
+import type { EntryGatewayIssue } from "@/api/landing";
+import {
+  EntryCarrierField,
+  EntryGatewayChip,
+  EntryGatewayField,
+  carrierPayload,
+} from "@/pages/node/entry-gateway";
 import { useLocalStorageState } from "@/hooks/use-local-storage-state";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
@@ -241,6 +252,17 @@ const protocolBlocksOf = (node: {
 };
 const REGION_OPTIONS = [...REGION_CODES].sort(compareRegions);
 
+// Plan 434: the node's entry addresses as typed in the dialog (main IPv4 /
+// IPv6 + 附加 IP) — what 「入口运营商标签」 lists.
+const nodeFormAddresses = (form: {
+  serverIpV4?: string;
+  serverIpV6?: string;
+  extraIPs: string;
+}) =>
+  [form.serverIpV4 || "", form.serverIpV6 || "", ...parseExtraIPs(form.extraIPs)]
+    .map((item) => item.trim())
+    .filter(Boolean);
+
 interface Node extends LeiKwanNodeDetection {
   // Plan 318: VPS 厂商 (admin node list).
   vendors?: string[];
@@ -256,6 +278,10 @@ interface Node extends LeiKwanNodeDetection {
   noDomain?: boolean;
   // Plan 431: 「只收云厂商来源」 (admins only).
   cloudSourceOnly?: boolean;
+  // Plan 434: 「入口协议限制」 / 「入口运营商标签」 + the ⚠ issues (admins only).
+  entryProtocolAllow?: string[] | null;
+  entryCarriers?: Record<string, string> | null;
+  entryGatewayIssues?: EntryGatewayIssue[];
   id: number;
   inx?: number;
   name: string;
@@ -350,6 +376,9 @@ interface NodeForm extends MachineProtectForm {
   defaultUserQuotaBytes: number;
   lineMachine: boolean;
   cloudSourceOnly: boolean;
+  // Plan 434: allow-list ([] = off) + address → ct / cu / cm.
+  entryProtocolAllow: string[];
+  entryCarriers: Record<string, string>;
   extraIPs: string;
   ddns: NodeDDNSPayload;
   // Plan 381: 「国内入口：不用域名」.
@@ -579,6 +608,8 @@ export default function NodePage() {
     defaultUserQuotaBytes: 0,
     lineMachine: false,
     cloudSourceOnly: false,
+    entryProtocolAllow: [],
+    entryCarriers: {},
     extraIPs: "",
     ddns: emptyDDNS(),
     http: 0,
@@ -1463,6 +1494,8 @@ export default function NodePage() {
       defaultUserQuotaBytes: node.defaultUserQuotaBytes || 0,
       lineMachine: node.lineMachine === true,
       cloudSourceOnly: node.cloudSourceOnly === true,
+      entryProtocolAllow: node.entryProtocolAllow || [],
+      entryCarriers: node.entryCarriers || {},
       extraIPs: extraIPsToText(node.extraIPs),
       ddns: ddnsFromView(node.ddns),
       http: typeof node.http === "number" ? node.http : 1,
@@ -2063,6 +2096,9 @@ export default function NodePage() {
         extraIPs: form.extraIPs,
         lineMachine: form.lineMachine,
         cloudSourceOnly: form.cloudSourceOnly,
+        // Plan 434: 「入口协议限制」 + 「入口运营商标签」 (current addresses only).
+        entryProtocolAllow: form.entryProtocolAllow,
+        entryCarriers: carrierPayload(form.entryCarriers, nodeFormAddresses(form)),
         ddns: form.ddns,
         // 分别传递三个字段给后端
         intranetIp: intranetIp?.trim(),
@@ -2152,6 +2188,8 @@ export default function NodePage() {
                     interfaceName: form.interfaceName,
                     lineMachine: form.lineMachine,
                     cloudSourceOnly: form.cloudSourceOnly,
+                    entryProtocolAllow: form.entryProtocolAllow,
+                    entryCarriers: carrierPayload(form.entryCarriers, nodeFormAddresses(form)),
                     ...(() => {
                       const m = machinePayload(form);
 
@@ -2237,6 +2275,8 @@ export default function NodePage() {
       defaultUserQuotaBytes: 0,
       lineMachine: false,
       cloudSourceOnly: false,
+      entryProtocolAllow: [],
+      entryCarriers: {},
       extraIPs: "",
       ddns: emptyDDNS(),
       http: 0,
@@ -2764,6 +2804,10 @@ export default function NodePage() {
                   只收云厂商
                 </Chip>
               )}
+              <EntryGatewayChip
+                issues={node.entryGatewayIssues}
+                items={node.entryProtocolAllow}
+              />
               {node.lineMachine && (
                 <Chip
                   className="shrink-0"
@@ -3936,6 +3980,14 @@ export default function NodePage() {
                   setForm((prev) => ({ ...prev, extraIPs: e.target.value }))
                 }
               />
+              {/* Plan 434: 移动 / 电信 tag per entry address. */}
+              <EntryCarrierField
+                addresses={nodeFormAddresses(form)}
+                value={form.entryCarriers}
+                onChange={(entryCarriers) =>
+                  setForm((prev) => ({ ...prev, entryCarriers }))
+                }
+              />
               <NodeDDNSSection
                 error={errors.ddns}
                 noDomain={form.noDomain}
@@ -4043,6 +4095,13 @@ export default function NodePage() {
                   }
                 </HelpTip>
               </div>
+              {/* Plan 434: vendor gateway that swallows some protocols. */}
+              <EntryGatewayField
+                value={form.entryProtocolAllow}
+                onChange={(entryProtocolAllow) =>
+                  setForm((prev) => ({ ...prev, entryProtocolAllow }))
+                }
+              />
               {(() => {
                 const editing = isEdit
                   ? nodeList.find((item) => item.id === form.id)

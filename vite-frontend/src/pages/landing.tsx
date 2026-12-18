@@ -64,6 +64,7 @@ import {
   TreeKids,
 } from "./landing/my-tree";
 
+import { ProtocolClientTip } from "@/components/protocol-client-tip";
 import {
   LandingLink,
   LandingNode,
@@ -2796,7 +2797,17 @@ export default function LandingPage() {
           onClose={() => setLinksFor(null)}
         >
           <ModalContent className="flvx-landing">
-            <ModalHeader>直连链接 · {linksFor?.name}</ModalHeader>
+            <ModalHeader>
+              <span className="inline">
+                直连链接 · {linksFor?.name}
+                {linksFor && (
+                  <ProtocolClientTip
+                    className="ml-1.5"
+                    protocol={linksFor.protocol}
+                  />
+                )}
+              </span>
+            </ModalHeader>
             <ModalBody className="space-y-4">
               {linksFor &&
                 isMieruUdp(

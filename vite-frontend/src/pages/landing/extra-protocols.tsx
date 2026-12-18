@@ -7,6 +7,7 @@ import {
   nativeExtraUnavailableReason,
   sharedProtocolCap,
 } from "@/api/landing";
+import { ProtocolClientTip } from "@/components/protocol-client-tip";
 import { Checkbox } from "@/shadcn-bridge/heroui/checkbox";
 import { Input } from "@/shadcn-bridge/heroui/input";
 import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
@@ -71,23 +72,30 @@ export function ExtraProtocolSettings({
           const cap = sharedProtocolCap(server, protocol);
           const enabled = form.protocols.includes(protocol);
 
+          // Plan 434: the node's entry gateway swallows it (「入口协议限制」).
+          const gatewayReason = server.entryBlocked?.[protocol];
+
           return (
-            <Checkbox
-              key={protocol}
-              isDisabled={!usable(protocol) && !enabled}
-              isSelected={enabled}
-              onValueChange={(checked) =>
-                set(
-                  "protocols",
-                  checked
-                    ? [...form.protocols, protocol]
-                    : form.protocols.filter((item) => item !== protocol),
-                )
-              }
-            >
-              {landingProtocolLabel(protocol)}
-              {cap && !cap.udp ? "（仅 TCP）" : ""}
-            </Checkbox>
+            <span key={protocol} className="inline-flex items-center">
+              <Checkbox
+                isDisabled={
+                  (!usable(protocol) || Boolean(gatewayReason)) && !enabled
+                }
+                isSelected={enabled}
+                onValueChange={(checked) =>
+                  set(
+                    "protocols",
+                    checked
+                      ? [...form.protocols, protocol]
+                      : form.protocols.filter((item) => item !== protocol),
+                  )
+                }
+              >
+                {landingProtocolLabel(protocol)}
+                {cap && !cap.udp ? "（仅 TCP）" : ""}
+              </Checkbox>
+              <ProtocolClientTip protocol={protocol} warn={gatewayReason} />
+            </span>
           );
         })}
       </div>

@@ -25,6 +25,7 @@ import {
 import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
 import { Switch } from "@/shadcn-bridge/heroui/switch";
 import { REGION_CODES, compareRegions, regionLabel } from "@/utils/region";
+import { ProtocolClientTip } from "@/components/protocol-client-tip";
 import { ExtraProtocolSettings } from "@/pages/landing/extra-protocols";
 import { VendorFromNode } from "@/pages/landing/vendor-block";
 import { RealityServerSection } from "@/pages/landing/reality-domains";
@@ -486,43 +487,61 @@ export function ServerSettings({
             <h3 className="font-medium">协议模板</h3>
             <div className="flex flex-wrap gap-4">
               {(["ss2022", "vless_reality_vision"] as const).map((protocol) => (
+                <span key={protocol} className="inline-flex items-center">
+                  <Checkbox
+                    isDisabled={
+                      Boolean(
+                        server.sharedCaps &&
+                          !server.sharedCaps.protocols.includes(protocol),
+                      ) ||
+                      // Plan 434: the entry gateway swallows it (one already
+                      // on stays and shows ⚠).
+                      (Boolean(server.entryBlocked?.[protocol]) &&
+                        !form.protocols.includes(protocol))
+                    }
+                    isSelected={form.protocols.includes(protocol)}
+                    onValueChange={(checked) =>
+                      set(
+                        "protocols",
+                        checked
+                          ? [...form.protocols, protocol]
+                          : form.protocols.filter((item) => item !== protocol),
+                      )
+                    }
+                  >
+                    {protocol === "ss2022" ? "SS2022" : "VLESS Reality Vision"}
+                  </Checkbox>
+                  <ProtocolClientTip
+                    protocol={protocol}
+                    warn={server.entryBlocked?.[protocol]}
+                  />
+                </span>
+              ))}
+              <span className="inline-flex items-center">
                 <Checkbox
-                  key={protocol}
-                  isDisabled={Boolean(
-                    server.sharedCaps &&
-                      !server.sharedCaps.protocols.includes(protocol),
-                  )}
-                  isSelected={form.protocols.includes(protocol)}
+                  data-vless-enc-switch
+                  isDisabled={
+                    (Boolean(vlessEncReason) ||
+                      Boolean(server.entryBlocked?.vless_enc)) &&
+                    !form.protocols.includes("vless_enc")
+                  }
+                  isSelected={form.protocols.includes("vless_enc")}
                   onValueChange={(checked) =>
                     set(
                       "protocols",
                       checked
-                        ? [...form.protocols, protocol]
-                        : form.protocols.filter((item) => item !== protocol),
+                        ? [...form.protocols, "vless_enc"]
+                        : form.protocols.filter((item) => item !== "vless_enc"),
                     )
                   }
                 >
-                  {protocol === "ss2022" ? "SS2022" : "VLESS Reality Vision"}
+                  VLESS Encryption
                 </Checkbox>
-              ))}
-              <Checkbox
-                data-vless-enc-switch
-                isDisabled={
-                  Boolean(vlessEncReason) &&
-                  !form.protocols.includes("vless_enc")
-                }
-                isSelected={form.protocols.includes("vless_enc")}
-                onValueChange={(checked) =>
-                  set(
-                    "protocols",
-                    checked
-                      ? [...form.protocols, "vless_enc"]
-                      : form.protocols.filter((item) => item !== "vless_enc"),
-                  )
-                }
-              >
-                VLESS Encryption
-              </Checkbox>
+                <ProtocolClientTip
+                  protocol="vless_enc"
+                  warn={server.entryBlocked?.vless_enc}
+                />
+              </span>
             </div>
             {(form.protocols.includes("vless_enc") || vlessEncReason) && (
               <p

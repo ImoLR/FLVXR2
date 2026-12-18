@@ -112,6 +112,13 @@ export function serverAdminAttention(
   }
   if (!native) return pack(reasons);
 
+  // Plan 434: 「入口协议限制」 — protocols / nodes the node's entry gateway
+  // swallows. Never changed automatically (users' links), the admin decides.
+  for (const issue of server.entryGatewayIssues || [])
+    add(`gateway-${issue.kind}-${issue.item}`, "warn", issue.text, [
+      "defaults",
+    ]);
+
   const scan = server.scanGuard?.state;
   // Plan 330: 单目标洪水 (native servers; "core" = the running Core lacks it).
   const flood = server.scanGuard?.floodState;

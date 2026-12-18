@@ -48,7 +48,8 @@ import { SearchBar } from "@/components/search-bar";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { AnimatedPage } from "@/components/animated-page";
 import { FlowStrip } from "@/components/flow-strip";
-import { TipLabel, TipLines } from "@/components/help-tip";
+import { HelpTip, TipLabel, TipLines } from "@/components/help-tip";
+import { AttentionIcon } from "@/pages/landing/admin-attention";
 import { BatchActionResultModal } from "@/components/batch-action-result-modal";
 import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
 import { Button } from "@/shadcn-bridge/heroui/button";
@@ -208,6 +209,8 @@ interface Tunnel {
   tunnelGroupId?: number | null;
   remark?: string;
   bestPathState?: BestPathState | null;
+  // Plan 434 (admin): hops a node's entry gateway would swallow (⚠).
+  gatewayHopIssues?: string[];
   http?: number;
   tls?: number;
   socks?: number;
@@ -231,6 +234,44 @@ interface Node extends LeiKwanNodeDetection {
   isRemote?: number;
   region?: string;
   regionCity?: string;
+  // Plan 434 (admins): 「入口协议限制」 + 「入口运营商标签」.
+  entryProtocolAllow?: string[] | null;
+  entryCarriers?: Record<string, string> | null;
+}
+// Plan 434: the tunnel transports of the hop pickers, in menu order.
+const HOP_TRANSPORTS = [
+  ["tcp", "TCP"],
+  ["mtcp", "MTCP"],
+  ["tls", "TLS"],
+  ["mtls", "MTLS"],
+  ["wss", "WSS"],
+  ["mwss", "MWSS"],
+] as const;
+
+/** Plan 434: transport → why the gateway of one of these nodes swallows it
+ *  (same wording as the backend refusal). */
+function hopTransportBlocked(nodeIds: number[], nodes: Node[]) {
+  const out: Record<string, string> = {};
+
+  for (const id of nodeIds) {
+    const node = nodes.find((item) => item.id === id);
+    const allow = node?.entryProtocolAllow;
+
+    if (!node || !allow?.length) continue;
+    const passes = HOP_TRANSPORTS.filter(([key]) => allow.includes(key)).map(
+      ([, label]) => label,
+    );
+
+    for (const [key, label] of HOP_TRANSPORTS)
+      if (!allow.includes(key) && !out[key])
+        out[key] = `「${node.name}」的入口网关会拦截 ${label} 隧道${
+          passes.length
+            ? `（只放行 ${passes.join(" / ")}）`
+            : "（不放行任何隧道协议）"
+        }`;
+  }
+
+  return out;
 }
 // Apply only the entry selection delta, preserving custom address tokens.
 function syncEntryAddresses(
@@ -2901,6 +2942,25 @@ export default function TunnelPage() {
   // next to the region chip (alone inside region-tree boxes, where the chip is
   // hidden); a tap shows the real exit (tap only, plan 156). Users never get
   // this data.
+  // Plan 434 (admin ⚠): a hop enters a node whose entry gateway swallows its
+  // transport; the panel never changes it — the admin picks 「TCP」.
+  const renderGatewayMark = (tunnel: Tunnel) =>
+    tunnel.gatewayHopIssues?.length ? (
+      <HelpTip
+        icon={<AttentionIcon className="h-3.5 w-3.5" level="warn" />}
+        label="入口协议限制：需要处理"
+        panelClassName="max-w-[min(22rem,calc(100vw-2rem))]"
+      >
+        <TipLines
+          lines={[
+            <span key="t" className="font-medium">
+              这条隧道有一跳会被入口网关拦截（面板没有改动它），编辑隧道把这一跳改成放行的协议
+            </span>,
+            ...tunnel.gatewayHopIssues,
+          ]}
+        />
+      </HelpTip>
+    ) : null;
   const renderRegionOverrideMark = (tunnel: Tunnel) => {
     if (!isAdmin || !tunnel.regionOverride) return null;
     const real = exitRegionLabel(
@@ -3040,6 +3100,7 @@ export default function TunnelPage() {
                 )}
                 {!opts.hideRegionChip && renderExitRegion(tunnel)}
                 {renderRegionOverrideMark(tunnel)}
+                {renderGatewayMark(tunnel)}
               </div>
             </td>
             <td className="py-3 px-4 align-middle">
@@ -3294,6 +3355,7 @@ export default function TunnelPage() {
                   )}
                   {!opts.hideRegionChip && renderExitRegion(tunnel)}
                   {renderRegionOverrideMark(tunnel)}
+                  {renderGatewayMark(tunnel)}
                   <div className={tunnelTypeChipClassName}>
                     {typeDisplay.text}
                   </div>
@@ -5177,6 +5239,19 @@ export default function TunnelPage() {
                                     selectedKeys={[protocol]}
                                     size="sm"
                                     variant="bordered"
+                                    {...(() => {
+                                      // Plan 434: 「入口协议限制」 of this hop's nodes.
+                                      const blocked = hopTransportBlocked(
+                                        groupNodes.map((ct) => ct.nodeId),
+                                        nodes,
+                                      );
+
+                                      return {
+                                        disabledKeys: Object.keys(blocked),
+                                        errorMessage: blocked[protocol],
+                                        isInvalid: Boolean(blocked[protocol]),
+                                      };
+                                    })()}
                                     onSelectionChange={(keys) => {
                                       const selectedKey = Array.from(
                                         keys,
@@ -5190,12 +5265,17 @@ export default function TunnelPage() {
                                       }
                                     }}
                                   >
-                                    <SelectItem key="tcp">TCP</SelectItem>
-                                    <SelectItem key="mtcp">MTCP</SelectItem>
-                                    <SelectItem key="tls">TLS</SelectItem>
-                                    <SelectItem key="mtls">MTLS</SelectItem>
-                                    <SelectItem key="wss">WSS</SelectItem>
-                                    <SelectItem key="mwss">MWSS</SelectItem>
+                                    {HOP_TRANSPORTS.map(([key, label]) => (
+                                      <SelectItem key={key}>
+                                        {label}
+                                        {hopTransportBlocked(
+                                          groupNodes.map((ct) => ct.nodeId),
+                                          nodes,
+                                        )[key]
+                                          ? "（入口网关会拦截）"
+                                          : ""}
+                                      </SelectItem>
+                                    ))}
                                   </Select>
                                   {/* 负载策略 - 50% */}
                                   <Select
@@ -5513,8 +5593,30 @@ export default function TunnelPage() {
                                   label: "text-xs",
                                   value: "text-sm",
                                 }}
-                                errorMessage={errors.protocol}
-                                isInvalid={!!errors.protocol}
+                                disabledKeys={Object.keys(
+                                  hopTransportBlocked(
+                                    (form.outNodeId || []).map((ct) => ct.nodeId),
+                                    nodes,
+                                  ),
+                                )}
+                                errorMessage={
+                                  errors.protocol ||
+                                  hopTransportBlocked(
+                                    (form.outNodeId || []).map((ct) => ct.nodeId),
+                                    nodes,
+                                  )[form.outNodeId?.[0]?.protocol || "tls"]
+                                }
+                                isInvalid={
+                                  !!errors.protocol ||
+                                  Boolean(
+                                    hopTransportBlocked(
+                                      (form.outNodeId || []).map(
+                                        (ct) => ct.nodeId,
+                                      ),
+                                      nodes,
+                                    )[form.outNodeId?.[0]?.protocol || "tls"],
+                                  )
+                                }
                                 label={<TipLabel text="传输层协议" tip="不懂的就默认，不要选！" />}
                                 placeholder="选择传输层协议"
                                 selectedKeys={[
@@ -5573,12 +5675,19 @@ export default function TunnelPage() {
                                   }
                                 }}
                               >
-                                <SelectItem key="tcp">TCP</SelectItem>
-                                <SelectItem key="mtcp">MTCP</SelectItem>
-                                <SelectItem key="tls">TLS</SelectItem>
-                                <SelectItem key="mtls">MTLS</SelectItem>
-                                <SelectItem key="wss">WSS</SelectItem>
-                                <SelectItem key="mwss">MWSS</SelectItem>
+                                {HOP_TRANSPORTS.map(([key, label]) => (
+                                  <SelectItem key={key}>
+                                    {label}
+                                    {hopTransportBlocked(
+                                      (form.outNodeId || []).map(
+                                        (ct) => ct.nodeId,
+                                      ),
+                                      nodes,
+                                    )[key]
+                                      ? "（入口网关会拦截）"
+                                      : ""}
+                                  </SelectItem>
+                                ))}
                               </Select>
                               {/* 负载策略 - 50% */}
                               <Select

@@ -217,6 +217,13 @@ export interface LandingServer {
   mieruReason?: string;
   /** Plan 224: entry-filter features per protocol a new node would have. */
   protocolFilterFeatures?: Record<string, string[]>;
+  /** Plan 434: protocol → why the node's entry gateway swallows it
+   *  (「入口协议限制」; create dialog / server settings disable it). */
+  entryBlocked?: Record<string, string>;
+  /** Plan 434 (admin): existing protocols / nodes the gateway swallows (⚠). */
+  entryGatewayIssues?: EntryGatewayIssue[];
+  /** Plan 434: the node's 电信 / 联通 / 移动 entries (one 直连 each). */
+  labelledEntries?: { host: string; carrier: string }[];
   sharedCaps?: SharedLandingCaps;
   sharedNotice?: string;
   directUserCount?: number;
@@ -486,6 +493,20 @@ export interface LandingNodeChain {
   state: "applied" | "syncing" | "error";
   reason?: string;
 }
+/** Plan 434: one existing object a node's 「入口协议限制」 would swallow. */
+export interface EntryGatewayIssue {
+  kind: "landing_server" | "landing_nodes" | "tunnel_hop" | "forward";
+  id: number;
+  item: string;
+  text: string;
+}
+
+/** Plan 434: why the server's entry gateway swallows protocol ("" = passes). */
+export const landingEntryBlockedReason = (
+  server: { entryBlocked?: Record<string, string> } | undefined,
+  protocol: string,
+) => server?.entryBlocked?.[protocol] || "";
+
 export interface LandingLink {
   name: string;
   url: string;

@@ -10,7 +10,26 @@ export interface NodeIpSource {
   serverIpV4?: string;
   serverIpV6?: string;
   extraIPs?: string;
+  /** Plan 434: 「入口运营商标签」 address → ct / cu / cm (admins). */
+  entryCarriers?: Record<string, string> | null;
 }
+
+const CARRIER_NAMES: Record<string, string> = {
+  ct: "电信",
+  cu: "联通",
+  cm: "移动",
+};
+
+/** Plan 434: 移动 / 电信 / 联通 of one of the node's addresses ("" = none). */
+export const nodeAddressCarrier = (node: NodeIpSource, address: string) =>
+  CARRIER_NAMES[
+    node.entryCarriers?.[
+      address
+        .trim()
+        .replace(/^\[|\]$/g, "")
+        .toLowerCase()
+    ] || ""
+  ] || "";
 
 export interface NodeIpOption {
   ip: string;

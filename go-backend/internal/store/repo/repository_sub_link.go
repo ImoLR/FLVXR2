@@ -428,6 +428,19 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 	if err != nil {
 		return nil, err
 	}
+	// Plan 434: 「入口运营商标签」 of literal entries — a rule entering through
+	// several tagged entries of one node names each 「… 移动」 / 「… 电信」
+	// instead of ①② (DDNS-tagged nodes keep the plan-321 behaviour).
+	entryCarrier := map[int64]map[string]string{}
+	if len(forwards) > 0 {
+		for nodeID, list := range r.labelledEntriesByNode() {
+			m := map[string]string{}
+			for _, le := range list {
+				m[le.Host] = le.Carrier
+			}
+			entryCarrier[nodeID] = m
+		}
+	}
 	for _, f := range forwards {
 		list := entries[f.ID]
 		seen := map[string]bool{}
@@ -442,8 +455,12 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 				continue
 			}
 			seen[addr] = true
+			entryName := e.NodeName
+			if c := entryCarrier[e.NodeID][nodeAddressKey(e.Host)]; c != "" && hostsPerNode[e.NodeID] > 1 {
+				entryName = e.NodeName + " " + c
+			}
 			link := SubPanelLink{Rule: true, Chain: chain != nil, Ref: sublink.Ref{Kind: sublink.RefForwardLink, ForwardID: f.ID, Entry: sublink.EntryKey(e.NodeID, e.Host)},
-				BaseName: f.Name, EntryName: e.NodeName}
+				BaseName: f.Name, EntryName: entryName}
 			// Plan 302: an IPv6-only DDNS entry domain is built on its current
 			// IPv6 (key and detail keep the domain); the renderer writes the
 			// domain only for clients that resolve AAAA-only names.
@@ -474,7 +491,7 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 				link.Detail = e.NodeName + " · " + shown
 			}
 			if x := externalOf[f.ID]; x != nil && chain == nil {
-				node, ok := ExternalForwardNode(x, host, e.Port, ExternalForwardNodeName(f.Name, e.NodeName, len(list)))
+				node, ok := ExternalForwardNode(x, host, e.Port, ExternalForwardNodeName(f.Name, entryName, len(list)))
 				if !ok {
 					continue
 				}
@@ -482,7 +499,7 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 			} else if chain != nil {
 				name := f.Name
 				if len(list) > 1 {
-					name = f.Name + " · " + e.NodeName
+					name = f.Name + " · " + entryName
 				}
 				// Plan 250: Reality (vless://) or AnyTLS (pinned Extra).
 				node, ok := ChainSubNode(*chain, host, e.Port, name)
@@ -495,7 +512,7 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 				// Plan 406: the rule carries its landing node's 国旗 (also in
 				// the 固定节点名 mode, which names it from BaseName).
 				link.BaseName = LandingFlagName(f.Name, flags[n.ID])
-				node, ok := subLandingNode(*n, servers[n.LandingServerID], host, e.Port, link.BaseName+" · "+e.NodeName)
+				node, ok := subLandingNode(*n, servers[n.LandingServerID], host, e.Port, link.BaseName+" · "+entryName)
 				if !ok {
 					continue
 				}
@@ -518,6 +535,7 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 	if err != nil {
 		return nil, err
 	}
+	var labelled map[int64][]LabelledEntry // plan 434, loaded on first use
 	for i := range landings {
 		n := &landings[i]
 		if landingIDs != nil && !want[n.ID] {
@@ -551,6 +569,27 @@ func (r *Repository) SubPanelLinks(userID int64, forwardIDs, landingIDs []int64,
 				host, entryDomain = v6.IP, v6.Host
 			} else if !v6.HasA {
 				aaaaOnly = true // a name typed into the node's IPv6 field
+			}
+		}
+		// Plan 434: one 直连 per 电信 / 联通 / 移动 entry of the node.
+		if !named && entryDomain == "" && nodeAddressKey(host) == nodeAddressKey(s.PublicHost) {
+			if labelled == nil {
+				labelled = r.labelledEntriesByNode()
+			}
+			if perEntry := directEntries(host, labelled[s.NodeID]); len(perEntry) > 0 {
+				for k, e := range perEntry {
+					node, ok := subLandingNode(*n, s, e.Host, n.Port, n.Name+"（直连 "+e.Carrier+"）")
+					if !ok {
+						continue
+					}
+					ref := sublink.Ref{Kind: sublink.RefLandingDirect, LandingID: n.ID}
+					if k > 0 {
+						ref.Entry = e.Host
+					}
+					out.Links = append(out.Links, SubPanelLink{Ref: ref, Node: node,
+						Detail: e.Carrier + " " + net.JoinHostPort(strings.Trim(e.Host, "[]"), strconv.Itoa(n.Port))})
+				}
+				continue
 			}
 		}
 		node, ok := subLandingNode(*n, s, host, n.Port, n.Name+"（直连）")

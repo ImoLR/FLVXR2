@@ -990,11 +990,17 @@ func (h *Handler) nodeList(w http.ResponseWriter, r *http.Request) {
 
 	h.syncRemoteNodeStatuses(items)
 	var ddnsViews map[int64]*ddnsNodeView
+	var gatewayIssues map[int64][]repo.EntryGatewayIssue
 	if role == 0 {
 		ddnsViews, _ = h.ddnsNodeViews()
+		// Plan 434: existing objects the node's 「入口协议限制」 would swallow (⚠).
+		gatewayIssues, _ = h.repo.EntryGatewayIssues()
 	}
 	for _, item := range items {
 		id := asInt64(item["id"], 0)
+		if issues := gatewayIssues[id]; len(issues) > 0 {
+			item["entryGatewayIssues"] = issues
+		}
 		item["machine"] = h.machineView(id, role == 0)
 		item["machineProtectCapable"] = h.wsServer != nil && h.wsServer.MachineProtectCapable(id)
 		if view := ddnsViews[id]; view != nil {
@@ -1031,6 +1037,8 @@ func (h *Handler) nodeList(w http.ResponseWriter, r *http.Request) {
 			delete(item, "crown")         // plan 378
 			delete(item, "noDomain")      // plan 381
 			delete(item, "cloudSourceOnly") // plan 431
+			delete(item, "entryProtocolAllow") // plan 434
+			delete(item, "entryCarriers")      // plan 434
 		}
 	}
 
@@ -1048,6 +1056,16 @@ func (h *Handler) tunnelList(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.Err(-2, err.Error()))
 		return
 	}
+	// Plan 434: hops a node's entry gateway would swallow (admin ⚠) and the
+	// 电信 / 联通 / 移动 tags of the entry addresses (in_ip).
+	if issues, err := h.repo.TunnelHopGatewayIssues(); err == nil {
+		for _, item := range items {
+			if v := issues[asInt64(item["id"], 0)]; len(v) > 0 {
+				item["gatewayHopIssues"] = v
+			}
+		}
+	}
+	h.attachEntryLabels(items, "inIp", "inIpLabels")
 	h.attachBestPathStatesOrLog(items)
 	h.attachWarmPoolStates(items)
 	response.WriteJSON(w, response.OK(items))

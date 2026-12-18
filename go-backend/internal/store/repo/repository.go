@@ -1207,6 +1207,9 @@ func (r *Repository) ListNodes(opts *ListNodesOptions) ([]map[string]interface{}
 			"noDomain": n.NoDomain,
 			// Plan 431: 「只收云厂商来源」 (admins only, stripped like adminNotice).
 			"cloudSourceOnly": n.CloudSourceOnly,
+			// Plan 434: 「入口协议限制」 + 「入口运营商标签」 (admins only, stripped like adminNotice).
+			"entryProtocolAllow": ParseEntryProtocolAllow(n.EntryProtocolAllow),
+			"entryCarriers":      NodeEntryCarrierCodes(&n),
 			"remark":       nullableString(n.Remark),
 			"expiryTime":   nullableInt64(n.ExpiryTime),
 			"renewalCycle": nullableString(n.RenewalCycle),
@@ -1712,6 +1715,7 @@ func (r *Repository) listUserAccessibleTunnels(userID int64, withGroups bool) ([
 		}
 		items = append(items, item)
 	}
+	r.attachTunnelGatewayBlocked(items) // plan 434
 	return items, nil
 }
 
@@ -1786,6 +1790,7 @@ func (r *Repository) listEnabledTunnelSummaries(withGroups bool) ([]map[string]i
 		}
 		items = append(items, item)
 	}
+	r.attachTunnelGatewayBlocked(items) // plan 434
 	return items, nil
 }
 

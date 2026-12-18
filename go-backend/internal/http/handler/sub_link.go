@@ -547,6 +547,9 @@ func subRefView(ref sublink.Ref) map[string]interface{} {
 		v["forwardId"], v["entry"] = ref.ForwardID, ref.Entry
 	case sublink.RefLandingDirect:
 		v["landingId"] = ref.LandingID
+		if ref.Entry != "" {
+			v["entry"] = ref.Entry // plan 434: 2nd+ 电信 / 联通 / 移动 直连
+		}
 	case sublink.RefExternalNode:
 		v["externalId"] = ref.ExternalID
 	case sublink.RefSourceNode:

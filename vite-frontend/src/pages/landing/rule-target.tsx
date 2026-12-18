@@ -23,6 +23,7 @@ import {
 import { CreateLandingNodeDialog } from "@/pages/landing/create-node";
 import { ExternalTargetPicker } from "@/pages/landing/external-target";
 import { TipLabel, TipLines } from "@/components/help-tip";
+import { GatewayBlockedTip } from "@/components/protocol-client-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
   Select,
@@ -57,6 +58,9 @@ export interface LineTunnelInfo {
   blockedFeatures?: string[];
   /** Plan 284: every filter kind it blocks (tls / quic / http / socks / other). */
   blockedFilters?: string[];
+  /** Plan 434: landing protocol → why the gateway of one of the tunnel's
+   *  entry nodes swallows it (「入口协议限制」). */
+  gatewayBlocked?: Record<string, string>;
 }
 
 export function RuleLandingTarget({
@@ -138,6 +142,9 @@ export function RuleLandingTarget({
       node.protocol !== "anytls"
     )
       return "线路机需要 VLESS Reality Vision 或 AnyTLS";
+    // Plan 434: the entry gateway swallows this protocol.
+    if (line?.gatewayBlocked?.[node.protocol])
+      return line.gatewayBlocked[node.protocol];
 
     return landingFeatureBlockedReason(blocked, node.filterFeatures);
   };
@@ -150,10 +157,9 @@ export function RuleLandingTarget({
   );
   const blockedHint = tunnelBlockedHint(hintFeatures);
   const selectedNode = nodes.find((node) => node.id === value.landingNodeId);
-  const selectedReason = landingFeatureBlockedReason(
-    blocked,
-    selectedNode?.filterFeatures,
-  );
+  const selectedReason =
+    (selectedNode && line?.gatewayBlocked?.[selectedNode.protocol]) ||
+    landingFeatureBlockedReason(blocked, selectedNode?.filterFeatures);
   const groups = Array.from(new Set(nodes.map((node) => node.landingServerId)));
   // Plan 146/169: hint on 「目标类型」 until the user has opened it once.
   const targetHint = useOnboardingHint("targetType");
@@ -238,18 +244,24 @@ export function RuleLandingTarget({
               .map((node) => String(node.id))}
             isDisabled={loading}
             label={
-              <TipLabel
-                text="我的面板节点"
-                tip={
-                  <TipLines
-                    lines={[
-                      "只能选择转发所属用户自己的节点。",
-                      "删除转发不会删除落地节点；一个节点可以同时直连，也可以被多条转发使用。",
-                      "本人落地不重复计入用户总流量，按隧道与落地较贵的费率计费。此转发只使用一个落地目标。",
-                    ]}
-                  />
-                }
-              />
+              <span className="inline">
+                <TipLabel
+                  text="我的面板节点"
+                  tip={
+                    <TipLines
+                      lines={[
+                        "只能选择转发所属用户自己的节点。",
+                        "删除转发不会删除落地节点；一个节点可以同时直连，也可以被多条转发使用。",
+                        "本人落地不重复计入用户总流量，按隧道与落地较贵的费率计费。此转发只使用一个落地目标。",
+                      ]}
+                    />
+                  }
+                />
+                {/* Plan 434: what the tunnel entry's gateway swallows. */}
+                <GatewayBlockedTip
+                  reasons={Object.values(line?.gatewayBlocked || {})}
+                />
+              </span>
             }
             listboxVariant="grouped"
             placeholder={loading ? "正在加载…" : "请选择落地节点"}
@@ -362,6 +374,7 @@ export function RuleLandingTarget({
         <CreateLandingNodeDialog
           key={`${userId}-${lineMachine}`}
           blockedFeatures={blocked}
+          gatewayBlocked={line?.gatewayBlocked}
           lineMachine={lineMachine}
           nodes={nodes}
           ownerId={userId}

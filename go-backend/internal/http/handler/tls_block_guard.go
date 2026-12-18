@@ -26,7 +26,21 @@ func filterInspected(mode string) bool {
 // + landingProtocol) before a node is created for it.
 func (h *Handler) landingFilterPreCheck(tunnelID int64, mode string, req map[string]interface{}) error {
 	serverID := asInt64(req["landingServerId"], 0)
-	if h == nil || h.repo == nil || serverID <= 0 || tunnelID <= 0 || !filterInspected(mode) {
+	if h == nil || h.repo == nil || serverID <= 0 || tunnelID <= 0 {
+		return nil
+	}
+	// Plan 434: an entry gateway (「入口协议限制」) sees every rule mode — the
+	// vendor relays in front of the node, before gost / nftables.
+	{
+		protocol := defaultString(asString(req["landingProtocol"]), "ss2022")
+		if h.isLineMachineTunnel(tunnelID) {
+			protocol = defaultString(asString(req["landingProtocol"]), "vless_reality_vision")
+		}
+		if msg := h.repo.TunnelEntryGatewayError(tunnelID, protocol); msg != "" {
+			return errors.New(msg)
+		}
+	}
+	if !filterInspected(mode) {
 		return nil
 	}
 	t, err := h.getTunnelRecord(tunnelID)
@@ -50,7 +64,16 @@ func (h *Handler) landingFilterPreCheck(tunnelID int64, mode string, req map[str
 // landingFilterTargetError validates a resolved landing target (landingID
 // = the rule's landing node, 0 = plain address) on tunnelID.
 func (h *Handler) landingFilterTargetError(tunnelID int64, mode string, landingID int64) error {
-	if h == nil || h.repo == nil || landingID <= 0 || tunnelID <= 0 || !filterInspected(mode) {
+	if h == nil || h.repo == nil || landingID <= 0 || tunnelID <= 0 {
+		return nil
+	}
+	// Plan 434: the entry gateway check applies to every rule mode.
+	if n, err := h.repo.GetLandingNode(landingID); err == nil && n != nil {
+		if msg := h.repo.TunnelEntryGatewayError(tunnelID, n.Protocol); msg != "" {
+			return errors.New(msg)
+		}
+	}
+	if !filterInspected(mode) {
 		return nil
 	}
 	t, err := h.getTunnelRecord(tunnelID)

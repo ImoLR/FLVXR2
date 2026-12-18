@@ -251,6 +251,14 @@ export function serverInfoFacts(
       "地区",
       [regionFlag(region), regionName(region)].filter(Boolean).join(" "),
     ]);
+  // Plan 434: a node with 移动 / 电信 entries gives one 直连 per entry.
+  if ((server.labelledEntries?.length ?? 0) > 1)
+    facts.push([
+      "入口",
+      (server.labelledEntries || [])
+        .map((entry) => `${entry.carrier} ${entry.host}`)
+        .join(" · "),
+    ]);
   facts.push([
     "计费",
     `${server.flowType === 2 ? "双向" : "单向"} · ${server.trafficRatio}×`,

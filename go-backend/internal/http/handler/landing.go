@@ -214,6 +214,18 @@ func (h *Handler) landingServerViewWith(s model.LandingServer, admin bool, catal
 		agent = node
 		v["online"] = node != nil && node.Status == 1
 		v["landingSupported"] = node != nil && node.LandingCapable
+		// Plan 434: protocols the node's entry gateway swallows (create
+		// dialog / server settings disable them; admins get the ⚠ issues).
+		if g := repo.NodeEntryGateway(node); g.On() {
+			v["entryBlocked"] = g.LandingBlocked()
+			if admin {
+				v["entryGatewayIssues"] = h.landingServerGatewayIssues(s)
+			}
+		}
+		// Plan 434: the node's 电信 / 联通 / 移动 entries (直连 links per entry).
+		if entries := repo.NodeLabelledEntries(node); len(entries) > 0 {
+			v["labelledEntries"] = entries
+		}
 		if node != nil {
 			connAgent = node.LandingConnMode
 		}
@@ -752,6 +764,17 @@ func (h *Handler) landingServerSave(w http.ResponseWriter, r *http.Request) {
 	// Plan 211: 服务器总连接数 is hidden and not enforced by FLVX (a shared
 	// server's own cap belongs to 妙妙屋, which enforces it itself).
 	req.LandingServer.MaxConnections = 0
+	// Plan 434: a protocol the node's entry gateway swallows cannot be newly
+	// enabled (one already on keeps working and shows the admin ⚠).
+	if old.Source != "shared" {
+		if n, _ := h.repo.GetNodeByID(old.NodeID); n != nil {
+			g := repo.NodeEntryGateway(n)
+			if p := repo.EntryGatewayNewlyBlocked(g, old.Protocols, req.Protocols); p != "" {
+				landingError(w, errors.New(g.LandingBlockedMsg(p)))
+				return
+			}
+		}
+	}
 	b, _ := json.Marshal(req.Protocols)
 	req.LandingServer.Protocols = string(b)
 	b, _ = json.Marshal(req.RealityServerNames)
@@ -1395,4 +1418,23 @@ func (h *Handler) resolveNativeLandingTarget(req map[string]interface{}, userID,
 		}
 	}
 	return remoteAddr, id, createdID, err
+}
+
+// landingServerGatewayIssues (plan 434, admin): this server's part of the
+// node's 「入口协议限制」 issues (enabled protocols / nodes the gateway swallows).
+func (h *Handler) landingServerGatewayIssues(s model.LandingServer) []repo.EntryGatewayIssue {
+	all, err := h.repo.EntryGatewayIssues()
+	if err != nil {
+		return nil
+	}
+	out := []repo.EntryGatewayIssue{}
+	for _, it := range all[s.NodeID] {
+		if (it.Kind == "landing_server" || it.Kind == "landing_nodes") && it.ID == s.ID {
+			out = append(out, it)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

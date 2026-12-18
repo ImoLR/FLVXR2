@@ -19,6 +19,7 @@ import {
   transferLandingNode,
 } from "@/api/landing";
 import { UserApiItem } from "@/api/types";
+import { ProtocolClientTip } from "@/components/protocol-client-tip";
 import { RealityHandshakeTip } from "@/components/reality-handshake-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
@@ -156,7 +157,14 @@ export function NodeDetails({
       "服务器",
       server?.name || node.serverName || `服务器 ${node.landingServerId}`,
     ],
-    ["协议 / 端口", `${landingProtocolLabel(node.protocol)} · ${node.port}`],
+    [
+      "协议 / 端口",
+      <span key="protocol" className="inline">
+        {`${landingProtocolLabel(node.protocol)} · ${node.port}`}
+        {/* Plan 434: which clients can use it (one ⓘ). */}
+        <ProtocolClientTip protocol={node.protocol} />
+      </span>,
+    ],
     // Plan 253: which clients can use it.
     ...(node.protocol === "vless_enc"
       ? ([["客户端", VLESS_ENC_HINT]] as [string, string][])

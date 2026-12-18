@@ -814,6 +814,17 @@ func (h *Handler) nodeCreate(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
 		return
 	}
+	// Plan 434: 「入口协议限制」 + 「入口运营商标签」 (validated before the insert).
+	createGateway, err := repo.NormalizeEntryProtocolAllow(req["entryProtocolAllow"])
+	if err != nil {
+		response.WriteJSON(w, response.ErrDefault(err.Error()))
+		return
+	}
+	createCarriers, err := repo.NormalizeEntryCarriers(req["entryCarriers"], repo.NodeEntryAddresses(serverIP, asString(req["serverIpV4"]), asString(req["serverIpV6"]), extraIPs))
+	if err != nil {
+		response.WriteJSON(w, response.ErrDefault(err.Error()))
+		return
+	}
 
 	panelIPFamily := ""
 	if value := asString(req["panelIpFamily"]); value != "" {
@@ -931,6 +942,18 @@ func (h *Handler) nodeCreate(w http.ResponseWriter, r *http.Request) {
 		// Plan 431: 「只收云厂商来源」 (a new node carries no 备线 yet).
 		if created, err := h.repo.GetNodeBySecret(secret); err == nil && created != nil {
 			if err := h.repo.SetNodeCloudSourceOnly(created.ID, true); err != nil {
+				response.WriteJSON(w, response.Err(-2, err.Error()))
+				return
+			}
+		}
+	}
+	if createGateway != "" || createCarriers != "" {
+		if created, err := h.repo.GetNodeBySecret(secret); err == nil && created != nil {
+			if err := h.repo.SetNodeEntryProtocolAllow(created.ID, createGateway); err != nil {
+				response.WriteJSON(w, response.Err(-2, err.Error()))
+				return
+			}
+			if err := h.repo.SetNodeEntryCarriers(created.ID, createCarriers); err != nil {
 				response.WriteJSON(w, response.Err(-2, err.Error()))
 				return
 			}
@@ -1184,6 +1207,24 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Plan 434: 「入口协议限制」 + 「入口运营商标签」 — written only when the
+	// dialog sends them (older clients leave them as they are).
+	gatewayValue, gatewaySet := oldNode.EntryProtocolAllow, false
+	if v, ok := req["entryProtocolAllow"]; ok {
+		if gatewayValue, err = repo.NormalizeEntryProtocolAllow(v); err != nil {
+			response.WriteJSON(w, response.ErrDefault(err.Error()))
+			return
+		}
+		gatewaySet = gatewayValue != oldNode.EntryProtocolAllow
+	}
+	carriersValue, carriersSet := oldNode.EntryCarriers, false
+	if v, ok := req["entryCarriers"]; ok {
+		if carriersValue, err = repo.NormalizeEntryCarriers(v, repo.NodeEntryAddresses(serverIP, asString(req["serverIpV4"]), asString(req["serverIpV6"]), extraIPs)); err != nil {
+			response.WriteJSON(w, response.ErrDefault(err.Error()))
+			return
+		}
+		carriersSet = carriersValue != oldNode.EntryCarriers
+	}
 
 	if err := h.repo.ValidateNodeLandingPortRange(id, defaultString(asString(req["port"]), "1000-65535")); err != nil {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
@@ -1296,6 +1337,18 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if setLineMachine && lineMachine != oldNode.LineMachine {
 		if err := h.repo.SetNodeLineMachine(id, lineMachine); err != nil {
+			response.WriteJSON(w, response.Err(-2, err.Error()))
+			return
+		}
+	}
+	if gatewaySet {
+		if err := h.repo.SetNodeEntryProtocolAllow(id, gatewayValue); err != nil {
+			response.WriteJSON(w, response.Err(-2, err.Error()))
+			return
+		}
+	}
+	if carriersSet {
+		if err := h.repo.SetNodeEntryCarriers(id, carriersValue); err != nil {
 			response.WriteJSON(w, response.Err(-2, err.Error()))
 			return
 		}
@@ -1753,6 +1806,10 @@ func (h *Handler) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
 		return
 	}
+	if msg := tunnelGatewayHopError(tx, 0, runtimeState); msg != "" {
+		response.WriteJSON(w, response.ErrDefault(msg))
+		return
+	}
 	runtimeState.IPPreference = ipPreference
 	ruleBest := tunnelRuleBestFromRequest(req, 1)
 	runtimeState.RuleBest = ruleBest == 1
@@ -2099,6 +2156,10 @@ func (h *Handler) tunnelUpdate(w http.ResponseWriter, r *http.Request) {
 	runtimeState, err := h.prepareTunnelCreateState(tx, req, typeVal, id)
 	if err != nil {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
+		return
+	}
+	if msg := tunnelGatewayHopError(tx, id, runtimeState); msg != "" {
+		response.WriteJSON(w, response.ErrDefault(msg))
 		return
 	}
 	runtimeState.TunnelID = id
@@ -5150,6 +5211,24 @@ type tunnelCreateState struct {
 	OutNodes     []tunnelRuntimeNode
 	Nodes        map[int64]*nodeRecord
 	NodeIDList   []int64
+}
+
+// tunnelGatewayHopError (plan 434): hops entering a node with 「入口协议限制」
+// must use a transport its gateway lets through (new choices only).
+func tunnelGatewayHopError(tx *gorm.DB, tunnelID int64, state *tunnelCreateState) string {
+	if state == nil {
+		return ""
+	}
+	hops := []repo.EntryGatewayHop{}
+	for _, group := range state.ChainHops {
+		for _, n := range group {
+			hops = append(hops, repo.EntryGatewayHop{NodeID: n.NodeID, Protocol: n.Protocol})
+		}
+	}
+	for _, n := range state.OutNodes {
+		hops = append(hops, repo.EntryGatewayHop{NodeID: n.NodeID, Protocol: n.Protocol})
+	}
+	return repo.EntryGatewayHopErrorTx(tx, tunnelID, hops)
 }
 
 func (h *Handler) prepareTunnelCreateState(tx *gorm.DB, req map[string]interface{}, tunnelType int, excludeTunnelID int64) (*tunnelCreateState, error) {

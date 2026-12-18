@@ -115,7 +115,7 @@ func (r *Repository) EnableLandingServerNote(nodeID int64) (*model.LandingServer
 			// its chain nodes keep running unchanged.
 			if existing.ChainOnly {
 				existing.ChainOnly = false
-				existing.Protocols = `["ss2022","vless_reality_vision"]`
+				existing.Protocols = entryGatewayDefaultProtocols(&n, `["ss2022","vless_reality_vision"]`) // plan 434
 				existing.UpdatedTime = time.Now().UnixMilli()
 				// Now public: reserve its range like a fresh enable (plan 139);
 				// a busy range moves to a free block that still holds the
@@ -155,7 +155,7 @@ func (r *Repository) EnableLandingServerNote(nodeID int64) (*model.LandingServer
 			return err
 		}
 		note = picked
-		s = model.LandingServer{Source: "native", NodeID: nodeID, Name: n.Name, PublicHost: host, PortMin: lo, PortMax: hi, FlowType: 2, TrafficRatio: 1, DefaultExpiryMode: "follow_user", MaxNodesPerUser: 3, DefaultMaxTotalConnections: LandingDefaultNodeTotal, Protocols: `["ss2022","vless_reality_vision"]`, RealityDest: "www.lovelive-anime.jp:443", RealityServerNames: `["www.lovelive-anime.jp"]`, CoreMemoryMB: 256, CoreCPUPercent: 50, Status: "active", Revision: 1, CreatedTime: now, UpdatedTime: now, Vendor: NodeVendorMirror(&n)} // plan 318: rollback mirror
+		s = model.LandingServer{Source: "native", NodeID: nodeID, Name: n.Name, PublicHost: host, PortMin: lo, PortMax: hi, FlowType: 2, TrafficRatio: 1, DefaultExpiryMode: "follow_user", MaxNodesPerUser: 3, DefaultMaxTotalConnections: LandingDefaultNodeTotal, Protocols: entryGatewayDefaultProtocols(&n, `["ss2022","vless_reality_vision"]`), RealityDest: "www.lovelive-anime.jp:443", RealityServerNames: `["www.lovelive-anime.jp"]`, CoreMemoryMB: 256, CoreCPUPercent: 50, Status: "active", Revision: 1, CreatedTime: now, UpdatedTime: now, Vendor: NodeVendorMirror(&n)} // plan 318: rollback mirror
 		// Plan 139: the landing range leaves the node's rule range.
 		if err := applyNativeLandingRange(tx, &s, 0, 0, s.PortMin, s.PortMax); err != nil {
 			return err
@@ -890,6 +890,10 @@ func (r *Repository) createLandingNode(userID, serverID int64, name, protocol st
 		}
 		if !allowed {
 			return errors.New("该服务器未启用此协议")
+		}
+		// Plan 434: the node's entry gateway would swallow this protocol.
+		if msg := landingServerEntryGatewayErrorTx(tx, &s, protocol); msg != "" {
+			return errors.New(msg)
 		}
 		if err := checkExtraProtocolCreate(&s, protocol); err != nil {
 			return err

@@ -226,6 +226,14 @@ type Node struct {
 	// A phone can never dial it: 手机本地 reaches a 利群 备线 entering here
 	// through a 利群入口 host (手机中转 port, leikwan_phone_relay).
 	CloudSourceOnly bool `gorm:"column:cloud_source_only;not null;default:false"`
+	// EntryProtocolAllow (plan 434): 「入口协议限制」 — JSON array of the landing
+	// protocols / tunnel transports the node's entry gateway lets through
+	// (Nobrand IPLC: snell, mieru, tcp); "" = no limit (every other node).
+	EntryProtocolAllow string `gorm:"column:entry_protocol_allow;type:text;not null;default:''"`
+	// EntryCarriers (plan 434): 「入口运营商标签」 of the node's literal entry
+	// addresses — JSON {address: ct|cu|cm}; "" = none (DDNS records keep
+	// their own plan-321 carrier).
+	EntryCarriers string `gorm:"column:entry_carriers;type:text;not null;default:''"`
 	// Plan 149: the public addresses the agent last reported (what ip.sb saw:
 	// the node's real egress, e.g. behind NAT). Never dialed or shown; only
 	// the chain-upstream guard reads them (plan 108: a 链式代理 upstream must
