@@ -7,12 +7,15 @@
 // page is visible (stops when hidden, in the background or closed).
 // Round 4: each line folds like 我的节点 (utils/lk-accordion: one open, the
 // tapped row never moves, another open line closes once it has scrolled off,
-// page-bottom filler; tinted header + chevron + 「收起」), the first line
-// open; a 诊断 (running or answered) stays across fold / reopen until × or
-// reload (the page keeps it, not the row).
+// page-bottom filler; tinted header + chevron + 「收起」); a 诊断 (running or
+// answered) stays across fold / reopen until × or reload (the page keeps
+// it, not the row).
 // Round 4b: lines sorted 不通 → 注意 → 正常 → 已暂停 when the page loads (or
-// the account changes) and the first one opens; later answers (5 s refresh,
-// 诊断) never move a row (tg-order.ts). New section 「我的节点」 between the
+// the account changes); later answers (5 s refresh, 诊断) never move a row
+// (tg-order.ts).
+// Plan 435 r2: every line starts folded, a broken one too (its header tag
+// already says so); only a tap opens one — the 5 s refresh, 「重试」 and
+// 诊断 answers never do. New section 「我的节点」 between the
 // lines and the servers (tg-my-nodes.tsx), same sort-once rule.
 // Round 4c: all lines in ONE 「线路」 card (title + ⓘ, divided rows) like
 // 我的节点 / 服务器; the 线路 ⓘ moved from the page header into it.
@@ -255,17 +258,10 @@ export default function TgLinesPage() {
   );
   // Round 4: one open line at a time (the 我的节点 / 利群汇聚 list).
   const lineIds = useMemo(() => lines.map((l) => l.id), [lines]);
+  // Plan 435 r2: every line starts folded (a broken one too — its header tag
+  // shows it); only a tap opens one, refreshes / 诊断 never do.
   const acc = useLkAccordion<number>(data ? lineIds : undefined);
-  const showLine = acc.show;
-  const openedFor = useRef<string | null>(null);
 
-  // The first line in that order starts open (a broken one opens by itself);
-  // once per account — later refreshes keep the user's pick.
-  useLayoutEffect(() => {
-    if (!order || openedFor.current === order.who || !lines.length) return;
-    openedFor.current = order.who;
-    showLine(lines[0].id);
-  }, [order, lines, showLine]);
   // Plan 355 filler (page end): shrink it after every render.
   useLayoutEffect(() => trimLkFiller());
 
