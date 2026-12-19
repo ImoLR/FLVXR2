@@ -164,8 +164,18 @@ func TestEntryGateAdminOnly(t *testing.T) {
 	if code, _, _ := adminPost(t, l.h.nodeEntryGate, map[string]interface{}{"id": 23, "gate": "bogus"}); code == 0 {
 		t.Fatal("unknown gate accepted")
 	}
+	// An auto IPv6 (the box's own uplink) is there before the flag …
+	l.report([]string{autoMain}, []string{autoV6Old})
+	if _, auto := l.extras(); auto != autoV6Old {
+		t.Fatalf("auto before gate = %q", auto)
+	}
 	if code, msg, _ := adminPost(t, l.h.nodeEntryGate, map[string]interface{}{"id": 23, "gate": "nobrand"}); code != 0 {
 		t.Fatalf("set gate: %d %s", code, msg)
+	}
+	l.h.ddnsState().pending.Wait()
+	// … and leaves at once when the box is flagged (entries = vendor gateway).
+	if extras, auto := l.extras(); extras != "" || auto != "" {
+		t.Fatalf("gated box kept auto entries: %q / %q", extras, auto)
 	}
 	if g := l.nodeItem()["entryGate"]; g != "nobrand" {
 		t.Fatalf("entryGate = %v", g)

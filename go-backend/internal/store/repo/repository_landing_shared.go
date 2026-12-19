@@ -738,6 +738,13 @@ func (r *Repository) landingHostInventoryAt(now time.Time) (landingcustom.Landin
 	}
 	for _, n := range nodes {
 		s, isNative := byNode[n.ID]
+		// Plan 437: auto 附加 IP (NIC report) stay out of this inventory so the
+		// relay sources pushed to landings / 妙妙屋 Custom are exactly what they
+		// were (native relay sources already take the live NIC report).
+		if n.ExtraIPsAuto != "" {
+			manual, _ := SplitNodeExtraIPs(&n)
+			n.ExtraIPs = NullableIPList(manual)
+		}
 		hosts := landingNodeHosts(s, n)
 		for host := range hosts {
 			if strings.TrimSpace(host) == "" {

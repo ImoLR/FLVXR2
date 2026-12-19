@@ -152,7 +152,7 @@ func (h *Handler) autoExtraReconcile(nodeID int64) {
 	now := m.now()
 	oldNode, newNode, plan, err := h.repo.UpdateNodeAutoExtras(nodeID, func(n *model.Node) repo.AutoExtraPlan {
 		return repo.PlanAutoExtras(repo.AutoExtraInput{
-			Node: n, NIC: nic, Owned: owned, DomainMode: domainMode, Now: now, Grace: a.grace,
+			Node: n, NIC: nic, Owned: owned, DomainMode: domainMode, Gated: n.EntryGate != "", Now: now, Grace: a.grace,
 		}, st)
 	})
 	if err != nil {
@@ -293,6 +293,7 @@ func (h *Handler) nodeEntryGate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[entry-gate] node %d -> %q", req.ID, req.Gate)
+	h.autoExtraKick(req.ID) // a gated box keeps no auto 附加 IP (its NIC is the uplink)
 	response.WriteJSON(w, response.OKEmpty())
 }
 

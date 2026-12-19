@@ -23,6 +23,7 @@ func TestPlanAutoExtras(t *testing.T) {
 		nic        []string
 		owned      []string
 		domainMode bool
+		gated      bool
 		now        time.Time
 		state      *AutoExtraState
 		wantExtras string
@@ -125,6 +126,14 @@ func TestPlanAutoExtras(t *testing.T) {
 			wantExtras: "", wantAuto: "",
 		},
 		{
+			name:       "gated box (Nobrand): uplink IPv6 never added, auto ones leave at once",
+			node:       autoNode("120.253.251.133", "120.253.251.133", "", `["114.28.144.69","2a14:7586:6114:1::5"]`, `["2a14:7586:6114:1::5"]`),
+			nic:        []string{"2a14:7586:6114:1::5", "2a14:7586:6114:1::6"},
+			gated:      true,
+			wantExtras: "114.28.144.69", wantAuto: "", wantChange: true,
+			wantRemove: map[string]string{"2a14:7586:6114:1::5": ""},
+		},
+		{
 			name:       "stale auto value not in extras is cleaned",
 			node:       autoNode("198.51.100.1", "", "", `["192.0.2.7"]`, `["2001:db8:9::9"]`),
 			nic:        []string{"198.51.100.1"},
@@ -145,7 +154,7 @@ func TestPlanAutoExtras(t *testing.T) {
 			if now.IsZero() {
 				now = t0
 			}
-			p := PlanAutoExtras(AutoExtraInput{Node: c.node, NIC: c.nic, Owned: owned, DomainMode: c.domainMode, Now: now}, st)
+			p := PlanAutoExtras(AutoExtraInput{Node: c.node, NIC: c.nic, Owned: owned, DomainMode: c.domainMode, Gated: c.gated, Now: now}, st)
 			if got := strings.Join(p.Extras, ","); got != c.wantExtras {
 				t.Errorf("extras = %q, want %q", got, c.wantExtras)
 			}

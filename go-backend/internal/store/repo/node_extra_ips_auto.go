@@ -99,8 +99,12 @@ type AutoExtraInput struct {
 	// not 「保持节点地址」, not 国内入口不用域名) — an auto literal that DDNS now
 	// owns is dropped (the domain stands for it) instead of kept as manual.
 	DomainMode bool
-	Now        time.Time
-	Grace      time.Duration
+	// Gated: the node sits behind a vendor entry gateway (node.entry_gate,
+	// Nobrand IPLC): its NIC addresses are the overseas uplink, never an
+	// entry — nothing is added and auto entries leave at once.
+	Gated bool
+	Now   time.Time
+	Grace time.Duration
 }
 
 // AutoExtraPlan is the outcome of one reconcile pass.
@@ -196,7 +200,7 @@ func PlanAutoExtras(in AutoExtraInput, st *AutoExtraState) AutoExtraPlan {
 			continue
 		}
 		nic[key] = true
-		if !primary[key] && !manual[key] && !in.Owned[key] && !notEntryRange(key) {
+		if !in.Gated && !primary[key] && !manual[key] && !in.Owned[key] && !notEntryRange(key) {
 			present = append(present, key)
 		}
 	}
@@ -209,6 +213,10 @@ func PlanAutoExtras(in AutoExtraInput, st *AutoExtraState) AutoExtraPlan {
 		switch {
 		case primary[ip]:
 			drop[ip] = true // now a main address (moved)
+			delete(st.MissingSince, ip)
+		case in.Gated:
+			drop[ip] = true // behind an entry gateway: never an entry
+			removed = append(removed, ip)
 			delete(st.MissingSince, ip)
 		case in.Owned[ip]:
 			delete(st.MissingSince, ip)
