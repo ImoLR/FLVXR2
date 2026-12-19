@@ -35,10 +35,15 @@ type Addr struct {
 	Tentative    bool // IFA_F_TENTATIVE / IFA_F_DADFAILED
 }
 
-// virtualPrefixes are interfaces whose addresses are never node entries.
-var virtualPrefixes = []string{"lo", "docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "vxlan", "kube", "lxc", "lxd", "tailscale", "zt", "wg", "tun", "tap", "dummy", "gost"}
+// virtualPrefixes are interfaces whose addresses are never node entries
+// (matched case-insensitively). Plan 437 added Cloudflare WARP (warp-go
+// "WARP", the official client "CloudflareWARP"), podman bridges and the
+// kernel's tunnel types (sit / ip6tnl / gre / ipip / vti devices).
+var virtualPrefixes = []string{"lo", "docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "vxlan", "kube", "lxc", "lxd", "tailscale", "zt", "wg", "tun", "tap", "dummy", "gost",
+	"warp", "cloudflarewarp", "podman", "sit", "ip6tnl", "ip6gre", "gre", "ipip", "vti", "ip_vti", "nebula"}
 
 func virtualIface(name string) bool {
+	name = strings.ToLower(name)
 	for _, p := range virtualPrefixes {
 		if name == p || strings.HasPrefix(name, p) {
 			return true

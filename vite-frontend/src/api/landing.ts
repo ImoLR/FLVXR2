@@ -205,6 +205,9 @@ export interface LandingServer {
   vendorNodeName?: string;
   vendorKeys?: string[];
   vendorOther?: string;
+  /** Plan 437 (admin): the node's vendor entry gateway preset ("nobrand"),
+   * native servers only; absent = none. Display only. */
+  entryGate?: string;
   /** Plan 253: VLESS Encryption usable now (native agent / share caps). */
   vlessEncAvailable?: boolean;
   vlessEncReason?: string;

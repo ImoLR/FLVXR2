@@ -125,6 +125,8 @@ type Handler struct {
 	nodeTagHandler   *NodeTagHandler
 
 	ddns    *ddnsManager    // node DDNS updater (plan 142), created on first use
+	// autoExtra: 附加 IP 自动 (plan 437), created on first use.
+	autoExtra *autoExtraManager
 	userSub *userSubManager // 用户专属域名 reconcile (plan 303), created on first use
 	// lkDomain: 利群固定入口域名 pass (plan 370), created on first use.
 	lkDomain *lkEntryDomainManager
@@ -423,6 +425,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/node/install-offline", h.nodeInstallOffline)
 	mux.HandleFunc("/api/v1/node/update-order", h.nodeUpdateOrder)
 	mux.HandleFunc("/api/v1/node/dismiss-expiry-reminder", h.nodeDismissExpiryReminder)
+	mux.HandleFunc("/api/v1/node/entry-gate", h.nodeEntryGate) // plan 437
 	mux.HandleFunc("/api/v1/node/refresh-expiry-reminder", h.nodeRefreshExpiryReminder)
 	mux.HandleFunc("/api/v1/node/batch-delete", h.nodeBatchDelete)
 	mux.HandleFunc("/api/v1/node/check-status", h.nodeCheckStatus)
@@ -1015,6 +1018,8 @@ func (h *Handler) nodeList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Plan 437: 运营商 tag per IP, auto 附加 IP, NIC report / NAT hint.
+	h.attachNodeEntryIPViews(items)
 	if role != 0 {
 		for _, item := range items {
 			delete(item, "ipv6RaStatus")
@@ -1031,6 +1036,8 @@ func (h *Handler) nodeList(w http.ResponseWriter, r *http.Request) {
 			delete(item, "crown")         // plan 378
 			delete(item, "noDomain")      // plan 381
 			delete(item, "cloudSourceOnly") // plan 431
+			delete(item, "entryGate")       // plan 437
+			delete(item, "nicIps")          // plan 437
 		}
 	}
 

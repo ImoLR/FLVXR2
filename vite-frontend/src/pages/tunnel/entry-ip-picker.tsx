@@ -1,3 +1,4 @@
+import { CarrierTag } from "@/components/entry-label";
 import { TipLabel } from "@/components/help-tip";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import {
@@ -66,6 +67,9 @@ export function EntryIpPicker({ nodes, value, onChange }: EntryIpPickerProps) {
                 onPress={() => toggle(option.ip)}
               >
                 <span aria-hidden="true">{active ? "✓" : "+"}</span>
+                {option.carrier !== undefined && (
+                  <CarrierTag code={option.carrier} />
+                )}
                 <span className="text-[11px] opacity-80">{option.label}</span>
                 <span className="font-mono">{option.ip}</span>
               </Button>

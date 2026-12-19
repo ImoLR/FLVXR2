@@ -1207,6 +1207,10 @@ func (r *Repository) ListNodes(opts *ListNodesOptions) ([]map[string]interface{}
 			"noDomain": n.NoDomain,
 			// Plan 431: 「只收云厂商来源」 (admins only, stripped like adminNotice).
 			"cloudSourceOnly": n.CloudSourceOnly,
+			// Plan 437: entry gateway preset (admins only, stripped like adminNotice),
+			// the auto part of extraIPs, and whether an egress IPv4 is known
+			// (for the NAT hint; the address itself is never shown).
+			"entryGate": n.EntryGate, "extraIPsAuto": n.ExtraIPsAuto, "egressV4Known": n.ReportedIPV4 != "",
 			"remark":       nullableString(n.Remark),
 			"expiryTime":   nullableInt64(n.ExpiryTime),
 			"renewalCycle": nullableString(n.RenewalCycle),

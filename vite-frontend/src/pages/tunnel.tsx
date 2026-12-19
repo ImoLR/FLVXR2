@@ -48,6 +48,7 @@ import { SearchBar } from "@/components/search-bar";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { AnimatedPage } from "@/components/animated-page";
 import { FlowStrip } from "@/components/flow-strip";
+import { CarrierTag } from "@/components/entry-label";
 import { TipLabel, TipLines } from "@/components/help-tip";
 import { BatchActionResultModal } from "@/components/batch-action-result-modal";
 import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
@@ -227,6 +228,9 @@ interface Node extends LeiKwanNodeDetection {
   egressDetected?: "" | "v4" | "v6" | "dual";
   egressDetectedAt?: number;
   extraIPs?: string;
+  /** Plan 437: 运营商 per literal IP + the auto 附加 IP (node/list). */
+  ipCarriers?: Record<string, string>;
+  extraIPsAuto?: string[];
   remark?: string;
   isRemote?: number;
   region?: string;
@@ -1514,6 +1518,9 @@ export default function TunnelPage() {
                         variant={active ? "flat" : "bordered"}
                         onPress={() => setConnectIp(active ? "" : option.ip)}
                       >
+                        {option.carrier !== undefined && (
+                          <CarrierTag code={option.carrier} />
+                        )}
                         <span className="opacity-80">{option.label}</span>
                         <span className="font-mono">{option.ip}</span>
                       </Button>

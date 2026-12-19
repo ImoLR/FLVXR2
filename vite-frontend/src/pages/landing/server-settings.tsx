@@ -5,6 +5,7 @@ import { SharedCaps } from "./shared-caps";
 
 import { getUserGroupList } from "@/api";
 import {
+  LandingProtocol,
   LandingServer,
   saveLandingServer,
   updateLandingServerRegion,
@@ -25,7 +26,12 @@ import {
 import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
 import { Switch } from "@/shadcn-bridge/heroui/switch";
 import { REGION_CODES, compareRegions, regionLabel } from "@/utils/region";
+import {
+  EntryGateTip,
+  ProtocolClientTip,
+} from "@/components/protocol-client-tip";
 import { ExtraProtocolSettings } from "@/pages/landing/extra-protocols";
+import { entryGateOf } from "@/utils/entry-gate";
 import { VendorFromNode } from "@/pages/landing/vendor-block";
 import { RealityServerSection } from "@/pages/landing/reality-domains";
 import {
@@ -182,6 +188,13 @@ export function ServerSettings({
 
   // Plan 253: VLESS Encryption needs the native agent / share capability.
   const vlessEncReason = vlessEncUnavailableReason(server);
+  // Plan 437: a machine behind a vendor entry gateway lists only the
+  // protocols that pass it (plus any already on, so they can be removed).
+  const gate = entryGateOf(server.entryGate);
+  const gateAllows = (protocol: LandingProtocol) =>
+    !gate ||
+    gate.protocols.includes(protocol) ||
+    form.protocols.includes(protocol);
   const saveRegion = async () => {
     const res = await updateLandingServerRegion({
       id: server.id,
@@ -274,7 +287,12 @@ export function ServerSettings({
       onClose={onClose}
     >
       <ModalContent className="flvx-landing">
-        <ModalHeader>落地服务器设置 · {server.name}</ModalHeader>
+        <ModalHeader>
+          <span className="inline-flex items-center">
+            落地服务器设置 · {server.name}
+            <EntryGateTip gate={server.entryGate} />
+          </span>
+        </ModalHeader>
         <ModalBody className="space-y-6">
           {attention && (
             <div
@@ -485,63 +503,81 @@ export function ServerSettings({
           <section className="space-y-3">
             <h3 className="font-medium">协议模板</h3>
             <div className="flex flex-wrap gap-4">
-              {(["ss2022", "vless_reality_vision"] as const).map((protocol) => (
-                <Checkbox
-                  key={protocol}
-                  isDisabled={Boolean(
-                    server.sharedCaps &&
-                      !server.sharedCaps.protocols.includes(protocol),
-                  )}
-                  isSelected={form.protocols.includes(protocol)}
-                  onValueChange={(checked) =>
-                    set(
-                      "protocols",
-                      checked
-                        ? [...form.protocols, protocol]
-                        : form.protocols.filter((item) => item !== protocol),
-                    )
-                  }
-                >
-                  {protocol === "ss2022" ? "SS2022" : "VLESS Reality Vision"}
-                </Checkbox>
-              ))}
-              <Checkbox
-                data-vless-enc-switch
-                isDisabled={
-                  Boolean(vlessEncReason) &&
-                  !form.protocols.includes("vless_enc")
-                }
-                isSelected={form.protocols.includes("vless_enc")}
-                onValueChange={(checked) =>
-                  set(
-                    "protocols",
-                    checked
-                      ? [...form.protocols, "vless_enc"]
-                      : form.protocols.filter((item) => item !== "vless_enc"),
-                  )
-                }
-              >
-                VLESS Encryption
-              </Checkbox>
+              {(["ss2022", "vless_reality_vision"] as const)
+                // Plan 437: behind an entry gateway (Nobrand IPLC) only the
+                // protocols that pass are offered; one already on stays.
+                .filter((protocol) => gateAllows(protocol))
+                .map((protocol) => (
+                  <span key={protocol} className="inline-flex items-center">
+                    <Checkbox
+                      isDisabled={Boolean(
+                        server.sharedCaps &&
+                          !server.sharedCaps.protocols.includes(protocol),
+                      )}
+                      isSelected={form.protocols.includes(protocol)}
+                      onValueChange={(checked) =>
+                        set(
+                          "protocols",
+                          checked
+                            ? [...form.protocols, protocol]
+                            : form.protocols.filter(
+                                (item) => item !== protocol,
+                              ),
+                        )
+                      }
+                    >
+                      {protocol === "ss2022"
+                        ? "SS2022"
+                        : "VLESS Reality Vision"}
+                    </Checkbox>
+                    <ProtocolClientTip protocol={protocol} />
+                  </span>
+                ))}
+              {gateAllows("vless_enc") && (
+                <span className="inline-flex items-center">
+                  <Checkbox
+                    data-vless-enc-switch
+                    isDisabled={
+                      Boolean(vlessEncReason) &&
+                      !form.protocols.includes("vless_enc")
+                    }
+                    isSelected={form.protocols.includes("vless_enc")}
+                    onValueChange={(checked) =>
+                      set(
+                        "protocols",
+                        checked
+                          ? [...form.protocols, "vless_enc"]
+                          : form.protocols.filter(
+                              (item) => item !== "vless_enc",
+                            ),
+                      )
+                    }
+                  >
+                    VLESS Encryption
+                  </Checkbox>
+                  <ProtocolClientTip protocol="vless_enc" />
+                </span>
+              )}
             </div>
-            {(form.protocols.includes("vless_enc") || vlessEncReason) && (
-              <p
-                data-vless-enc-note
-                className={`rounded-lg p-2 text-xs ${
-                  vlessEncReason
-                    ? "bg-warning-50 text-warning dark:bg-warning-500/10"
-                    : "bg-default-100 text-default-500"
-                }`}
-              >
-                {vlessEncReason
-                  ? `VLESS Encryption 暂不可用：${vlessEncReason}${
-                      form.protocols.includes("vless_enc")
-                        ? "（已有节点暂停下发，端口和凭据保留）"
-                        : ""
-                    }`
-                  : "VLESS Encryption：抗量子加密、无需 TLS / 伪装域名，可用于普通隧道（含屏蔽 TLS 的专线），线路机不可用。只用于之后新建的节点。"}
-              </p>
-            )}
+            {gateAllows("vless_enc") &&
+              (form.protocols.includes("vless_enc") || vlessEncReason) && (
+                <p
+                  data-vless-enc-note
+                  className={`rounded-lg p-2 text-xs ${
+                    vlessEncReason
+                      ? "bg-warning-50 text-warning dark:bg-warning-500/10"
+                      : "bg-default-100 text-default-500"
+                  }`}
+                >
+                  {vlessEncReason
+                    ? `VLESS Encryption 暂不可用：${vlessEncReason}${
+                        form.protocols.includes("vless_enc")
+                          ? "（已有节点暂停下发，端口和凭据保留）"
+                          : ""
+                      }`
+                    : "VLESS Encryption：抗量子加密、无需 TLS / 伪装域名，可用于普通隧道（含屏蔽 TLS 的专线），线路机不可用。只用于之后新建的节点。"}
+                </p>
+              )}
             {form.protocols.includes("vless_reality_vision") && (
               <RealityServerSection
                 form={form}

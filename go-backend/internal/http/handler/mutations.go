@@ -1171,7 +1171,9 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	if serverIP == "" {
 		serverIP = asString(req["intranetIp"])
 	}
-	extraIPs, err := repo.NormalizeNodeExtraIPs(asString(req["extraIPs"]), serverIP, asString(req["serverIpV4"]), asString(req["serverIpV6"]))
+	// Plan 437: the dialog edits the manual 附加 IP; the auto ones (NIC
+	// report) are kept after them unless now a main address.
+	extraIPs, extraIPsAuto, err := repo.MergeManualExtraIPs(asString(req["extraIPs"]), oldNode, serverIP, asString(req["serverIpV4"]), asString(req["serverIpV6"]))
 	if err != nil {
 		response.WriteJSON(w, response.ErrDefault(err.Error()))
 		return
@@ -1256,6 +1258,16 @@ func (h *Handler) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.Err(-2, err.Error()))
 		return
 	}
+	if extraIPsAuto != oldNode.ExtraIPsAuto {
+		if err := h.repo.SetNodeExtraIPsAuto(id, extraIPsAuto); err != nil {
+			response.WriteJSON(w, response.Err(-2, err.Error()))
+			return
+		}
+	}
+	// Plan 437: a manual 附加 IP deleted while still on a NIC (or a main
+	// address changed) → the auto list follows; runs after this save
+	// releases the node's lock.
+	defer h.autoExtraKick(id)
 	if panelIPFamily != oldNode.PanelIPFamily && h.wsServer != nil {
 		if err := h.wsServer.SyncPanelIPFamily(id); err != nil {
 			log.Printf("node %d panel IP family saved; push will retry on reconnect: %v", id, err)

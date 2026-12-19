@@ -157,6 +157,7 @@ func (h *Handler) onNodeAddrs(nodeID int64, report ws.NodeAddrs) {
 		return
 	}
 	h.ddnsSyncAsync(nodeID, false)
+	h.autoExtraKick(nodeID) // plan 437: NIC public IPs → auto 附加 IP
 }
 
 func (h *Handler) ddnsNodeOnline(nodeID int64) { h.ddnsSyncAsync(nodeID, false) }

@@ -548,16 +548,18 @@ type LandingNativeNodeFacts struct {
 	// Plan 318: the node's name and VPS vendor pick (the rule follows it).
 	Name       string
 	VendorPick NodeVendorPick
+	// Plan 437: the node's entry gateway preset ('' = none).
+	EntryGate string
 }
 
 // LandingNativeNodeFactsAll reads those columns for every node hosting a
 // native landing in one query.
 func (r *Repository) LandingNativeNodeFactsAll() (map[int64]LandingNativeNodeFacts, error) {
 	var rows []model.Node
-	err := r.db.Model(&model.Node{}).Select("node.id", "node.landing_egress", "node.landing_guard", "node.egress_detected", "node.name", "node.vendors", "node.vendor_other").Joins("JOIN landing_server ON landing_server.node_id = node.id AND landing_server.source = 'native'").Find(&rows).Error
+	err := r.db.Model(&model.Node{}).Select("node.id", "node.landing_egress", "node.landing_guard", "node.egress_detected", "node.name", "node.vendors", "node.vendor_other", "node.entry_gate").Joins("JOIN landing_server ON landing_server.node_id = node.id AND landing_server.source = 'native'").Find(&rows).Error
 	out := make(map[int64]LandingNativeNodeFacts, len(rows))
 	for _, n := range rows {
-		out[n.ID] = LandingNativeNodeFacts{LandingEgress: n.LandingEgress, LandingGuard: n.LandingGuard, EgressDetected: n.EgressDetected, Name: n.Name, VendorPick: NodeVendorPickOf(&n)}
+		out[n.ID] = LandingNativeNodeFacts{LandingEgress: n.LandingEgress, LandingGuard: n.LandingGuard, EgressDetected: n.EgressDetected, Name: n.Name, VendorPick: NodeVendorPickOf(&n), EntryGate: n.EntryGate}
 	}
 	return out, err
 }

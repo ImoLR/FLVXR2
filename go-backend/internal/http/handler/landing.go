@@ -166,6 +166,13 @@ func (h *Handler) landingServerViewWith(s model.LandingServer, admin bool, catal
 	v["protocolFilterFeatures"] = repo.LandingServerFilterFeatureMap(&s, repo.LandingFilterProtocols)
 	if admin {
 		landingServerVendorView(s, v, catalog)
+		// Plan 437: the node's entry gateway preset (Nobrand IPLC) → 设置
+		// lists only the protocols that pass it, with one ⚠.
+		if s.Source == "native" && catalog.nodeFacts != nil {
+			if g := catalog.nodeFacts()[s.NodeID].EntryGate; g != "" {
+				v["entryGate"] = g
+			}
+		}
 	} else {
 		delete(v, "vendor")
 	}

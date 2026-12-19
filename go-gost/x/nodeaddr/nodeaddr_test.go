@@ -69,3 +69,86 @@ func TestReportEqualIsOrderSensitive(t *testing.T) {
 		t.Fatal("Equal must compare in order")
 	}
 }
+
+// Plan 437: the NIC report is the only source of automatic 附加 IP, so the
+// filter is checked against the machine shapes we run (fixtures = what
+// netlink returns on such boxes).
+func TestFilterMachineFixtures(t *testing.T) {
+	cases := []struct {
+		name  string
+		addrs []Addr
+		want  Report
+	}{
+		{
+			name: "NAT box (Nobrand IPLC): only a private address, nothing reported",
+			addrs: []Addr{
+				a("172.16.2.10", "eth0", def),
+				a("fe80::5054:ff:fe12:3456", "eth0"),
+				a("10.8.0.1", "wg0"),
+			},
+			want: Report{V4: []string{}, V6: []string{}},
+		},
+		{
+			name: "multi-IP box: main + secondary IPv4 + IPv6 on eth0, alias label on eth0:1",
+			addrs: []Addr{
+				a("45.76.1.2", "eth0", def),
+				a("45.76.1.3", "eth0:1", def),
+				a("2401:c080:1000:4a6c::1", "eth0", def),
+				a("2401:c080:1000:4a6c:aaaa:bbbb:cccc:dddd", "eth0", def, tmp), // privacy address
+			},
+			want: Report{V4: []string{"45.76.1.2", "45.76.1.3"}, V6: []string{"2401:c080:1000:4a6c::1"}},
+		},
+		{
+			name: "Vmsilo-like: private IPv4 (NAT) + own 电信 IPv6 on the NIC",
+			addrs: []Addr{
+				a("10.0.0.8", "ens3", def),
+				a("240e:978:1503:c0::8f", "ens3", def),
+			},
+			want: Report{V4: []string{}, V6: []string{"240e:978:1503:c0::8f"}},
+		},
+		{
+			name: "containers, VPNs and WARP are never entries",
+			addrs: []Addr{
+				a("38.47.1.9", "eth0", def),
+				a("172.17.0.1", "docker0"),
+				a("172.18.0.1", "br-4f2a9c"),
+				a("10.88.0.1", "podman0"),
+				a("100.101.102.103", "tailscale0"),
+				a("2001:4860:4860::8888", "tailscale0"),
+				a("2606:4700:110:8a2c:1::2", "wgcf"),
+				a("2606:4700:110:8a2c:1::3", "WARP"),
+				a("2606:4700:110:8a2c:1::4", "CloudflareWARP"),
+				a("2a0e:1234::1", "tun0"),
+				a("2a0e:1234::2", "gre1"),
+				a("2a0e:1234::3", "sit1"),
+				a("2a0e:1234::4", "gost-tun"),
+				a("44.1.2.3", "veth9a8b7c"),
+				a("127.0.0.1", "lo"),
+			},
+			want: Report{V4: []string{"38.47.1.9"}, V6: []string{}},
+		},
+		{
+			name: "special ranges dropped even on a real NIC",
+			addrs: []Addr{
+				a("100.64.0.7", "eth0", def),   // CGNAT
+				a("192.168.1.2", "eth0"),       // RFC1918
+				a("169.254.3.4", "eth0"),       // link-local
+				a("fd12:3456::1", "eth0"),      // ULA
+				a("2002:c000:204::1", "eth0"),  // 6to4
+				a("64:ff9b::1.2.3.4", "eth0"),  // NAT64
+				a("2001:db8:1::1", "eth0"),     // documentation
+				a("198.18.0.1", "eth0"),        // benchmark
+				a("2409:8a1e:6c21::1", "eth0"), // 移动 IPv6 (kept)
+				a("120.253.251.146", "eth0"),   // public IPv4 (kept)
+			},
+			want: Report{V4: []string{"120.253.251.146"}, V6: []string{"2409:8a1e:6c21::1"}},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Filter(c.addrs); !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("Filter = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}

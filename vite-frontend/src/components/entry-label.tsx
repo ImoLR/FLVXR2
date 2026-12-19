@@ -134,3 +134,32 @@ export function EntryLabelLine({
     </div>
   );
 }
+
+/** Plan 437: the 运营商 tag in front of a node IP — 电信 / 移动 / 联通 from
+ * the panel's offline carrier lists, 「未识别」 for anything else. */
+export function CarrierTag({
+  code,
+  className = "",
+}: {
+  /** ct / cm / cu, "" = 未识别 */
+  code?: string | null;
+  className?: string;
+}) {
+  const name =
+    code === "ct"
+      ? "电信"
+      : code === "cm"
+        ? "移动"
+        : code === "cu"
+          ? "联通"
+          : "";
+
+  return (
+    <span
+      className={`${pill} ${name ? landingToneClass[carrierTone[name] || "slate"] : `${landingToneClass.slate} opacity-70`} ${className}`}
+      data-carrier-tag={code || "unknown"}
+    >
+      {name || "未识别"}
+    </span>
+  );
+}

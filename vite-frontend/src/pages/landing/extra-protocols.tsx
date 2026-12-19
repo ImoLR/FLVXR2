@@ -7,9 +7,11 @@ import {
   nativeExtraUnavailableReason,
   sharedProtocolCap,
 } from "@/api/landing";
+import { ProtocolClientTip } from "@/components/protocol-client-tip";
 import { Checkbox } from "@/shadcn-bridge/heroui/checkbox";
 import { Input } from "@/shadcn-bridge/heroui/input";
 import { Select, SelectItem } from "@/shadcn-bridge/heroui/select";
+import { entryGateOf } from "@/utils/entry-gate";
 
 // Plan 121: AnyTLS / Snell / Mieru on 妙妙屋共享 servers. Hidden unless the
 // share advertises them (contract landing-protocols-v1) or one is already
@@ -34,8 +36,16 @@ export function ExtraProtocolSettings({
     shared
       ? Boolean(sharedProtocolCap(server, protocol))
       : !nativeReason(protocol);
+  // Plan 437: behind a vendor entry gateway only what passes it (an
+  // already-enabled protocol stays so it can be removed).
+  const gate = entryGateOf(server.entryGate);
   const extras = LANDING_EXTRA_PROTOCOLS.filter((protocol) =>
     shared ? usable(protocol) || form.protocols.includes(protocol) : true,
+  ).filter(
+    (protocol) =>
+      !gate ||
+      gate.protocols.includes(protocol) ||
+      form.protocols.includes(protocol),
   );
 
   // Native protocols the agent cannot run yet: one line (same cause).
@@ -72,22 +82,24 @@ export function ExtraProtocolSettings({
           const enabled = form.protocols.includes(protocol);
 
           return (
-            <Checkbox
-              key={protocol}
-              isDisabled={!usable(protocol) && !enabled}
-              isSelected={enabled}
-              onValueChange={(checked) =>
-                set(
-                  "protocols",
-                  checked
-                    ? [...form.protocols, protocol]
-                    : form.protocols.filter((item) => item !== protocol),
-                )
-              }
-            >
-              {landingProtocolLabel(protocol)}
-              {cap && !cap.udp ? "（仅 TCP）" : ""}
-            </Checkbox>
+            <span key={protocol} className="inline-flex items-center">
+              <Checkbox
+                isDisabled={!usable(protocol) && !enabled}
+                isSelected={enabled}
+                onValueChange={(checked) =>
+                  set(
+                    "protocols",
+                    checked
+                      ? [...form.protocols, protocol]
+                      : form.protocols.filter((item) => item !== protocol),
+                  )
+                }
+              >
+                {landingProtocolLabel(protocol)}
+                {cap && !cap.udp ? "（仅 TCP）" : ""}
+              </Checkbox>
+              <ProtocolClientTip protocol={protocol} />
+            </span>
           );
         })}
       </div>

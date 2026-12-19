@@ -163,7 +163,7 @@ import { compareVersions } from "@/utils/version-update";
 import { PageLoadingState } from "@/components/page-state";
 import { timestampToCalendarDate, calendarDateToTimestamp } from "@/utils/date";
 import { getConnectionStatusMeta } from "@/pages/node/display";
-import { extraIPsToText, validateExtraIPsText } from "@/utils/node-ips";
+import { manualExtraIPs, validateExtraIPsText } from "@/utils/node-ips";
 import {
   listDNSProviders,
   type DNSProviderView,
@@ -180,6 +180,11 @@ import {
   validateDDNS,
 } from "@/pages/node/ddns-section";
 import { NodeDDNSBadge } from "@/pages/node/ddns-badge";
+import {
+  NodeEntryIpsBlock,
+  NodeExtraIpsRow,
+  NodeIpCarrierTag,
+} from "@/pages/node/entry-ips";
 import { NodeUserSubdomainPill } from "@/pages/node/user-subdomain-pill";
 import {
   NODE_EXPIRING_SOON_DAYS,
@@ -256,6 +261,13 @@ interface Node extends LeiKwanNodeDetection {
   noDomain?: boolean;
   // Plan 431: 「只收云厂商来源」 (admins only).
   cloudSourceOnly?: boolean;
+  /** Plan 437 (admin): 运营商 per literal IP (ct / cm / cu, "" = 未识别),
+   * auto 附加 IP, NAT hint, NIC report, entry gateway preset. */
+  ipCarriers?: Record<string, string>;
+  extraIPsAuto?: string[];
+  entryNat?: boolean;
+  nicIps?: { v4?: string[]; v6?: string[] } | null;
+  entryGate?: string;
   id: number;
   inx?: number;
   name: string;
@@ -1463,7 +1475,8 @@ export default function NodePage() {
       defaultUserQuotaBytes: node.defaultUserQuotaBytes || 0,
       lineMachine: node.lineMachine === true,
       cloudSourceOnly: node.cloudSourceOnly === true,
-      extraIPs: extraIPsToText(node.extraIPs),
+      // Plan 437: the form edits the manual 附加 IP; auto ones stay.
+      extraIPs: manualExtraIPs(node.extraIPs, node.extraIPsAuto).join("\n"),
       ddns: ddnsFromView(node.ddns),
       http: typeof node.http === "number" ? node.http : 1,
       tls: typeof node.tls === "number" ? node.tls : 1,
@@ -2808,6 +2821,17 @@ export default function NodePage() {
                     if (val) copyToClipboard(val, "IPv4/域名");
                   }}
                 >
+                  {/* Plan 437: 运营商 tag (literal IPs only). */}
+                  <NodeIpCarrierTag
+                    className="mr-1"
+                    node={node}
+                    value={
+                      node.serverIpV4?.trim() ||
+                      (node.serverIp?.trim() && !node.serverIp.includes(":")
+                        ? node.serverIp.trim()
+                        : "")
+                    }
+                  />
                   {(() => {
                     const val =
                       node.serverIpV4?.trim() ||
@@ -2863,6 +2887,16 @@ export default function NodePage() {
                     if (v6Val) copyToClipboard(v6Val, "IPv6 地址");
                   }}
                 >
+                  <NodeIpCarrierTag
+                    className="mr-1"
+                    node={node}
+                    value={
+                      node.serverIpV6?.trim() ||
+                      (node.serverIp?.trim() && node.serverIp.includes(":")
+                        ? node.serverIp.trim()
+                        : "")
+                    }
+                  />
                   {(() => {
                     const v6Val =
                       node.serverIpV6?.trim() ||
@@ -2896,6 +2930,7 @@ export default function NodePage() {
                   })()}
                 </span>
               </div>
+              <NodeExtraIpsRow node={node} />
               <div className="flex justify-between items-center min-w-0">
                 <span className="text-default-500 text-xs flex-shrink-0 mr-2">
                   内网IP/域名
@@ -3936,6 +3971,7 @@ export default function NodePage() {
                   setForm((prev) => ({ ...prev, extraIPs: e.target.value }))
                 }
               />
+              {isEdit && <NodeEntryIpsBlock node={editingNode} />}
               <NodeDDNSSection
                 error={errors.ddns}
                 noDomain={form.noDomain}

@@ -226,6 +226,16 @@ type Node struct {
 	// A phone can never dial it: 手机本地 reaches a 利群 备线 entering here
 	// through a 利群入口 host (手机中转 port, leikwan_phone_relay).
 	CloudSourceOnly bool `gorm:"column:cloud_source_only;not null;default:false"`
+	// ExtraIPsAuto (plan 437): the 附加 IP the panel added from the agent's
+	// NIC report (JSON array, always a subset of extra_ips; '' = none). Only
+	// these are ever added / removed automatically; the rest of extra_ips is
+	// manual and never touched.
+	ExtraIPsAuto string `gorm:"column:extra_ips_auto;type:text;not null;default:''" json:"-"`
+	// EntryGate (plan 437): the vendor entry gateway in front of the box
+	// ('' = none, "nobrand" = Nobrand IPLC: only Snell / Mieru pass as entry,
+	// inbound tunnel hops only 「TCP」). Data we set, display only (server
+	// settings list + ⚠); admins only, not part of the node dialog.
+	EntryGate string `gorm:"column:entry_gate;type:varchar(32);not null;default:''" json:"-"`
 	// Plan 149: the public addresses the agent last reported (what ip.sb saw:
 	// the node's real egress, e.g. behind NAT). Never dialed or shown; only
 	// the chain-upstream guard reads them (plan 108: a 链式代理 upstream must

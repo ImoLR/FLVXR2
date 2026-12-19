@@ -4,6 +4,7 @@ import (
 	"net"
 	"strings"
 
+	"go-backend/internal/carrierip"
 	"go-backend/internal/store/model"
 )
 
@@ -182,7 +183,8 @@ func (r *Repository) LoadEntryLabels() (*EntryLabels, error) {
 	return x, nil
 }
 
-// Of returns the tag of one host (a bare IPv6 literal is always 「IPv6」).
+// Of returns the tag of one host (a bare IPv6 literal is always 「IPv6」; a
+// literal IP of 电信 / 移动 / 联通 carries that carrier, plan 437).
 func (x *EntryLabels) Of(host string) (EntryLabel, bool) {
 	h := normLabelHost(host)
 	if h == "" {
@@ -193,8 +195,11 @@ func (x *EntryLabels) Of(host string) (EntryLabel, bool) {
 			return l, true
 		}
 	}
-	if ip := net.ParseIP(h); ip != nil && ip.To4() == nil {
-		return EntryLabel{IPv6: true}, true
+	if ip := net.ParseIP(h); ip != nil {
+		// Plan 437: a literal IP carries the carrier that announces it
+		// (embedded china-operator-ip lists; display only).
+		l := EntryLabel{Carrier: carrierip.Label(carrierip.LookupString(h)), IPv6: ip.To4() == nil}
+		return l, !l.Empty()
 	}
 	return EntryLabel{}, false
 }

@@ -10,12 +10,21 @@ export interface NodeIpSource {
   serverIpV4?: string;
   serverIpV6?: string;
   extraIPs?: string;
+  /** Plan 437: ct / cm / cu ("" = 未识别) per literal IP (canonical key). */
+  ipCarriers?: Record<string, string>;
+  /** Plan 437: the 附加 IP the panel added from the agent's NIC report. */
+  extraIPsAuto?: string[];
 }
 
 export interface NodeIpOption {
   ip: string;
   label: string;
   kind: "v4" | "v6" | "server" | "extra";
+  /** Plan 437: carrier code of a literal IP ("" = 未识别); absent = domain
+   * or no data. */
+  carrier?: string;
+  /** Plan 437: an auto 附加 IP (found on the machine's NIC). */
+  auto?: boolean;
 }
 
 const IPV4 =
@@ -139,7 +148,15 @@ export const nodeIpOptions = (node?: NodeIpSource | null): NodeIpOption[] => {
               ? "IPv6"
               : "IPv4";
 
-    options.push({ ip, label, kind });
+    const key = canonicalIp(ip);
+    const carrier =
+      key && node.ipCarriers && key in node.ipCarriers
+        ? node.ipCarriers[key] || ""
+        : undefined;
+    const auto =
+      kind === "extra" && !!key && !!node.extraIPsAuto?.includes(key);
+
+    options.push({ ip, label, kind, carrier, auto });
   };
 
   add(node.serverIpV4, "v4");
@@ -156,3 +173,24 @@ export const splitEntryAddresses = (value: string): string[] =>
     .split(/[,\r\n]/)
     .map((token) => token.trim())
     .filter(Boolean);
+
+/** Plan 437: the manual part of the stored 附加 IP (what the node form edits;
+ * the auto ones are shown read-only and kept by the panel). */
+export const manualExtraIPs = (
+  raw?: string | null,
+  auto?: string[] | null,
+): string[] => {
+  const autoSet = new Set((auto || []).map(addressKey));
+
+  return parseExtraIPs(raw).filter((ip) => !autoSet.has(addressKey(ip)));
+};
+
+/** Plan 437: carrier code → 电信 / 移动 / 联通; "" → 未识别. */
+export const carrierName = (code?: string | null): string =>
+  code === "ct"
+    ? "电信"
+    : code === "cm"
+      ? "移动"
+      : code === "cu"
+        ? "联通"
+        : "未识别";
