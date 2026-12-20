@@ -46,6 +46,12 @@ config key). Memory `no-xray-protocol-patches`: no protocol patch → close the 
 - [x] go vet + go test (landing, socket) vs base
 - [ ] Commit, push, CI green
 
+- [ ] Tag next fork (3.0.27-fork.224?), release assets verified
+- [ ] Prod panel backup + swap + health
+- [ ] OTA Dmit T1 (node 34, runs Mieru 168 :30000) + Dmit Lax T1 (node 66, Mieru enabled, no Mieru node) per window rule
+- [ ] Per-node check: nft set = Mieru ports only, other UDP untouched, Mieru TCP node 168 unaffected, before/after table
+- [ ] Memory + ledger updates, plan complete commit
+
 ## Test results (12-20)
 - Unit (`mieru_udp_test.go`, 8 tests): Mieru-only set (SS2022 / VLESS / Snell / AnyTLS / VLESS-Enc excluded,
   chain copy + disabled Mieru excluded), shared port skipped, foreign UDP owner skipped (and re-added when
@@ -64,8 +70,3 @@ config key). Memory `no-xray-protocol-patches`: no protocol patch → close the 
   socket path limit). Full `./...`: phoneaccess `TestPhoneStreamReachesForwardService` + warmpool
   `TestAgeRetireAndReplace` failed once under full-suite load; both pass 3/3 alone on this branch and 2/2
   on base b69c6061; neither imports landing → load flake, not this change.
-- [ ] Tag next fork (3.0.27-fork.224?), release assets verified
-- [ ] Prod panel backup + swap + health
-- [ ] OTA Dmit T1 (node 34, runs Mieru 168 :30000) + Dmit Lax T1 (node 66, Mieru enabled, no Mieru node) per window rule
-- [ ] Per-node check: nft set = Mieru ports only, other UDP untouched, Mieru TCP node 168 unaffected, before/after table
-- [ ] Memory + ledger updates, plan complete commit
