@@ -729,7 +729,9 @@ func (h *Handler) landingServerSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	req.LandingServer.AnyTLSServerName, req.LandingServer.SnellVersion, req.LandingServer.SnellObfs = old.AnyTLSServerName, old.SnellVersion, old.SnellObfs
-	req.LandingServer.SnellObfsHost, req.LandingServer.MieruTransport = old.SnellObfsHost, old.MieruTransport
+	// Plan 439: Mieru is TCP only — absent = TCP (an old stored "UDP" is not
+	// carried over); an explicit non-TCP value is refused on save.
+	req.LandingServer.SnellObfsHost, req.LandingServer.MieruTransport = old.SnellObfsHost, ""
 	if req.AnyTLSServerName != nil {
 		req.LandingServer.AnyTLSServerName = *req.AnyTLSServerName
 	}

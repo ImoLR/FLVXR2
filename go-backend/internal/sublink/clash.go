@@ -91,14 +91,11 @@ func clashProxy(n Node, stash bool) (omap, bool) {
 			if stash {
 				return nil, false
 			}
-			t := e.Transport
-			if t == "" {
-				t = "TCP"
-			}
+			// Plan 439: Mieru is TCP only.
 			p.add("type", "mieru")
 			p.add("server", e.Server)
 			p.add("port", e.Port)
-			p.add("transport", t)
+			p.add("transport", "TCP")
 			p.add("username", e.Username)
 			p.add("password", e.Password)
 			p.add("multiplexing", "MULTIPLEXING_LOW")

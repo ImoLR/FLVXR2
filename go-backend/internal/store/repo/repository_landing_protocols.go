@@ -44,10 +44,22 @@ type LandingProtocolOpts struct {
 	Mode string `json:"mode,omitempty"`
 }
 
-// LandingNodeOpts decodes ProtocolOpts (empty for SS2022 / VLESS nodes).
+// MieruTransportTCP is the only Mieru client transport (plan 439, owner
+// 12-20: Mieru is TCP only; the UDP underlay option is gone).
+const MieruTransportTCP = "TCP"
+
+// errMieruTCPOnly answers an explicit non-TCP Mieru transport on save.
+var errMieruTCPOnly = errors.New("Mieru 只支持 TCP")
+
+// LandingNodeOpts decodes ProtocolOpts (empty for SS2022 / VLESS nodes). A
+// Mieru node always reads as TCP (plan 439), whatever an old row stored, so
+// links, Clash and subscriptions never hand out the UDP underlay.
 func LandingNodeOpts(n *model.LandingNode) LandingProtocolOpts {
 	var o LandingProtocolOpts
 	_ = json.Unmarshal([]byte(n.ProtocolOpts), &o)
+	if n.Protocol == landingcustom.ProtocolMieru {
+		o.Transport = MieruTransportTCP
+	}
 	return o
 }
 
@@ -89,7 +101,9 @@ func normalizeLandingProtocolDefaults(s *model.LandingServer) {
 	s.AnyTLSServerName = strings.ToLower(strings.TrimSpace(s.AnyTLSServerName))
 	s.SnellObfs = strings.ToLower(strings.TrimSpace(s.SnellObfs))
 	s.SnellObfsHost = strings.ToLower(strings.TrimSpace(s.SnellObfsHost))
-	s.MieruTransport = strings.ToUpper(strings.TrimSpace(s.MieruTransport))
+	// Plan 439: Mieru is TCP only — an old stored "UDP" reads (and is saved
+	// back) as TCP; an explicit UDP on save is refused by validateLandingServer.
+	s.MieruTransport = MieruTransportTCP
 	if s.SnellVersion == 0 {
 		s.SnellVersion = 4
 	}
@@ -99,9 +113,15 @@ func normalizeLandingProtocolDefaults(s *model.LandingServer) {
 	if s.SnellObfs == "none" {
 		s.SnellObfsHost = ""
 	}
-	if s.MieruTransport == "" {
-		s.MieruTransport = "TCP"
+}
+
+// validateMieruTransportInput refuses an explicit non-TCP Mieru transport
+// sent on save (plan 439); empty = TCP.
+func validateMieruTransportInput(t string) error {
+	if t = strings.ToUpper(strings.TrimSpace(t)); t != "" && t != MieruTransportTCP {
+		return errMieruTCPOnly
 	}
+	return nil
 }
 
 func validateLandingProtocolDefaults(s *model.LandingServer) error {
@@ -120,9 +140,6 @@ func validateLandingProtocolDefaults(s *model.LandingServer) error {
 		}
 	default:
 		return errors.New("Snell 混淆方式无效")
-	}
-	if s.MieruTransport != "TCP" && s.MieruTransport != "UDP" {
-		return errors.New("Mieru 传输方式只能是 TCP 或 UDP")
 	}
 	return nil
 }
@@ -254,8 +271,8 @@ func checkExtraProtocolCreate(s *model.LandingServer, protocol string) error {
 	if protocol == landingcustom.ProtocolSnell && (!cp.AllowsSnellVersion(s.SnellVersion) || !cp.AllowsObfs(s.SnellObfs)) {
 		return errors.New("妙妙屋端不支持该服务器的 Snell 版本或混淆设置，请管理员调整落地服务器设置")
 	}
-	if protocol == landingcustom.ProtocolMieru && !cp.AllowsTransport(s.MieruTransport) {
-		return errors.New("妙妙屋端不支持该服务器的 Mieru 传输方式，请管理员调整落地服务器设置")
+	if protocol == landingcustom.ProtocolMieru && !cp.AllowsTransport(MieruTransportTCP) {
+		return errors.New("妙妙屋端不支持 Mieru TCP 传输，请管理员调整落地服务器设置")
 	}
 	return nil
 }
@@ -365,7 +382,7 @@ func newExtraLandingCredentials(n *model.LandingNode, s *model.LandingServer) er
 		if n.Password, err = randomLandingString(24, landingAlnum); err != nil {
 			return err
 		}
-		opts.Transport = s.MieruTransport
+		opts.Transport = MieruTransportTCP
 	default:
 		return errors.New("协议模板无效")
 	}
@@ -491,6 +508,7 @@ func sharedLandingPortsOnNodeHost(tx *gorm.DB, nodeID int64) ([]int, error) {
 //     scheme has no pinning parameter, so link importers must accept the
 //     self-signed certificate; the Clash config pins it instead).
 //   - Mieru:  mierus://user:pass@host?multiplexing=..&port=P&profile=..&protocol=TCP#name
+//     (always TCP, plan 439)
 //   - Snell:  none (empty string); Surge / Clash configs are given instead.
 func extraLandingURL(n model.LandingNode, host string, port int) string {
 	host = strings.Trim(strings.TrimSpace(host), "[]")
@@ -505,15 +523,11 @@ func extraLandingURL(n model.LandingNode, host string, port int) string {
 		// and '@', breaking links for such credentials, QA R8).
 		return "anytls://" + url.User(n.Password).String() + "@" + net.JoinHostPort(host, strconv.Itoa(port)) + "/?" + q.Encode() + "#" + url.PathEscape(n.Name)
 	case landingcustom.ProtocolMieru:
-		transport := o.Transport
-		if transport == "" {
-			transport = "TCP"
-		}
 		h := host
 		if strings.Contains(h, ":") {
 			h = "[" + h + "]"
 		}
-		q := url.Values{"multiplexing": {"MULTIPLEXING_LOW"}, "port": {strconv.Itoa(port)}, "profile": {n.Name}, "protocol": {transport}}
+		q := url.Values{"multiplexing": {"MULTIPLEXING_LOW"}, "port": {strconv.Itoa(port)}, "profile": {n.Name}, "protocol": {MieruTransportTCP}}
 		return "mierus://" + url.UserPassword(n.Username, n.Password).String() + "@" + h + "?" + q.Encode() + "#" + url.PathEscape(n.Name)
 	}
 	return ""
@@ -589,14 +603,10 @@ func LandingClientConfigs(n model.LandingNode, host string, port int, udp bool) 
 		}
 		return clash, surge, ""
 	case landingcustom.ProtocolMieru:
-		transport := o.Transport
-		if transport == "" {
-			transport = "TCP"
-		}
 		line("  type: mieru")
 		line("  server: %s", yamlString(host))
 		line("  port: %d", port)
-		line("  transport: %s", transport)
+		line("  transport: %s", MieruTransportTCP)
 		line("  username: %s", yamlString(n.Username))
 		line("  password: %s", yamlString(n.Password))
 		line("  multiplexing: MULTIPLEXING_LOW")

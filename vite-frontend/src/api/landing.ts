@@ -664,7 +664,6 @@ export const saveLandingServer = (
     snellVersion,
     snellObfs,
     snellObfsHost,
-    mieruTransport,
   } = server;
 
   return Network.post<LandingServer>("/landing/server/save", {
@@ -697,7 +696,7 @@ export const saveLandingServer = (
     snellVersion,
     snellObfs,
     snellObfsHost,
-    mieruTransport,
+    // Plan 439: Mieru is TCP only — no mieruTransport (absent = TCP).
     ...(server.routeProfileId !== undefined
       ? { routeProfileId: server.routeProfileId, egressRestartConfirmed }
       : {}),
@@ -1032,10 +1031,6 @@ export const landingProtocolShortLabel = (value: string) =>
   value === "vless_enc"
     ? "VLESS Enc"
     : (LANDING_PROTOCOL_LABELS[value] ?? "VLESS");
-/** Plan 126: Mieru over UDP costs noticeably more server CPU and uploads slower. */
-export const MIERU_UDP_HINT = "UDP 更耗服务器 CPU、上传较慢，一般建议用 TCP";
-export const isMieruUdp = (protocol: string, transport?: string) =>
-  protocol === "mieru" && (transport || "").toUpperCase() === "UDP";
 /** One-line description of a node's (or a server default's) protocol options. */
 export const landingProtocolSummary = (
   protocol: string,
@@ -1049,8 +1044,8 @@ export const landingProtocolSummary = (
         ? "无混淆"
         : `${opts.obfs.toUpperCase()} 混淆 ${opts.obfsHost || ""}`
     }`;
-  if (protocol === "mieru")
-    return `客户端 ${opts?.transport || "TCP"} 传输（同一端口同时支持 TCP 与 UDP）`;
+  // Plan 439: Mieru is TCP only.
+  if (protocol === "mieru") return "TCP 传输";
   if (protocol === "vless_enc")
     return "抗量子加密，无需 TLS / 伪装域名（流量全随机）";
 

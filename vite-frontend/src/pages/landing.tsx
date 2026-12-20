@@ -68,9 +68,7 @@ import {
   LandingLink,
   LandingNode,
   LandingServer,
-  MIERU_UDP_HINT,
   deleteLandingNode,
-  isMieruUdp,
   landingDate,
   landingGB,
   landingLinks,
@@ -1449,11 +1447,6 @@ export default function LandingPage() {
               <NodeStatusText node={node} />
             </span>
           </div>
-          {isMieruUdp(node.protocol, node.protocolOpts?.transport) && (
-            <p className="text-xs text-warning-600 dark:text-warning-400">
-              {MIERU_UDP_HINT}
-            </p>
-          )}
           <ScanBlockNote
             admin={admin}
             node={node}
@@ -1611,11 +1604,6 @@ export default function LandingPage() {
                   {node.protocolOpts && (
                     <div className="mt-1 text-xs text-default-500">
                       {landingProtocolSummary(node.protocol, node.protocolOpts)}
-                    </div>
-                  )}
-                  {isMieruUdp(node.protocol, node.protocolOpts?.transport) && (
-                    <div className="mt-1 text-xs text-warning-600 dark:text-warning-400">
-                      {MIERU_UDP_HINT}
                     </div>
                   )}
                 </>,
@@ -2798,15 +2786,6 @@ export default function LandingPage() {
           <ModalContent className="flvx-landing">
             <ModalHeader>直连链接 · {linksFor?.name}</ModalHeader>
             <ModalBody className="space-y-4">
-              {linksFor &&
-                isMieruUdp(
-                  linksFor.protocol,
-                  linksFor.protocolOpts?.transport,
-                ) && (
-                  <p className="rounded-lg bg-warning-50 p-2 text-xs text-warning dark:bg-warning-500/10">
-                    该节点客户端配置使用 UDP 传输：{MIERU_UDP_HINT}。
-                  </p>
-                )}
               {linksLoading && <Spinner />}
               {linkError && <p className="text-danger">{linkError}</p>}
               {[...directLinks, ...leikwanLinks].map((link, index) => (

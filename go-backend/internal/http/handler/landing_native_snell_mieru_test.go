@@ -47,7 +47,7 @@ func TestNativeSnellMieruSyncAndTunnels(t *testing.T) {
 	}
 	srv, _ = e.r.GetLandingServer(s.ID)
 	srv.Protocols = `["ss2022","vless_reality_vision","snell","mieru"]`
-	srv.SnellVersion, srv.SnellObfs, srv.SnellObfsHost, srv.MieruTransport = 5, "http", "www.bing.com", "UDP"
+	srv.SnellVersion, srv.SnellObfs, srv.SnellObfsHost, srv.MieruTransport = 5, "http", "www.bing.com", "TCP"
 	if err := e.r.SaveLandingServer(srv, nil); err != nil {
 		t.Fatal(err)
 	}

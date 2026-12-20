@@ -81,9 +81,10 @@ func TestSharedExtraProtocolsLifecycle(t *testing.T) {
 			if _, err := r.CreateLandingNode(501, s.ID, "not enabled", "anytls", false); err == nil {
 				t.Fatal("extra protocol created before the admin enabled it")
 			}
-			// Admin enables all three with Snell v5 + HTTP obfs and Mieru UDP.
+			// Admin enables all three with Snell v5 + HTTP obfs and Mieru
+			// (TCP only since plan 439; the field may be left empty).
 			s.Protocols = `["ss2022","vless_reality_vision","anytls","snell","mieru"]`
-			s.SnellVersion, s.SnellObfs, s.SnellObfsHost, s.MieruTransport = 5, "http", "www.bing.com", "UDP"
+			s.SnellVersion, s.SnellObfs, s.SnellObfsHost, s.MieruTransport = 5, "http", "www.bing.com", ""
 			if err := r.SaveLandingServer(s, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -125,7 +126,7 @@ func TestSharedExtraProtocolsLifecycle(t *testing.T) {
 			if o := LandingNodeOpts(snell); o.Version != 5 || o.Obfs != "http" || o.ObfsHost != "www.bing.com" {
 				t.Fatalf("snell opts %+v", o)
 			}
-			if o := LandingNodeOpts(mieru); o.Transport != "UDP" {
+			if o := LandingNodeOpts(mieru); o.Transport != "TCP" || !strings.Contains(mieru.ProtocolOpts, `"transport":"TCP"`) {
 				t.Fatalf("mieru opts %+v", o)
 			}
 			// Desired carries exactly one contract object per node.
@@ -161,7 +162,7 @@ func TestSharedExtraProtocolsLifecycle(t *testing.T) {
 			}
 			links, _ = r.LandingNodeLinks(*mieru)
 			u, err := url.Parse(links[0].URL)
-			if err != nil || u.Scheme != "mierus" || u.User.Username() != mieru.Username || u.Query().Get("protocol") != "UDP" || u.Query().Get("port") != "30005" || u.Query().Get("profile") != "我的 Mieru" {
+			if err != nil || u.Scheme != "mierus" || u.User.Username() != mieru.Username || u.Query().Get("protocol") != "TCP" || u.Query().Get("port") != "30005" || u.Query().Get("profile") != "我的 Mieru" {
 				t.Fatalf("mieru link %q %v", links[0].URL, err)
 			}
 			// Forward ports on the same machine (node 34) avoid the shared landing ports.
@@ -216,6 +217,7 @@ func TestExtraProtocolValidation(t *testing.T) {
 		"snell v6":                func(x *model.LandingServer) { x.Protocols = `["snell"]`; x.SnellVersion = 6 },
 		"anytls sni is an ip":     func(x *model.LandingServer) { x.Protocols = `["anytls"]`; x.AnyTLSServerName = "1.2.3.4" },
 		"mieru quic":              func(x *model.LandingServer) { x.Protocols = `["mieru"]`; x.MieruTransport = "QUIC" },
+		"mieru udp":               func(x *model.LandingServer) { x.Protocols = `["mieru"]`; x.MieruTransport = "UDP" },
 		"unknown protocol":        func(x *model.LandingServer) { x.Protocols = `["hysteria2"]` },
 	} {
 		x := base
@@ -353,5 +355,34 @@ func TestExtraLandingURLEscapesUserinfo(t *testing.T) {
 	plain := model.LandingNode{Protocol: landingcustom.ProtocolAnyTLS, Name: "n", Password: "Abc123xyz"}
 	if got := extraLandingURL(plain, "1.2.3.4", 1); !strings.HasPrefix(got, "anytls://Abc123xyz@1.2.3.4:1/") {
 		t.Fatalf("alphanumeric link changed: %s", got)
+	}
+}
+
+// Plan 439: Mieru is TCP only. A row stored before (server default or node
+// options "UDP") reads as TCP everywhere a client config is built.
+func TestMieruLegacyUDPReadsTCP(t *testing.T) {
+	s := &model.LandingServer{MieruTransport: "UDP"}
+	normalizeLandingProtocolDefaults(s)
+	if s.MieruTransport != MieruTransportTCP {
+		t.Fatalf("server default %q", s.MieruTransport)
+	}
+	if err := validateMieruTransportInput(" udp "); err == nil || err.Error() != "Mieru 只支持 TCP" {
+		t.Fatalf("udp input: %v", err)
+	}
+	for _, in := range []string{"", "tcp", " TCP "} {
+		if err := validateMieruTransportInput(in); err != nil {
+			t.Fatalf("%q refused: %v", in, err)
+		}
+	}
+	n := model.LandingNode{Name: "m", Protocol: landingcustom.ProtocolMieru, Username: "abcd1234", Password: "pw", ProtocolOpts: `{"transport":"UDP"}`}
+	if o := LandingNodeOpts(&n); o.Transport != MieruTransportTCP {
+		t.Fatalf("node opts %+v", o)
+	}
+	if u := extraLandingURL(n, "203.0.113.9", 30000); !strings.Contains(u, "protocol=TCP") || strings.Contains(u, "UDP") {
+		t.Fatalf("link %s", u)
+	}
+	clash, _, _ := LandingClientConfigs(n, "203.0.113.9", 30000, true)
+	if !strings.Contains(clash, "transport: TCP") || strings.Contains(clash, "UDP") {
+		t.Fatalf("clash %s", clash)
 	}
 }

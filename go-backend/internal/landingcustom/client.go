@@ -322,7 +322,8 @@ type ProtocolCaps struct {
 // ProtocolCap: UDP = UDP relay of that protocol works on the share's Core
 // (client configs enable UDP only then). Versions / Obfs (Snell) and
 // Transports (Mieru) restrict the per-node options; empty = contract default
-// (Snell versions 4 and 5, obfs none/http/tls; Mieru TCP and UDP).
+// (Snell versions 4 and 5, obfs none/http/tls; Mieru TCP and UDP). FLVX
+// itself uses Mieru over TCP only (plan 439): a share must allow TCP.
 type ProtocolCap struct {
 	UDP        bool     `json:"udp"`
 	Versions   []int    `json:"versions,omitempty"`
@@ -633,7 +634,8 @@ type Snell struct {
 	ObfsHost string `json:"obfs_host"`
 }
 
-// Mieru: one inbound serves TCP and UDP underlay clients on the same port.
+// Mieru: one inbound on the port (the contract's Core also answers UDP
+// underlay clients there); FLVX hands out TCP client configs only (plan 439).
 type Mieru struct {
 	Username string `json:"username"`
 	Password string `json:"password"`

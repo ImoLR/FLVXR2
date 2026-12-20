@@ -75,7 +75,14 @@ func TestLandingExtraProtocolsHandlers(t *testing.T) {
 		}
 		return out
 	}
-	if out := protocolsCall(t, e.h, 1, 0, "/api/v1/landing/server/save", body(map[string]any{"snellVersion": 5, "snellObfs": "tls", "snellObfsHost": "www.bing.com", "mieruTransport": "UDP", "anytlsServerName": "cdn.example.com"})); out.Code != 0 {
+	// Plan 439: Mieru is TCP only — an explicit UDP is refused, nothing saved.
+	if out := protocolsCall(t, e.h, 1, 0, "/api/v1/landing/server/save", body(map[string]any{"snellVersion": 5, "mieruTransport": "UDP"})); out.Code == 0 || !strings.Contains(out.Msg, "Mieru 只支持 TCP") {
+		t.Fatalf("mieru udp save: %+v", out)
+	}
+	if saved, _ := e.r.GetLandingServer(s.ID); saved.SnellVersion == 5 {
+		t.Fatalf("refused save changed the server: %+v", saved)
+	}
+	if out := protocolsCall(t, e.h, 1, 0, "/api/v1/landing/server/save", body(map[string]any{"snellVersion": 5, "snellObfs": "tls", "snellObfsHost": "www.bing.com", "mieruTransport": "TCP", "anytlsServerName": "cdn.example.com"})); out.Code != 0 {
 		t.Fatalf("save: %+v", out)
 	}
 	// Legacy save keeps the defaults.
@@ -83,7 +90,7 @@ func TestLandingExtraProtocolsHandlers(t *testing.T) {
 		t.Fatalf("legacy save: %+v", out)
 	}
 	saved, _ := e.r.GetLandingServer(s.ID)
-	if saved.SnellVersion != 5 || saved.SnellObfs != "tls" || saved.SnellObfsHost != "www.bing.com" || saved.MieruTransport != "UDP" || saved.AnyTLSServerName != "cdn.example.com" {
+	if saved.SnellVersion != 5 || saved.SnellObfs != "tls" || saved.SnellObfsHost != "www.bing.com" || saved.MieruTransport != "TCP" || saved.AnyTLSServerName != "cdn.example.com" {
 		t.Fatalf("legacy save reset defaults: %+v", saved)
 	}
 	// Admin server list: caps without the busy-port list, mode passed through.

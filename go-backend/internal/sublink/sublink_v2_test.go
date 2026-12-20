@@ -45,7 +45,7 @@ func matrixNodes(t *testing.T) ([]string, map[string]Node) {
 		{"anytls", Node{Extra: &Extra{Type: "anytls", Server: "anytls.example.com", Port: 8443, Password: "p@ss:w/rd", SNI: "anytls.example.com", CertSHA256: strings.Repeat("ab", 32), UDP: true}}},
 		{"snell", Node{Extra: &Extra{Type: "snell", Server: "203.0.113.30", Port: 9000, Password: "snellpsk", Version: 4, Obfs: "http", ObfsHost: "bing.com", UDP: true}}},
 		{"snell-tls-obfs", Node{Extra: &Extra{Type: "snell", Server: "203.0.113.31", Port: 9001, Password: "snellpsk", Version: 5, Obfs: "tls", ObfsHost: "bing.com"}}},
-		{"mieru", Node{Extra: &Extra{Type: "mieru", Server: "203.0.113.32", Port: 9100, Username: "u", Password: "pw", Transport: "TCP"}}},
+		{"mieru", Node{Extra: &Extra{Type: "mieru", Server: "203.0.113.32", Port: 9100, Username: "u", Password: "pw"}}},
 	}
 	keys := make([]string, 0, len(rows))
 	m := map[string]Node{}

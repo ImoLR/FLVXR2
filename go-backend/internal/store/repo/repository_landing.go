@@ -260,6 +260,9 @@ func validateLandingServer(s *model.LandingServer, keep map[string]bool) error {
 			return errors.New("该协议暂不支持自有落地")
 		}
 	}
+	if err := validateMieruTransportInput(s.MieruTransport); err != nil {
+		return err
+	}
 	if err := validateLandingProtocolDefaults(s); err != nil {
 		return err
 	}

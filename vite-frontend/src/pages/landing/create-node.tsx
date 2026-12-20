@@ -6,10 +6,8 @@ import {
   LandingNode,
   LandingProtocol,
   LandingServer,
-  MIERU_UDP_HINT,
   createLandingNode,
   isLandingExtraProtocol,
-  isMieruUdp,
   landingCreatableProtocols,
   landingFeatureBlockedReason,
   landingProtocolLabel,
@@ -345,14 +343,8 @@ export function CreateLandingNodeDialog({
                   version: server.snellVersion,
                   obfs: server.snellObfs,
                   obfsHost: server.snellObfsHost,
-                  transport: server.mieruTransport,
                 })}
               </p>
-              {isMieruUdp(protocol, server.mieruTransport) && (
-                <p className="font-medium text-warning-600 dark:text-warning-400">
-                  {MIERU_UDP_HINT}
-                </p>
-              )}
               {server.source === "shared" &&
                 !sharedProtocolCap(server, protocol)?.udp && (
                   <p>

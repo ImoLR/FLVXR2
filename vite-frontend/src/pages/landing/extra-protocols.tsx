@@ -1,8 +1,6 @@
 import {
   LANDING_EXTRA_PROTOCOLS,
   LandingServer,
-  MIERU_UDP_HINT,
-  isMieruUdp,
   landingProtocolLabel,
   nativeExtraUnavailableReason,
   sharedProtocolCap,
@@ -55,14 +53,9 @@ export function ExtraProtocolSettings({
 
   if (!extras.length) return null;
   const snell = sharedProtocolCap(server, "snell");
-  const mieru = sharedProtocolCap(server, "mieru");
   const versions = snell?.versions?.length ? snell.versions : [4, 5];
   const obfsModes = snell?.obfs?.length ? snell.obfs : ["none", "http", "tls"];
-  const transports = mieru?.transports?.length
-    ? mieru.transports
-    : ["TCP", "UDP"];
   const obfs = form.snellObfs || "none";
-  const mieruUdp = isMieruUdp("mieru", form.mieruTransport);
 
   return (
     <div className="space-y-3 rounded-lg border border-divider p-3">
@@ -181,29 +174,11 @@ export function ExtraProtocolSettings({
           onChange={(event) => set("snellObfsHost", event.target.value.trim())}
         />
       )}
+      {/* Plan 439: Mieru is TCP only — a read-only line, no transport choice. */}
       {form.protocols.includes("mieru") && (
-        <div className="space-y-2">
-          <Select
-            description={`服务端同一端口同时支持 TCP 与 UDP；这里决定客户端配置默认用哪种${
-              mieruUdp ? "" : `。${MIERU_UDP_HINT}`
-            }`}
-            label="Mieru 客户端传输"
-            selectedKeys={[form.mieruTransport || "TCP"]}
-            variant="bordered"
-            onSelectionChange={(keys) =>
-              set("mieruTransport", String(Array.from(keys)[0] || "TCP"))
-            }
-          >
-            {transports.map((transport) => (
-              <SelectItem key={transport}>{transport}</SelectItem>
-            ))}
-          </Select>
-          {mieruUdp && (
-            <p className="rounded-lg bg-warning-50 p-2 text-xs text-warning dark:bg-warning-500/10">
-              {MIERU_UDP_HINT}。
-            </p>
-          )}
-        </div>
+        <p className="text-sm" data-mieru-transport="TCP">
+          Mieru 客户端传输：TCP
+        </p>
       )}
       <p className="text-xs text-default-500">
         以上参数只用于之后新建的节点；已有节点保持创建时的配置。

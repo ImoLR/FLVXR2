@@ -57,7 +57,7 @@ func sampleNodes(t *testing.T) []Node {
 		{Name: "东京 AnyTLS", Extra: &Extra{Type: "anytls", Server: "anytls.example.com", Port: 8443, Password: "p@ss:w/rd", SNI: "anytls.example.com", CertSHA256: strings.Repeat("ab", 32), CertPEM: selfSigned(t), UDP: true},
 			URI: "anytls://p%40ss%3Aw%2Frd@anytls.example.com:8443/?insecure=1&sni=anytls.example.com#x"},
 		{Name: "大阪 Snell", Extra: &Extra{Type: "snell", Server: "203.0.113.30", Port: 9000, Password: "snellpsk", Version: 4, Obfs: "http", ObfsHost: "bing.com", UDP: true}},
-		{Name: "首尔 Mieru", Extra: &Extra{Type: "mieru", Server: "203.0.113.31", Port: 9100, Username: "u", Password: "pw", Transport: "TCP"},
+		{Name: "首尔 Mieru", Extra: &Extra{Type: "mieru", Server: "203.0.113.31", Port: 9100, Username: "u", Password: "pw"},
 			URI: "mierus://u:pw@203.0.113.31?multiplexing=MULTIPLEXING_LOW&port=9100&profile=x&protocol=TCP#x"},
 		{Name: "🇭🇰 香港 01 · IPLC", Up: mustParse(t, "trojan://secret@hk1.provider.example:443?sni=hk1.provider.example&type=grpc&serviceName=gun#a")},
 		{Name: "🇯🇵 日本 02 · 大阪", Up: mustParse(t, "vmess://"+base64.StdEncoding.EncodeToString([]byte(`{"v":"2","ps":"jp","add":"jp2.provider.example","port":"443","id":"b831381d-6324-4d53-ad4f-8cda48b30811","aid":"0","scy":"auto","net":"ws","type":"none","host":"jp2.provider.example","path":"/ray","tls":"tls","sni":"jp2.provider.example"}`)))},

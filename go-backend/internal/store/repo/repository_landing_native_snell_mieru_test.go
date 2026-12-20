@@ -45,7 +45,12 @@ func TestNativeSnellMieruLanding(t *testing.T) {
 			if err := r.db.Model(&model.Node{}).Where("id = 601").Update("landing_mieru", LandingMieruVersion).Error; err != nil {
 				t.Fatal(err)
 			}
+			// Plan 439: Mieru is TCP only — an explicit UDP is refused.
 			x.SnellVersion, x.SnellObfs, x.SnellObfsHost, x.MieruTransport = 4, "tls", "WWW.Bing.com", "udp"
+			if err := r.SaveLandingServer(&x, []int64{701}); err == nil || !strings.Contains(err.Error(), "Mieru 只支持 TCP") {
+				t.Fatalf("Mieru UDP saved: %v", err)
+			}
+			x.MieruTransport = "tcp"
 			if err := r.SaveLandingServer(&x, []int64{701}); err != nil {
 				t.Fatal(err)
 			}
@@ -56,7 +61,7 @@ func TestNativeSnellMieruLanding(t *testing.T) {
 				t.Fatal("IP obfs host saved")
 			}
 			srv := reloadServer(t, r, s.ID)
-			if srv.SnellObfsHost != "www.bing.com" || srv.MieruTransport != "UDP" {
+			if srv.SnellObfsHost != "www.bing.com" || srv.MieruTransport != "TCP" {
 				t.Fatalf("defaults not normalized: %q %q", srv.SnellObfsHost, srv.MieruTransport)
 			}
 			sn, err := r.CreateLandingNode(501, s.ID, "我的 Snell", landingcustom.ProtocolSnell, false)
@@ -76,7 +81,7 @@ func TestNativeSnellMieruLanding(t *testing.T) {
 			if o := LandingNodeOpts(sn); o.Version != 4 || o.Obfs != "tls" || o.ObfsHost != "www.bing.com" {
 				t.Fatalf("snell opts %+v", o)
 			}
-			if o := LandingNodeOpts(mi); o.Transport != "UDP" {
+			if o := LandingNodeOpts(mi); o.Transport != "TCP" {
 				t.Fatalf("mieru opts %+v", o)
 			}
 			// Agent objects.
@@ -119,10 +124,10 @@ func TestNativeSnellMieruLanding(t *testing.T) {
 				t.Fatal(links, err)
 			}
 			u, err := url.Parse(links[0].URL)
-			if err != nil || u.Scheme != "mierus" || u.User.Username() != mi.Username || u.Query().Get("protocol") != "UDP" || u.Query().Get("port") != idString(int64(mi.Port)) {
+			if err != nil || u.Scheme != "mierus" || u.User.Username() != mi.Username || u.Query().Get("protocol") != "TCP" || u.Query().Get("port") != idString(int64(mi.Port)) {
 				t.Fatalf("mieru link %q %v", links[0].URL, err)
 			}
-			if !strings.Contains(links[0].Clash, "type: mieru") || !strings.Contains(links[0].Clash, "transport: UDP") {
+			if !strings.Contains(links[0].Clash, "type: mieru") || !strings.Contains(links[0].Clash, "transport: TCP") {
 				t.Fatalf("mieru clash %s", links[0].Clash)
 			}
 			links, err = r.LandingNodeLinks(*sn)
@@ -137,8 +142,9 @@ func TestNativeSnellMieruLanding(t *testing.T) {
 			httpSnell.ProtocolOpts = `{"version":5,"obfs":"http","obfsHost":"www.bing.com"}`
 			noneSnell := *sn
 			noneSnell.ProtocolOpts = `{"version":4,"obfs":"none"}`
+			// Plan 439: an old row with UDP options renders as TCP too.
 			tcpMieru := *mi
-			tcpMieru.ProtocolOpts = `{"transport":"TCP"}`
+			tcpMieru.ProtocolOpts = `{"transport":"UDP"}`
 			hosts := []string{"203.0.113.1", "2001:db8::1", "dmit-t1.example.com"}
 			var native, share []sublink.Node
 			for _, n := range []model.LandingNode{*sn, httpSnell, noneSnell, *mi, tcpMieru} {

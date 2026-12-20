@@ -161,8 +161,8 @@ func validateSharedLandingSettings(s *model.LandingServer, keep map[string]bool)
 		if p == landingcustom.ProtocolSnell && (!cp.AllowsSnellVersion(s.SnellVersion) || !cp.AllowsObfs(s.SnellObfs)) {
 			return errors.New("妙妙屋端不支持所选的 Snell 版本或混淆方式")
 		}
-		if p == landingcustom.ProtocolMieru && !cp.AllowsTransport(s.MieruTransport) {
-			return errors.New("妙妙屋端不支持所选的 Mieru 传输方式")
+		if p == landingcustom.ProtocolMieru && !cp.AllowsTransport(MieruTransportTCP) {
+			return errors.New("妙妙屋端不支持 Mieru TCP 传输")
 		}
 	}
 	if s.MaxNodesPerUser > c.PortMax-c.PortMin+1 || s.MaxNodesPerUser > 1000 {

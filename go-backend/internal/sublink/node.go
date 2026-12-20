@@ -98,7 +98,6 @@ type Extra struct {
 	Version    int    // Snell
 	Obfs       string // Snell: http | tls
 	ObfsHost   string
-	Transport  string // Mieru: TCP | UDP
 	UDP        bool
 }
 

@@ -689,7 +689,7 @@ def p1_extra_protocols(ctx):
     msg = api.expect_error("landing/server/save", server_payload(api.server(ctx.shared), protocols=["ss2022", "anytls"]))
     expect(r, "a share without protocol_caps refuses enabling AnyTLS", "Helper 需升级" in msg, msg)
     v = api.call("landing/server/save", server_payload(v, protocols=["ss2022", "vless_reality_vision", "anytls", "snell", "mieru"], maxNodesPerUser=10, status="active",
-                                                       snellVersion=5, snellObfs="http", snellObfsHost="www.bing.com", mieruTransport="UDP"))
+                                                       snellVersion=5, snellObfs="http", snellObfsHost="www.bing.com", mieruTransport="TCP"))
     who = make_user(ctx, "p1user")
     landing_user(ctx, who.uid, 10, [v["id"]])
     made = {p: create_node(ctx, who, v["id"], p, "p1 " + p) for p in ("anytls", "snell", "mieru")}
@@ -708,10 +708,10 @@ def p1_extra_protocols(ctx):
     la = api.links(made["anytls"]["id"], who)[0]
     ls = api.links(made["snell"]["id"], who)[0]
     lm = api.links(made["mieru"]["id"], who)[0]
-    expect(r, "links: anytls:// (insecure=1) + pinned Clash, Snell = Surge + Clash (udp false per caps), mierus:// UDP",
+    expect(r, "links: anytls:// (insecure=1) + pinned Clash, Snell = Surge + Clash (udp false per caps), mierus:// TCP (plan 439: Mieru TCP only)",
            la["url"].startswith(f"anytls://") and "insecure=1" in la["url"] and "fingerprint:" in la.get("clash", "")
            and ls["url"] == "" and "version=5, obfs=http, obfs-host=www.bing.com" in ls.get("surge", "") and "udp: false" in ls.get("clash", "")
-           and lm["url"].startswith("mierus://") and "protocol=UDP" in lm["url"] and "transport: UDP" in lm.get("clash", ""), {"anytls": la["url"][:50], "mieru": lm["url"][:60]})
+           and lm["url"].startswith("mierus://") and "protocol=TCP" in lm["url"] and "transport: TCP" in lm.get("clash", ""), {"anytls": la["url"][:50], "mieru": lm["url"][:60]})
     fake(ctx, "share", {"id": 7003, "protocol_caps": None})
     sync(ctx)
     time.sleep(1)
