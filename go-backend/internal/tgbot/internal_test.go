@@ -88,8 +88,8 @@ func TestNextDailyMissedSameDay(t *testing.T) {
 	}
 }
 
-// Plan 442: mainButtons rows 1 / 2 / 1; without a usable Mini App URL the
-// fallback stays 「📱 打开面板」 + 📎 订阅.
+// Plan 442 r2: mainButtons rows 1 / 2 / 2; without a usable Mini App URL the
+// fallback is 「📱 打开面板」 / 📎 订阅 · 💬 联系管理员.
 func TestMainButtonsLayout(t *testing.T) {
 	m := &Manager{webapp: WebApp{Enabled: true, URL: "https://panel.example.com/?tgapp=1"}}
 	rows := m.mainButtons()
@@ -114,16 +114,16 @@ func TestMainButtonsLayout(t *testing.T) {
 	}
 	want := "[📊 流量与订阅→https://panel.example.com/tg?tgapp=1]" +
 		"[🛰 线路状态→https://panel.example.com/tg/lines?tgapp=1|📎 订阅#tgp:sub]" +
-		"[📱 完整面板→https://panel.example.com/dashboard?tgapp=1]"
+		"[📱 完整面板→https://panel.example.com/dashboard?tgapp=1|💬 联系管理员#tgp:contact]"
 	if got := shape(rows); got != want {
 		t.Fatalf("rows\n got %s\nwant %s", got, want)
 	}
 	m.webapp.URL = "not a url"
-	if got := shape(m.mainButtons()); got != "[📱 打开面板→not a url][📎 订阅#tgp:sub]" {
+	if got := shape(m.mainButtons()); got != "[📱 打开面板→not a url][📎 订阅#tgp:sub|💬 联系管理员#tgp:contact]" {
 		t.Fatalf("fallback %s", got)
 	}
 	m.webapp.URL = ""
-	if got := shape(m.mainButtons()); got != "[📎 订阅#tgp:sub]" {
+	if got := shape(m.mainButtons()); got != "[📎 订阅#tgp:sub|💬 联系管理员#tgp:contact]" {
 		t.Fatalf("no url %s", got)
 	}
 }

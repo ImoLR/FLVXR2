@@ -48,3 +48,32 @@ branch `feature/3.0.27-442-tg-start-buttons`; the fork number is picked at relea
   real tgPanel adapter (copy deleted). Real: imolr, imolr + usb2 (owner TG), usb2
   welcome, @sure 流量已用完, test-ns-fx 已停用. 概念: ns-summer-ovo 已过期 (prod has
   no expired user; exp moved on the copy), 4 accounts on one TG.
+
+## 第二轮 · 联系管理员 (owner 12-20)
+The new short /start no longer told users they can message the admin through
+the bot (plan 417 relay). Owner: 「可以直接加一个这个说明比较好一点」.
+- New callback button 「💬 联系管理员」 (`tgp:contact`, own private chat only like
+  every tgp:* button). mainButtons rows **1 / 2 / 2**: 📊 流量与订阅 ·
+  🛰 线路状态 + 📎 订阅 · 📱 完整面板 + 💬 联系管理员. Fallback (no usable Mini App
+  URL): 📱 打开面板 · 📎 订阅 + 💬 联系管理员. Shared by /start, the welcome and /me.
+- Tap → spinner stopped + one message (TextContact):
+  `💬 <b>联系管理员</b>` / 直接在这里发消息给我（文字、图片、语音都行），我会转给管理员。 /
+  管理员的回复也会发到这里。 Nothing goes to the admins.
+  - no admin chat other than this one → TextNoAdmin instead (same as a failed relay);
+    a failed chat-list read counts as 「has admins」 (the relay then reports itself).
+  - unbound → toast 「还没有绑定面板账号」, no message (= the other quick buttons);
+    停用 / 过期 accounts are linked → same hint (their messages are relayed too).
+  - the chat is itself an admin chat (prod: the owner's TG is the only one) → toast
+    「你就是管理员：这里发的消息不会转发（用户点这个按钮会看到转发说明）」, no message
+    (an admin chat's messages are never relayed).
+  - repeated taps: noticeAllowed("contact", chat, 10 s) — within 10 s only the
+    spinner is stopped.
+- /help and everything else unchanged.
+
+### Tasks
+- [x] panel.go: ContactButtonText / TextContact / cbContact, mainButtons 1/2/2 + fallback, contactCallback + relayTargets
+- [x] tests: layout 1/2/2 + fallback shape, /start + /me + welcome buttons, contact text, no admin, repeat within 10 s, 停用, unbound, admin chat
+- [x] go vet + go test ./internal/tgbot/... ./internal/http/handler/... (SQLite) — vet 0, tgbot ok, handler ok 284 s
+- [x] screenshots (prod DB copy, deleted afterwards) → top of gallery /tg-start-442/ (owner /start, usb2 tap → hint, owner tap → toast, no-admin, fallback; light + dark, 1×)
+- [ ] commit + push, CI green
+- [ ] RELEASE-LEDGER row 442 note r2 (still 「待发布」), summary runs/tg-start-buttons-442-r2/summary.md. BUILD ONLY.

@@ -285,13 +285,14 @@ func TestMeCommandHTML(t *testing.T) {
 		}
 		return b.WebApp.URL
 	}
-	// Plan 442: rows 1 / 2 / 1 — 📊 流量与订阅 alone, 🛰 线路状态 · 📎 订阅,
-	// 📱 完整面板 alone.
-	if len(btns) != 3 || len(btns[0]) != 1 || len(btns[1]) != 2 || len(btns[2]) != 1 ||
+	// Plan 442 r2: rows 1 / 2 / 2 — 📊 流量与订阅 alone, 🛰 线路状态 · 📎 订阅,
+	// 📱 完整面板 · 💬 联系管理员.
+	if len(btns) != 3 || len(btns[0]) != 1 || len(btns[1]) != 2 || len(btns[2]) != 2 ||
 		btns[0][0].Text != "📊 流量与订阅" || web(btns[0][0]) != "https://panel.example.com/tg?tgapp=1" ||
 		btns[1][0].Text != "🛰 线路状态" || web(btns[1][0]) != "https://panel.example.com/tg/lines?tgapp=1" ||
 		btns[1][1].Text != "📎 订阅" || btns[1][1].Data != "tgp:sub" || btns[1][1].WebApp != nil ||
-		btns[2][0].Text != "📱 完整面板" || web(btns[2][0]) != "https://panel.example.com/dashboard?tgapp=1" {
+		btns[2][0].Text != "📱 完整面板" || web(btns[2][0]) != "https://panel.example.com/dashboard?tgapp=1" ||
+		btns[2][1].Text != "💬 联系管理员" || btns[2][1].Data != "tgp:contact" || btns[2][1].WebApp != nil {
 		t.Fatalf("buttons %+v", btns)
 	}
 	// The quick buttons answer like the commands.
@@ -371,7 +372,7 @@ func TestLongMessageCapped(t *testing.T) {
 }
 
 // Plan 442 through the bot: /start of a bound user = greeting (+ problem
-// lines) + buttons 1 / 2 / 1, no numbers; /me keeps the numbers; a failed
+// lines) + buttons 1 / 2 / 2, no numbers; /me keeps the numbers; a failed
 // Summary read never blocks the greeting or the buttons.
 func TestStartCommandGreeting(t *testing.T) {
 	r := newPanelRig(t)
@@ -393,7 +394,7 @@ func TestStartCommandGreeting(t *testing.T) {
 	if txt := got[0].Str("text"); txt != want || got[0].Str("parse_mode") != "HTML" {
 		t.Fatalf("/start\n got %q\nwant %q", txt, want)
 	}
-	if b := got[0].Buttons(); len(b) != 3 || len(b[0]) != 1 || len(b[1]) != 2 || len(b[2]) != 1 || b[1][1].Data != "tgp:sub" {
+	if b := got[0].Buttons(); len(b) != 3 || len(b[0]) != 1 || len(b[1]) != 2 || len(b[2]) != 2 || b[1][1].Data != "tgp:sub" || b[2][1].Data != "tgp:contact" {
 		t.Fatalf("buttons %+v", b)
 	}
 	// /me: unchanged 2-line numbers per account, same buttons.
@@ -403,7 +404,7 @@ func TestStartCommandGreeting(t *testing.T) {
 		!strings.Contains(me, "📊 已用 <b>11.00</b> / 10 GB · 🔴 已用完") {
 		t.Fatalf("/me:\n%s", me)
 	}
-	if b := got[1].Buttons(); len(b) != 3 || len(b[0]) != 1 || len(b[1]) != 2 || len(b[2]) != 1 {
+	if b := got[1].Buttons(); len(b) != 3 || len(b[0]) != 1 || len(b[1]) != 2 || len(b[2]) != 2 || b[2][1].Data != "tgp:contact" {
 		t.Fatalf("/me buttons %+v", b)
 	}
 	// One account whose read fails: greeting + buttons all the same.
@@ -416,5 +417,89 @@ func TestStartCommandGreeting(t *testing.T) {
 	got = waitSends(t, r.f, 5202, 1)
 	if txt := got[0].Str("text"); txt != "👋 你好，<b>usb2</b>\n点下面的按钮查看 👇" || len(got[0].Buttons()) != 3 {
 		t.Fatalf("read failure %q %+v", txt, got[0].Buttons())
+	}
+}
+
+// Plan 442 r2: 💬 联系管理员 → one short relay hint in the chat (nothing goes
+// to the admins); no admin chat → TextNoAdmin; repeated taps within 10 s only
+// stop the spinner; unbound → toast only; an admin's own chat → toast only;
+// a 停用 account is linked like any other (its messages are relayed too).
+func TestContactButton(t *testing.T) {
+	r := newPanelRig(t)
+	r.on(t)
+	r.p.addUser(tgbot.Account{UserID: 70, Name: "usb2", RoleID: 1, Status: 1})
+	r.p.addUser(tgbot.Account{UserID: 71, Name: "off", RoleID: 1, Status: 0})
+	r.p.link(5301, 70)
+	r.p.link(5302, 71)
+	answers := func() []string {
+		var out []string
+		for _, c := range r.f.Calls("answerCallbackQuery") {
+			out = append(out, c.Str("text"))
+		}
+		return out
+	}
+	ch, from := priv(5301, "usb_tg")
+	// No admin chat bound: the hint would lie → TextNoAdmin.
+	r.f.PushCallback(ch, from, 1, "x", "tgp:contact")
+	got := waitSends(t, r.f, 5301, 1)
+	if got[0].Str("text") != tgbot.TextNoAdmin || got[0].Str("parse_mode") != "HTML" {
+		t.Fatalf("no admin: %q", got[0].Str("text"))
+	}
+	r.addAdmin(t, 900)
+	r.clk.Set(r.clk.Now().Add(11 * time.Second))
+	r.f.PushCallback(ch, from, 1, "x", "tgp:contact")
+	got = waitSends(t, r.f, 5301, 2)
+	want := "💬 <b>联系管理员</b>\n直接在这里发消息给我（文字、图片、语音都行），我会转给管理员。\n管理员的回复也会发到这里。"
+	if got[1].Str("text") != want || tgbot.TextContact != want || len(got[1].Buttons()) != 0 {
+		t.Fatalf("contact:\n%q", got[1].Str("text"))
+	}
+	checkHTML(t, "contact", want)
+	// Tapped again right away: spinner stopped, no second message.
+	r.f.PushCallback(ch, from, 1, "x", "tgp:contact")
+	settle(t, r.f)
+	if n := len(sends(r.f, 5301)); n != 2 {
+		t.Fatalf("repeat tap sent %d", n)
+	}
+	if a := answers(); len(a) != 3 || a[2] != "" {
+		t.Fatalf("answers %q", a)
+	}
+	// After 10 s it answers again.
+	r.clk.Set(r.clk.Now().Add(11 * time.Second))
+	r.f.PushCallback(ch, from, 1, "x", "tgp:contact")
+	waitSends(t, r.f, 5301, 3)
+	// Nothing went to the admin chat.
+	if n := len(sends(r.f, 900)) + len(r.f.Calls("copyMessage")); n != 0 {
+		t.Fatalf("admin got %d", n)
+	}
+	// 停用 account: same hint.
+	c2, f2 := priv(5302, "off_tg")
+	r.f.PushCallback(c2, f2, 1, "x", "tgp:contact")
+	if g := waitSends(t, r.f, 5302, 1); g[0].Str("text") != want {
+		t.Fatalf("停用: %q", g[0].Str("text"))
+	}
+	// Unbound: toast only, like the other quick buttons.
+	c3, f3 := priv(5303, "")
+	r.f.PushCallback(c3, f3, 1, "x", "tgp:contact")
+	settle(t, r.f)
+	if a := answers(); len(sends(r.f, 5303)) != 0 || a[len(a)-1] != "还没有绑定面板账号" {
+		t.Fatalf("unbound: %q", a)
+	}
+	// The admin's own chat (bound too): its messages are never relayed → toast.
+	r.p.addUser(tgbot.Account{UserID: 72, Name: "owner", RoleID: 0, Status: 1})
+	r.p.link(900, 72)
+	co, fo := priv(900, "owner_tg")
+	r.f.PushCallback(co, fo, 1, "x", "tgp:contact")
+	settle(t, r.f)
+	if a := answers(); len(sends(r.f, 900)) != 0 || a[len(a)-1] != "你就是管理员：这里发的消息不会转发（用户点这个按钮会看到转发说明）" {
+		t.Fatalf("admin chat: %q", a)
+	}
+	// The welcome after a bind carries the same keyboard.
+	r.p.addUser(tgbot.Account{UserID: 73, Name: "fresh", RoleID: 1, Status: 1})
+	code := r.p.addCode(73)
+	c4, f4 := priv(5304, "")
+	r.f.PushMessage(c4, f4, code)
+	g := waitSends(t, r.f, 5304, 1)
+	if b := g[0].Buttons(); !strings.HasPrefix(g[0].Str("text"), "✅ <b>绑定成功</b>") || len(b) != 3 || len(b[2]) != 2 || b[2][1].Text != "💬 联系管理员" || b[2][1].Data != "tgp:contact" {
+		t.Fatalf("welcome buttons %+v", b)
 	}
 }
