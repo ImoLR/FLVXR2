@@ -75,5 +75,5 @@ the bot (plan 417 relay). Owner: 「可以直接加一个这个说明比较好�
 - [x] tests: layout 1/2/2 + fallback shape, /start + /me + welcome buttons, contact text, no admin, repeat within 10 s, 停用, unbound, admin chat
 - [x] go vet + go test ./internal/tgbot/... ./internal/http/handler/... (SQLite) — vet 0, tgbot ok, handler ok 284 s
 - [x] screenshots (prod DB copy, deleted afterwards) → top of gallery /tg-start-442/ (owner /start, usb2 tap → hint, owner tap → toast, no-admin, fallback; light + dark, 1×)
-- [ ] commit + push, CI green
-- [ ] RELEASE-LEDGER row 442 note r2 (still 「待发布」), summary runs/tg-start-buttons-442-r2/summary.md. BUILD ONLY.
+- [x] commit + push, CI green (code 7ef63a8b, CI 50608224565: agent / backend / frontend / PG contract all green; merge with fork.222 clean)
+- [x] RELEASE-LEDGER row 442 note r2 (still 「待发布」), summary runs/tg-start-buttons-442-r2/summary.md. BUILD ONLY.
