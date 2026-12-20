@@ -36,7 +36,7 @@ config key). Memory `no-xray-protocol-patches`: no protocol patch → close the 
 - Panel: no code change; release still swaps the panel (OTA version = panel version).
 
 ## Checklist
-- [ ] Wait for release-fork223-442 to finish; base = fork.223
+- [x] Wait for release-fork223-442 to finish; base = fork.223
 - [x] Agent: port-set derivation (`landing/mieru_udp.go`) + nft apply (`mieru_udp_linux.go`, stub other)
 - [x] Hook into Run tick / Apply / RemoveCore / agent Stop
 - [x] Unit tests: Mieru-only, other protocols excluded, chain copies excluded, shared port skipped,
@@ -44,13 +44,12 @@ config key). Memory `no-xray-protocol-patches`: no protocol patch → close the 
 - [x] nft unit/netns test: table built, set follows changes, empty → table gone
 - [x] Lab (netns): Mieru UDP blocked, Mieru TCP works, SS2022 UDP on the same box works
 - [x] go vet + go test (landing, socket) vs base
-- [ ] Commit, push, CI green
-
-- [ ] Tag next fork (3.0.27-fork.224?), release assets verified
-- [ ] Prod panel backup + swap + health
-- [ ] OTA Dmit T1 (node 34, runs Mieru 168 :30000) + Dmit Lax T1 (node 66, Mieru enabled, no Mieru node) per window rule
-- [ ] Per-node check: nft set = Mieru ports only, other UDP untouched, Mieru TCP node 168 unaffected, before/after table
-- [ ] Memory + ledger updates, plan complete commit
+- [x] Commit, push, CI green
+- [x] Tag 3.0.27-fork.224, release assets verified
+- [x] Prod panel backup + swap + health
+- [x] OTA Dmit T1 (node 34, runs Mieru 168 :30000) + Dmit Lax T1 (node 66, Mieru enabled, no Mieru node) per window rule
+- [x] Per-node check: nft set = Mieru ports only, other UDP untouched, Mieru TCP node 168 unaffected, before/after table
+- [x] Memory + ledger updates, plan complete commit
 
 ## Test results (12-20)
 - Unit (`mieru_udp_test.go`, 8 tests): Mieru-only set (SS2022 / VLESS / Snell / AnyTLS / VLESS-Enc excluded,
@@ -70,3 +69,26 @@ config key). Memory `no-xray-protocol-patches`: no protocol patch → close the 
   socket path limit). Full `./...`: phoneaccess `TestPhoneStreamReachesForwardService` + warmpool
   `TestAgeRetireAndReplace` failed once under full-suite load; both pass 3/3 alone on this branch and 2/2
   on base b69c6061; neither imports landing → load flake, not this change.
+
+## Release (12-20 TW)
+- Code e3e3f3bc, branch head cf8579d4 = maintenance/3.0.27-fork.224-mieru-udp-drop = feature/3.0.27-441-mieru-udp-drop
+  (base fork.223 b69c6061, no merge needed). Tag 3.0.27-fork.224 → cf8579d4.
+- CI Build Check 50611289480 (feature) + 50611498807 (maintenance) green; Build and Push Images 50611501126 green.
+  Release: Latest, not prerelease, 10 assets (same set as fork.223), compose images `flvxr2-svc-*:3.0.27-fork.224`,
+  `PINNED_VERSION="3.0.27-fork.224"` + `REPO="ImoLR/FLVXR2"` in both scripts, gost-amd64 sha256 a3a04245… matches.
+- Prod panel swap 18:23:44–18:23:52 TW (work/deploy-224.sh; panel code identical to fork.223 — needed because OTA
+  version = panel version). Rollback /opt/flvx-svc/rollback/pre-fork224-20261220T102344Z/rollback.sh (→ 223); prune
+  removed pre-fork222 / pre-fork223. Checks: flow/test 200; agents 34/36 before = after (same set); 195/195 subs
+  byte-identical (last_pull restored); 0 panic.
+- OTA (both idle: 0 KB/s in, 0 conns on landing ports; Core version unchanged → only the agent restarts, landing
+  Core keeps running, PIDs unchanged):
+  | node | OTA (TW) | nft after | Core | inbounds | DB sync |
+  |---|---|---|---|---|---|
+  | Dmit Lax T1 (66, no Mieru node) | 18:25:52–18:25:56 | no flvx_mieru_udp table (correct) | pid 735 since 12-06, unchanged | tcp 30000 (VLESS 294) | no error |
+  | Dmit T1 (34, Mieru 168 :30000) | 18:27:39–18:27:44 | `udp dport @ports counter drop`, ports {30000} | pid 1363854 since 11-29, unchanged | tcp 10015/10016/30000, udp *:30000 still bound but dropped | no error |
+- Proof on Dmit T1: 1 UDP datagram aws-hk → :30000 → counter `packets 1 bytes 29 drop`; local UDP DNS
+  127.0.0.1/::1 :53 (dnsmasq, used by the Core) answers; machine-protection udp set unchanged {30000}; no other
+  table touched (list: filter flvx mangle mangle f2b-table flvx_machine_protection flvx_acct + flvx_mieru_udp).
+  Neither host runs an SS2022 / other UDP inbound today. No forwards / tunnels on either host (paused-forward check
+  N/A). Mieru TCP (clot88 「1」, node 168) idle before and after; no probe connections to user inbounds.
+- Agent backups on both hosts: /etc/flvxx/flvxx.pre-fork224 (= fork.214 binary, also flvxx.old).
