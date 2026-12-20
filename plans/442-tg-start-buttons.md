@@ -37,8 +37,8 @@ branch `feature/3.0.27-442-tg-start-buttons`; the fork number is picked at relea
       welcome, summary-failure fallback, button rows 1/2/1, fallback buttons, /me unchanged
 - [x] go vet + go test ./internal/tgbot/... ./internal/http/handler/... (SQLite)
 - [x] screenshots from real text (prod DB copy, deleted afterwards) → gallery /tg-start-442/
-- [ ] commit + push, CI green
-- [ ] RELEASE-LEDGER row 442 「待发布」, summary
+- [x] commit + push, CI green (code ebde64a4, CI 50605804903: agent / backend / frontend / PG contract all green)
+- [x] RELEASE-LEDGER row 442 「待发布」, summary (runs/tg-start-buttons-442/summary.md). BUILD ONLY — release when the owner OKs the shots.
 
 ## Results
 - go vet ./... 0; `go test ./internal/tgbot/...` ok; `go test ./internal/http/handler/...` (SQLite) ok 287 s.
