@@ -371,6 +371,7 @@ func (w *WebSocketReporter) Stop() {
 	w.connMutex.Unlock()
 	// Plan 161: no per-user landing 速率 objects outlive the agent (a rollback
 	// to an older agent must not keep enforcing them); rebuilt at the next start.
+	// Plan 441: the Mieru UDP drop table (inet flvx_mieru_udp) goes with them.
 	if w.nodeID != 36 {
 		landing.Default().ReleaseRates(3 * time.Second)
 	}

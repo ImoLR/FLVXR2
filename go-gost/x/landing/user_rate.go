@@ -350,6 +350,8 @@ func (m *Manager) ReleaseRates(timeout time.Duration) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	defer m.mu.Unlock()
+	// Plan 441: the Mieru UDP drop table goes too (same reason).
+	m.releaseMieruUDPLocked()
 	m.rateMu.Lock()
 	defer m.rateMu.Unlock()
 	m.ratesReleased = true

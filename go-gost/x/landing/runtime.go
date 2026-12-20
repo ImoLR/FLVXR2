@@ -141,6 +141,9 @@ type Manager struct {
 
 	// Plan 227: fastest-IP pins of the guarded Reality dests (own lock).
 	pins *realityPinner
+
+	// Plan 441: kernel drop of UDP to the public Mieru ports (m.mu).
+	mieruUDP mieruUDPState
 }
 
 // InboundPort reports whether an enabled landing inbound (public or a
@@ -206,6 +209,9 @@ func (m *Manager) Run(ctx context.Context) {
 				}
 			}
 		}
+		// Plan 441: before the Core reconcile (only ports matter); without a
+		// desired state the first tick removes what an earlier process left.
+		m.applyMieruUDP()
 		if m.loaded {
 			m.noteResult(m.reconcile(ctx))
 		}
@@ -251,6 +257,7 @@ func (m *Manager) Apply(ctx context.Context, d Desired) (Status, error) {
 	m.loaded = true
 	m.ports.Store(d.publicPorts())
 	m.inbound.Store(d.inboundPorts())
+	m.applyMieruUDP() // plan 441: before the Core rebinds a port
 	err := m.reconcile(ctx)
 	m.noteResult(err)
 	m.applyRates()

@@ -309,5 +309,6 @@ func (m *Manager) resetAfterRemove(ctx context.Context) {
 	m.ports.Store(m.desired.publicPorts())
 	m.inbound.Store(m.desired.inboundPorts())
 	m.pins.sync(ctx, map[pinKey]bool{})
+	m.applyMieruUDP() // plan 441: no Mieru node left → table removed
 	m.applyRates()
 }
