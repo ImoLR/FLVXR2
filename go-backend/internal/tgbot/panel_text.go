@@ -2,10 +2,10 @@ package tgbot
 
 // Plan 419: the bot's user-facing texts in parse_mode=HTML — one icon per
 // line, bold key numbers, 🟢🟡🔴⚪ status, <code> for what to copy. Every
-// dynamic value is escaped here (Esc / EscLine / Code). Round 3: /start, /me
-// and the welcome are SHORT (account + state + 「还有 x 天」 + used / total);
-// the details live on the Mini App pages behind the buttons (📊 流量与订阅 ·
-// 🛰 线路状态 · 📎 订阅 · 📱 完整面板).
+// dynamic value is escaped here (Esc / EscLine / Code). Round 3: /me is SHORT
+// (account + state + 「还有 x 天」 + used / total); plan 442: /start and the
+// welcome are only a greeting (+ problem lines); the details live on the Mini
+// App pages behind the buttons (📊 流量与订阅 · 🛰 线路状态 · 📎 订阅 · 📱 完整面板).
 
 import (
 	"strconv"
@@ -21,15 +21,89 @@ const (
 	longTermDays = 3650
 )
 
-// WelcomeText: after a successful bind (link or typed 授权码). Round 3:
-// 「✅ 绑定成功」 + the short body of the bound accounts; the buttons do the
-// rest (📊 流量与订阅 · 🛰 线路状态 · 📎 订阅 · 📱 完整面板).
-func WelcomeText(body string) string {
-	return "✅ <b>绑定成功</b>\n" + body
+// Plan 442 (owner 12-20): /start and the welcome no longer repeat the numbers
+// (they are on 📊 流量与订阅) — a greeting, one line per account that has a
+// problem, and the buttons. /me keeps the 2-line numbers (MeText).
+const (
+	// GreetHint: the last line, pointing at the buttons.
+	GreetHint = "点下面的按钮查看 👇"
+	// greetNames: accounts named in the greeting; more → 「等 N 个账号」.
+	greetNames = 3
+	// greetNameRunes: a long login name is cut so the line does not wrap badly.
+	greetNameRunes = 20
+	// greetSep: between names — a no-break space before 「·」 so a wrapped
+	// line ends with 「·」 instead of starting with it.
+	greetSep = "\u00a0· "
+)
+
+// WelcomeText: after a successful bind (link or typed 授权码) = 「✅ 绑定成功」
+// + the /start greeting of the bound accounts (the one just bound first).
+func WelcomeText(sums []Summary, now time.Time) string {
+	return "✅ <b>绑定成功</b>\n" + StartText(sums, now)
 }
 
-// StartText: /start of a bound user (round 3: = the short /me body).
-func StartText(body string) string { return body }
+// StartText (plan 442): /start of a bound user —
+//
+//	👋 你好，<b>usb</b> · <b>usb2</b>
+//	🔴 usb2 已过期 <b>3</b> 天      (only accounts with a problem)
+//	点下面的按钮查看 👇
+//
+// More than 3 accounts: the first 3 + 「等 N 个账号」 (N = all). With one
+// account the problem line leaves the name out (it is right above). A Summary
+// whose flow could not be read is passed as Summary{Account: a} (FlowGB 0):
+// 停用 / 过期 still show, 流量已用完 cannot.
+func StartText(sums []Summary, now time.Time) string {
+	var b strings.Builder
+	b.WriteString("👋 你好，")
+	for i, s := range sums {
+		if i == greetNames {
+			b.WriteString(" 等 " + strconv.Itoa(len(sums)) + " 个账号")
+			break
+		}
+		if i > 0 {
+			b.WriteString(greetSep)
+		}
+		b.WriteString(Bold(EscLine(s.Name, greetNameRunes)))
+	}
+	for _, s := range sums {
+		mark, what := problem(s, now)
+		if mark == "" {
+			continue
+		}
+		b.WriteString("\n" + mark + " ")
+		if len(sums) > 1 {
+			b.WriteString(EscLine(s.Name, greetNameRunes) + " ")
+		}
+		b.WriteString(what)
+	}
+	b.WriteString("\n" + GreetHint)
+	return b.String()
+}
+
+// problem: the most severe problem of one account (mark + HTML text), ""
+// when fine — ⚪ 已停用 > 🔴 已过期 <b>3</b> 天 > 🔴 流量已用完. Normal, 快到期,
+// 长期 and 永久 are not problems here (no 🟡 line, owner: keep it minimal).
+func problem(s Summary, now time.Time) (mark, what string) {
+	switch {
+	case s.Status == 0:
+		return "⚪", "已停用"
+	case s.ExpTime > 0 && s.ExpTime <= now.UnixMilli():
+		return "🔴", expiryText(s.ExpTime, now)
+	case usedUp(s):
+		return "🔴", "流量已用完"
+	}
+	return "", ""
+}
+
+// usedUp: a limited quota (< 99999 GB, > 0) fully used — the same rule as
+// /me's 「🔴 已用完」.
+func usedUp(s Summary) bool {
+	if s.FlowGB >= 99999 {
+		return false
+	}
+	total := s.FlowGB * gib
+	return total > 0 && s.UsedBytes >= total
+}
 
 // HelpText: /help of a bound user (round 3: the essentials only).
 func HelpText() string {
@@ -124,7 +198,7 @@ func MeText(s Summary, now time.Time) string {
 		line += "<b>" + gbText(s.UsedBytes) + "</b> · 不限"
 	default:
 		line += "<b>" + gbNum(s.UsedBytes) + "</b> / " + strconv.FormatInt(s.FlowGB, 10) + " GB"
-		if total := s.FlowGB * gib; total > 0 && s.UsedBytes >= total {
+		if usedUp(s) {
 			line += " · 🔴 已用完"
 		}
 	}
