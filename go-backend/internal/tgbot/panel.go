@@ -84,6 +84,7 @@ const (
 	maxCodeTypedLen  = 24 // a plain message longer than this is never a code
 	relayKeep        = 30 * 24 * time.Hour
 	noticeEvery      = 10 * time.Minute // 「请先绑定」 etc. per chat
+	contactEvery     = 10 * time.Second // 💬 联系管理员 hint per chat (plan 442 r2)
 	relayWindow      = 10 * time.Minute
 	relayPerWindow   = 20 // relayed messages per Telegram user and window
 	seenEvery        = 5 * time.Minute
@@ -110,24 +111,27 @@ const (
 	TextSubOff       = "📎 <b>订阅功能已关闭</b>"
 	TextUnbindDone   = "✅ <b>已解除绑定</b>\n以后要用请找管理员重新要授权码。"
 	TextUnbindCancel = "↩️ <b>已取消</b>，绑定不变。"
+	// Plan 442 r2: the 💬 联系管理员 button (nothing goes to the admins).
+	TextContact = "💬 <b>联系管理员</b>\n直接在这里发消息给我（文字、图片、语音都行），我会转给管理员。\n管理员的回复也会发到这里。"
 	// Admin side: a reply to a relayed message that may not go out.
 	TextReplyGone     = "该用户已删除或已解绑，未发送"
 	TextReplyDisabled = "该用户已停用，未发送"
 )
 
 // Inline buttons (plan 419: with icons) and the Mini App paths. The chat
-// menu button keeps MenuText. Round 3: the short /start, /me and welcome end
-// with 📊 流量与订阅 (→ 我的状态) · 🛰 线路状态 (→ the new page) · 📎 订阅
-// (= /sub here) · 📱 完整面板.
+// menu button keeps MenuText. /start, /me and the welcome end with
+// 📊 流量与订阅 (→ 我的状态) · 🛰 线路状态 (→ the new page) · 📎 订阅
+// (= /sub here) · 📱 完整面板 · 💬 联系管理员 (plan 442 r2: rows 1 / 2 / 2).
 const (
-	OpenButtonText   = "📱 打开面板"
-	StatusButtonText = "📊 流量与订阅"
-	LinesButtonText  = "🛰 线路状态"
-	FullButtonText   = "📱 完整面板"
-	SubButtonText    = "📎 订阅"
-	StatusPath       = "/tg"
-	LinesPath        = "/tg/lines"
-	FullPath         = "/dashboard"
+	OpenButtonText    = "📱 打开面板"
+	StatusButtonText  = "📊 流量与订阅"
+	LinesButtonText   = "🛰 线路状态"
+	FullButtonText    = "📱 完整面板"
+	SubButtonText     = "📎 订阅"
+	ContactButtonText = "💬 联系管理员"
+	StatusPath        = "/tg"
+	LinesPath         = "/tg/lines"
+	FullPath          = "/dashboard"
 )
 
 // PrivateCommands is the command menu of private chats while the switch is on.
@@ -150,6 +154,8 @@ const (
 	cbMe     = "tgp:me"
 	cbSub    = "tgp:sub"
 	cbNotify = "tgp:notify"
+	// plan 442 r2: 💬 联系管理员 = how to reach the admin (relay hint).
+	cbContact = "tgp:contact"
 )
 
 func truncRunes(s string, n int) string {
@@ -182,21 +188,28 @@ func (m *Manager) openButton() [][]Button {
 	return [][]Button{{{Text: OpenButtonText, WebApp: &WebAppInfo{URL: u}}}}
 }
 
-// mainButtons (round 3): 「📊 流量与订阅 · 🛰 线路状态」 (Mini App pages)
-// and 「📎 订阅 · 📱 完整面板」 under /start, /me and the welcome. Without a
-// usable Mini App URL: 「📱 打开面板」 + 📎 订阅.
+// mainButtons under /start, /me and the welcome (plan 442 r2: rows 1 / 2 / 2):
+//
+//	[        📊 流量与订阅        ]
+//	[ 🛰 线路状态 ] [ 📎 订阅 ]
+//	[ 📱 完整面板 ] [ 💬 联系管理员 ]
+//
+// 📊 / 🛰 / 📱 open the Mini App pages, 📎 订阅 = /sub here, 💬 = the relay
+// hint. Without a usable Mini App URL: 「📱 打开面板」 / 📎 订阅 · 💬.
 func (m *Manager) mainButtons() [][]Button {
 	m.mu.Lock()
 	w := m.webapp
 	m.mu.Unlock()
 	sub := Button{Text: SubButtonText, Data: cbSub}
+	contact := Button{Text: ContactButtonText, Data: cbContact}
 	st, lines, full := w.PathURL(StatusPath), w.PathURL(LinesPath), w.PathURL(FullPath)
 	if st == "" || lines == "" || full == "" {
-		return append(m.openButton(), []Button{sub})
+		return append(m.openButton(), []Button{sub, contact})
 	}
 	return [][]Button{
-		{{Text: StatusButtonText, WebApp: &WebAppInfo{URL: st}}, {Text: LinesButtonText, WebApp: &WebAppInfo{URL: lines}}},
-		{sub, {Text: FullButtonText, WebApp: &WebAppInfo{URL: full}}},
+		{{Text: StatusButtonText, WebApp: &WebAppInfo{URL: st}}},
+		{{Text: LinesButtonText, WebApp: &WebAppInfo{URL: lines}}, sub},
+		{{Text: FullButtonText, WebApp: &WebAppInfo{URL: full}}, contact},
 	}
 }
 
@@ -476,7 +489,7 @@ func (m *Manager) handlePanelPrivate(ctx context.Context, client *Client, msg Me
 	}
 	switch cmd {
 	case "start":
-		_, _ = m.reply(ctx, client, msg.Chat.ID, StartText(m.shortBody(accs, now)), m.mainButtons())
+		_, _ = m.reply(ctx, client, msg.Chat.ID, StartText(m.greetSummaries(accs, now), now), m.mainButtons())
 	case "me":
 		m.sendMe(ctx, client, msg.Chat.ID, accs, now)
 	case "sub":
@@ -534,7 +547,7 @@ func (m *Manager) bindUser(ctx context.Context, client *Client, msg Message, cod
 			ordered = append(ordered, a)
 		}
 	}
-	_, _ = m.reply(ctx, client, msg.Chat.ID, WelcomeText(m.shortBody(ordered, now)), m.mainButtons())
+	_, _ = m.reply(ctx, client, msg.Chat.ID, WelcomeText(m.greetSummaries(ordered, now), now), m.mainButtons())
 }
 
 // notifyState: 接收通知 of a Telegram user (true = on).
@@ -582,7 +595,25 @@ func notifyButtons(on bool) [][]Button {
 	return [][]Button{{{Text: "🔔 开启通知", Data: cbNotifyOn}}}
 }
 
-// shortBody (round 3): the 2-line block of every linked account.
+// greetSummaries (plan 442): the Summary of every linked account for the
+// /start greeting — the same one read per account /me does. A failed read
+// keeps the account (name, 停用 / 到期 from the link) without flow, so the
+// greeting and the buttons always go out.
+func (m *Manager) greetSummaries(accs []Account, now time.Time) []Summary {
+	p := m.hooks.Panel
+	out := make([]Summary, 0, len(accs))
+	for _, a := range accs {
+		s, err := p.Summary(a.UserID, now)
+		if err != nil {
+			m.noteErr("summary", err)
+			s = Summary{Account: a}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// shortBody (round 3): the 2-line block of every linked account (/me).
 func (m *Manager) shortBody(accs []Account, now time.Time) string {
 	p := m.hooks.Panel
 	blocks := make([]string, 0, len(accs))
@@ -641,6 +672,8 @@ func (m *Manager) handlePanelCallback(ctx context.Context, client *Client, cq Ca
 	}
 	m.clearBlocked(cq.From.ID)
 	switch cq.Data {
+	case cbContact:
+		m.contactCallback(ctx, client, cq)
 	case cbMe, cbSub, cbNotify:
 		// Plan 419 quick buttons: the same answer as the command, as a new
 		// message in this chat.
@@ -691,6 +724,54 @@ func (m *Manager) handlePanelCallback(ctx context.Context, client *Client, cq Ca
 		_ = client.EditHTML(cctx, cq.Message.Chat.ID, cq.Message.MessageID, TextUnbindCancel, nil)
 		_ = client.AnswerCallback(cctx, cq.ID, "")
 	}
+}
+
+// contactCallback (plan 442 r2): 💬 联系管理员 → one short hint in this chat
+// that a message typed here goes to the admins. Unbound → the same toast as
+// the other quick buttons; no admin chat to relay to → TextNoAdmin; the chat
+// is itself an admin chat (its messages are never relayed) → a toast only.
+// Repeated taps within contactEvery only stop the spinner.
+func (m *Manager) contactCallback(ctx context.Context, client *Client, cq CallbackQuery) {
+	cctx, cancel := context.WithTimeout(ctx, 2*m.opt.CallTimeout)
+	defer cancel()
+	accs, err := m.hooks.Panel.Linked(cq.From.ID)
+	if err != nil || len(accs) == 0 {
+		_ = client.AnswerCallback(cctx, cq.ID, "还没有绑定面板账号")
+		return
+	}
+	chat, now := cq.Message.Chat.ID, m.opt.Now()
+	m.mu.Lock()
+	adminChat := m.chats[chat]
+	m.mu.Unlock()
+	if adminChat {
+		_ = client.AnswerCallback(cctx, cq.ID, "你就是管理员：这里发的消息不会转发（用户点这个按钮会看到转发说明）")
+		return
+	}
+	_ = client.AnswerCallback(cctx, cq.ID, "")
+	if !m.noticeAllowed("contact", chat, contactEvery, now) {
+		return
+	}
+	text := TextContact
+	if !m.relayTargets(chat) {
+		text = TextNoAdmin
+	}
+	_, _ = m.reply(ctx, client, chat, text, nil)
+}
+
+// relayTargets: an admin chat other than chat exists (a relay could go out).
+// A failed read counts as yes — the relay itself then tells the user.
+func (m *Manager) relayTargets(chat int64) bool {
+	chats, err := m.store.TGBotListChats()
+	if err != nil {
+		m.noteErr("relay", err)
+		return true
+	}
+	for _, c := range chats {
+		if c.ChatID != chat {
+			return true
+		}
+	}
+	return false
 }
 
 // relayable: message kinds copied to the admins.

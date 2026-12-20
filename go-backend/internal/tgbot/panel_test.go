@@ -184,6 +184,7 @@ type fakePanel struct {
 	bindErrs int
 	taken    int                     // CodeTaken calls
 	sums     map[int64]tgbot.Summary // plan 419: /me data per user (else the default)
+	sumErr   map[int64]error         // plan 442: Summary fails for these users
 }
 
 type fakeCode struct {
@@ -328,6 +329,9 @@ func (p *fakePanel) UnbindTG(tg int64) (int64, error) {
 func (p *fakePanel) Summary(uid int64, now time.Time) (tgbot.Summary, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if err := p.sumErr[uid]; err != nil {
+		return tgbot.Summary{}, err
+	}
 	if s, ok := p.sums[uid]; ok {
 		s.Account = p.users[uid]
 		return s, nil
@@ -605,7 +609,7 @@ func TestUserBindAndCommands(t *testing.T) {
 	// Bind.
 	r.f.PushMessage(chat, from, "/start u_"+code)
 	got = waitSends(t, r.f, 5001, 2)
-	if txt := got[1].Str("text"); !strings.HasPrefix(txt, "✅ <b>绑定成功</b>\n👤 <b>usb</b> · ") || got[1].Str("parse_mode") != "HTML" || webAppButton(got[1]) != "📊 流量与订阅→https://panel.example.com/tg?tgapp=1" {
+	if txt := got[1].Str("text"); txt != "✅ <b>绑定成功</b>\n👋 你好，<b>usb</b>\n点下面的按钮查看 👇" || got[1].Str("parse_mode") != "HTML" || webAppButton(got[1]) != "📊 流量与订阅→https://panel.example.com/tg?tgapp=1" {
 		t.Fatalf("welcome %q button %q", txt, webAppButton(got[1]))
 	}
 	// Reused code + garbage code.
@@ -625,7 +629,7 @@ func TestUserBindAndCommands(t *testing.T) {
 	r.f.PushMessage(chat, from, "/start u_"+code2)
 	got = waitSends(t, r.f, 5001, 5)
 	// The account just bound first, then the other one.
-	if w := got[4].Str("text"); !strings.HasPrefix(w, "✅ <b>绑定成功</b>\n👤 <b>usb2</b> · ") || !strings.Contains(w, "\n\n👤 <b>usb</b> · ") {
+	if w := got[4].Str("text"); w != "✅ <b>绑定成功</b>\n👋 你好，<b>usb2</b>\u00a0· <b>usb</b>\n点下面的按钮查看 👇" {
 		t.Fatalf("second %q", got[4].Str("text"))
 	}
 	// /me: one block per account.

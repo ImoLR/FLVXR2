@@ -136,7 +136,7 @@ func TestTypedCodeFormats(t *testing.T) {
 	for _, c := range cases {
 		got := texts(r.f, c.chat)
 		name := "acc" + string(rune('A'+c.user-21))
-		if len(got) != 1 || !strings.HasPrefix(got[0], "✅ <b>绑定成功</b>\n👤 <b>"+name+"</b> · ") {
+		if len(got) != 1 || !strings.HasPrefix(got[0], "✅ <b>绑定成功</b>\n👋 你好，<b>"+name+"</b>\n点下面的按钮查看 👇") {
 			t.Fatalf("chat %d: %q", c.chat, got)
 		}
 		if accs, _ := r.p.Linked(c.chat); len(accs) != 1 || accs[0].UserID != c.user {
@@ -163,7 +163,7 @@ func TestTypedCodeFormats(t *testing.T) {
 	ch, from := priv(6009, "")
 	r.f.PushMessage(ch, from, code)
 	settle(t, r.f)
-	if got := texts(r.f, 6009); len(got) != 1 || !strings.Contains(got[0], "✅ <b>绑定成功</b>\n👤 <b>grp</b> · ") {
+	if got := texts(r.f, 6009); len(got) != 1 || !strings.Contains(got[0], "✅ <b>绑定成功</b>\n👋 你好，<b>grp</b>") {
 		t.Fatalf("private after group %q", got)
 	}
 
@@ -239,7 +239,7 @@ func TestWrongCodeLimit(t *testing.T) {
 	c2, f2 := priv(6102, "")
 	r.f.PushMessage(c2, f2, other)
 	settle(t, r.f)
-	if g := texts(r.f, 6102); len(g) != 1 || !strings.Contains(g[0], "✅ <b>绑定成功</b>\n👤 <b>other</b> · ") {
+	if g := texts(r.f, 6102); len(g) != 1 || !strings.Contains(g[0], "✅ <b>绑定成功</b>\n👋 你好，<b>other</b>") {
 		t.Fatalf("other chat %q", g)
 	}
 	// 9 minutes later still limited, 10 minutes after the wrong tries it works.
@@ -252,7 +252,7 @@ func TestWrongCodeLimit(t *testing.T) {
 	r.clk.Set(r.clk.Now().Add(61 * time.Second))
 	r.f.PushMessage(ch, from, right)
 	settle(t, r.f)
-	if g := texts(r.f, 6101); len(g) != 8 || !strings.Contains(g[7], "✅ <b>绑定成功</b>\n👤 <b>lim</b> · ") {
+	if g := texts(r.f, 6101); len(g) != 8 || !strings.Contains(g[7], "✅ <b>绑定成功</b>\n👋 你好，<b>lim</b>") {
 		t.Fatalf("after 10 min %q", g)
 	}
 	// Used code again (another chat) and an expired code → 不对或已过期.
@@ -302,7 +302,7 @@ func TestWrongCodeGlobalCap(t *testing.T) {
 	r.clk.Set(r.clk.Now().Add(10 * time.Minute))
 	r.f.PushMessage(ch, from, right)
 	settle(t, r.f)
-	if g := texts(r.f, 6299); len(g) != 2 || !strings.Contains(g[1], "✅ <b>绑定成功</b>\n👤 <b>late</b> · ") {
+	if g := texts(r.f, 6299); len(g) != 2 || !strings.Contains(g[1], "✅ <b>绑定成功</b>\n👋 你好，<b>late</b>") {
 		t.Fatalf("after the window %q", g)
 	}
 }
@@ -335,7 +335,7 @@ func TestAdminChatCodeNextToUserCodes(t *testing.T) {
 	if accs, _ := r.p.Linked(7001); len(accs) != 0 {
 		t.Fatal("admin code treated as a user code")
 	}
-	if g := texts(r.f, 7002); len(g) != 1 || !strings.Contains(g[0], "✅ <b>绑定成功</b>\n👤 <b>typed</b> · ") {
+	if g := texts(r.f, 7002); len(g) != 1 || !strings.Contains(g[0], "✅ <b>绑定成功</b>\n👋 你好，<b>typed</b>") {
 		t.Fatalf("user code %q", g)
 	}
 	if r.m.IsPendingAdminCode(adminCode) {
