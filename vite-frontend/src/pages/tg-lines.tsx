@@ -24,8 +24,11 @@
 // Plan 427 (方案 B): each section card is the muted outer surface
 // (data-tg-section) and every line / node / server is its own inner card
 // with a small gap (the 主页 「服务器流量」 layering) instead of divided rows.
+// Plan 445: `?view=<id>` (admin only) = that user's lines, read-only — the
+// 「正在查看」 banner on top, never a 诊断 button (the answer has diag=false
+// too); same 5 s refresh only while visible.
 
-import type { TgLine, TgLines } from "@/api/tgpanel";
+import type { TgLine, TgLines, TgViewLines } from "@/api/tgpanel";
 import type { CSSProperties } from "react";
 
 import {
@@ -38,8 +41,9 @@ import {
 } from "react";
 import toast from "react-hot-toast";
 import { Route, Satellite, Server, Stethoscope } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
-import { diagnoseTgLine, getTgLines } from "@/api/tgpanel";
+import { diagnoseTgLine, getTgLines, getTgViewLines } from "@/api/tgpanel";
 import {
   TreeGroupChevron,
   TreeGroupFooter,
@@ -56,6 +60,7 @@ import { byOrder, nextOrder, type TgOrder } from "@/components/tg/tg-order";
 import { TgTabBar } from "@/components/tg/tg-tabbar";
 import { TgSectionCard } from "@/components/tg/tg-cards";
 import { INNER_CARD_CLASS, Tag, TitlePill } from "@/components/tg/tg-ui";
+import { TgViewBanner, exitTgView, useTgViewId } from "@/components/tg/tg-view";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import {
@@ -139,6 +144,7 @@ function LineRow({
   now,
   onDiagnose,
   onClear,
+  readOnly = false,
 }: {
   line: TgLine;
   acc: LkAccItem;
@@ -146,7 +152,10 @@ function LineRow({
   now: number;
   onDiagnose: () => void;
   onClear: () => void;
+  /** plan 445: the admin's view — never a 诊断 button */
+  readOnly?: boolean;
 }) {
+  const canDiag = line.diag && !readOnly;
   const shown = diag?.line ?? line;
   const wait = diag?.next ? Math.ceil((diag.next - now) / 1000) : 0;
   const collapsed = !acc.open;
@@ -194,7 +203,7 @@ function LineRow({
             className="pointer-events-none absolute left-[calc(var(--flvx-tree-x)_-_1px)] top-0 h-3.5 w-0.5 bg-[var(--flvx-tree-line)]"
           />
           <ChainVertical className="mt-0" line={shown} running={!!diag?.busy} />
-          {note || line.diag ? (
+          {note || canDiag ? (
             <div className="mt-3 flex items-center gap-2">
               {note ? (
                 <NoteBox
@@ -206,7 +215,7 @@ function LineRow({
               ) : (
                 <span className="flex-1" />
               )}
-              {line.diag ? (
+              {canDiag ? (
                 <Button
                   className="h-9 shrink-0 gap-1 px-3 font-semibold"
                   color="secondary"
@@ -240,7 +249,12 @@ function LineRow({
 }
 
 export default function TgLinesPage() {
+  const navigate = useNavigate();
+  const viewId = useTgViewId();
+  const viewing = viewId !== null;
   const [data, setData] = useState<TgLines | null>(null);
+  // Plan 445: the viewed user (from the view answer).
+  const [viewName, setViewName] = useState("");
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
   const [diag, setDiag] = useState<Record<number, DiagState>>({});
@@ -273,22 +287,30 @@ export default function TgLinesPage() {
     };
   }, []);
 
-  const load = useCallback(async (signal: AbortSignal) => {
-    const res = await getTgLines(signal);
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const res = viewId
+        ? await getTgViewLines(viewId, signal)
+        : await getTgLines(signal);
 
-    if (!mounted.current || signal.aborted) return;
-    if (res.code === 0 && res.data) {
-      const answer = res.data;
+      if (!mounted.current || signal.aborted) return;
+      if (res.code === 0 && res.data) {
+        const answer = res.data;
+        // the row order is kept per account (the viewed user's own key)
+        const who = viewId ? `view:${viewId}` : getSessionName() || "";
 
-      setData(answer);
-      setOrder((prev) => nextOrder(prev, answer, getSessionName() || ""));
-      setError("");
-      setStale(false);
-    } else {
-      setStale(true);
-      setError(res.msg || "读取失败");
-    }
-  }, []);
+        if (viewId) setViewName((answer as TgViewLines).user?.name || "");
+        setData(answer);
+        setOrder((prev) => nextOrder(prev, answer, who));
+        setError("");
+        setStale(false);
+      } else {
+        setStale(true);
+        setError(res.msg || "读取失败");
+      }
+    },
+    [viewId],
+  );
 
   useVisibleRefresh(load, data?.refreshMs || 5000);
 
@@ -324,15 +346,26 @@ export default function TgLinesPage() {
         {error ? (
           <div className="text-center">
             <p className="text-sm text-danger">{error}</p>
-            <Button
-              className="mt-4"
-              color="primary"
-              size="sm"
-              variant="flat"
-              onPress={() => void load(new AbortController().signal)}
-            >
-              重试
-            </Button>
+            <div className="mt-4 flex justify-center gap-2">
+              <Button
+                color="primary"
+                size="sm"
+                variant="flat"
+                onPress={() => void load(new AbortController().signal)}
+              >
+                重试
+              </Button>
+              {viewing ? (
+                <Button
+                  color="danger"
+                  size="sm"
+                  variant="flat"
+                  onPress={() => exitTgView(navigate)}
+                >
+                  退出查看
+                </Button>
+              ) : null}
+            </div>
           </div>
         ) : (
           <Spinner size="lg" />
@@ -346,14 +379,21 @@ export default function TgLinesPage() {
     <div
       data-tg-lines-page
       className="min-h-screen bg-background text-foreground"
+      data-tg-viewing={viewing ? "" : undefined}
     >
+      {viewing ? (
+        <TgViewBanner
+          name={viewName || `#${viewId}`}
+          onExit={() => exitTgView(navigate)}
+        />
+      ) : null}
       <div className="mx-auto max-w-md space-y-3 px-3 pb-28 pt-3">
         <div className="flex items-center gap-2 px-0.5">
           <TitlePill icon={<Satellite />} tone="sky">
             线路状态
           </TitlePill>
           <span className="min-w-0 truncate text-sm font-medium text-default-600">
-            {getSessionName() || ""}
+            {viewing ? viewName : getSessionName() || ""}
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-1">
             {stale ? (
@@ -378,9 +418,12 @@ export default function TgLinesPage() {
           tip={
             <>
               🟢 正常 · 🟡 慢或丢包 · 🔴 不通 · ⚪
-              未知。延迟是面板最近一次测到的数值；点「诊断」会现场测一次（每条线路
-              10 秒一次）。页面打开时每{" "}
-              {Math.round((data.refreshMs || 5000) / 1000)} 秒刷新，切走就停。
+              未知。延迟是面板最近一次测到的数值
+              {viewing
+                ? "（只读查看不提供诊断）"
+                : "；点「诊断」会现场测一次（每条线路 10 秒一次）"}
+              。页面打开时每 {Math.round((data.refreshMs || 5000) / 1000)}{" "}
+              秒刷新，切走就停。
             </>
           }
           title="线路"
@@ -406,6 +449,7 @@ export default function TgLinesPage() {
                   diag={diag[l.id]}
                   line={l}
                   now={now}
+                  readOnly={viewing}
                   onClear={() =>
                     setDiag((d) => ({
                       ...d,

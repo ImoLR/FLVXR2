@@ -58,10 +58,16 @@ func (h *Handler) trafficRanking(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureAdminAccess(w, r) {
 		return
 	}
-	view, err := h.repo.TrafficRanking(time.Now())
+	now := time.Now()
+	view, err := h.repo.TrafficRanking(now)
 	if err != nil {
 		response.WriteJSON(w, response.Err(-2, err.Error()))
 		return
+	}
+	// Plan 445: the row tags (总额 + used-up servers) in the same answer, one
+	// batched read; without them the ranking still shows.
+	if q, err := h.repo.UserQuotaBriefs(view.RankedUserIDs(), now); err == nil {
+		view.Quotas = q
 	}
 	response.WriteJSON(w, response.OK(view))
 }

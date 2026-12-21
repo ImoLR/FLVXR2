@@ -129,6 +129,35 @@ func (h *Handler) tgStatusCoreOf(u *model.User, now time.Time) (tgStatusCore, er
 	return c, nil
 }
 
+// tgStatusViewOf builds 我的状态 of one account (everything but the admin's
+// own 管理 block): the caller's page and the admin's read-only view (plan 445)
+// share it. Reads only. msg != "" = the error to show.
+func (h *Handler) tgStatusViewOf(u *model.User, now time.Time) (tgStatusView, string) {
+	core, err := h.tgStatusCoreOf(u, now)
+	if err != nil {
+		return tgStatusView{}, "读取状态失败"
+	}
+	v := tgStatusView{User: core.User, Traffic: core.Traffic, Forwards: core.Forwards, Landings: core.Landings, Subs: []tgStatusSub{}}
+	if v.SubEnabled = h.subLinkEnabled(); v.SubEnabled {
+		subs, err := h.repo.ListSubscriptions(u.ID)
+		if err != nil {
+			return tgStatusView{}, "读取订阅失败"
+		}
+		for _, s := range subs {
+			v.Subs = append(v.Subs, tgStatusSub{ID: s.ID, Name: s.Name, Token: s.Token, Format: s.Format})
+		}
+	}
+	mgr := h.tgBot()
+	v.TG = tgStatusTG{Enabled: mgr.PanelEnabled(), BotUsername: mgr.BotUsername()}
+	if l, err := h.repo.TGLinkForUser(u.ID); err == nil && l != nil {
+		v.TG.Bound, v.TG.TGUsername, v.TG.TGName = true, l.TGUsername, l.TGName
+		if pref, err := h.repo.TGPrefGet(l.TGUserID); err == nil {
+			v.TG.Notify, v.TG.Blocked = !pref.NotifyOff, pref.BlockedAt > 0
+		}
+	}
+	return v, ""
+}
+
 // tgStatus: POST (or GET) /api/v1/tg/status — the caller's own account.
 func (h *Handler) tgStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost && r.Method != http.MethodGet {
@@ -149,30 +178,10 @@ func (h *Handler) tgStatus(w http.ResponseWriter, r *http.Request) {
 		response.WriteJSON(w, response.Err(401, "无效的token或token已过期"))
 		return
 	}
-	now := time.Now()
-	core, err := h.tgStatusCoreOf(u, now)
-	if err != nil {
-		response.WriteJSON(w, response.Err(-2, "读取状态失败"))
+	v, msg := h.tgStatusViewOf(u, time.Now())
+	if msg != "" {
+		response.WriteJSON(w, response.Err(-2, msg))
 		return
-	}
-	v := tgStatusView{User: core.User, Traffic: core.Traffic, Forwards: core.Forwards, Landings: core.Landings, Subs: []tgStatusSub{}}
-	if v.SubEnabled = h.subLinkEnabled(); v.SubEnabled {
-		subs, err := h.repo.ListSubscriptions(u.ID)
-		if err != nil {
-			response.WriteJSON(w, response.Err(-2, "读取订阅失败"))
-			return
-		}
-		for _, s := range subs {
-			v.Subs = append(v.Subs, tgStatusSub{ID: s.ID, Name: s.Name, Token: s.Token, Format: s.Format})
-		}
-	}
-	mgr := h.tgBot()
-	v.TG = tgStatusTG{Enabled: mgr.PanelEnabled(), BotUsername: mgr.BotUsername()}
-	if l, err := h.repo.TGLinkForUser(u.ID); err == nil && l != nil {
-		v.TG.Bound, v.TG.TGUsername, v.TG.TGName = true, l.TGUsername, l.TGName
-		if pref, err := h.repo.TGPrefGet(l.TGUserID); err == nil {
-			v.TG.Notify, v.TG.Blocked = !pref.NotifyOff, pref.BlockedAt > 0
-		}
 	}
 	if role == 0 {
 		links, err := h.repo.TGListLinks()

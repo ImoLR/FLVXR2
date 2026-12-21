@@ -51,6 +51,7 @@ const {
   adminPayment: AdminPaymentPage,
   tgStatus: TgStatusPage,
   tgLines: TgLinesPage,
+  tgUsers: TgUsersPage,
 } = pages;
 
 // Plan 209 idle prefetch: the login page fetches 主页 (and its chart) while
@@ -409,6 +410,15 @@ function App() {
           </ProtectedRoute>
         }
         path="/tg/lines"
+      />
+      {/* Plan 445: 查看用户 — the admin picks a user to view read-only. */}
+      <Route
+        element={
+          <ProtectedRoute skipLayout={true}>
+            <TgUsersPage />
+          </ProtectedRoute>
+        }
+        path="/tg/users"
       />
     </Routes>
   );

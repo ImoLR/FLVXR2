@@ -66,6 +66,21 @@ export interface TrafficRankingView {
   /** unix ms when the daily statistics started */
   since: number;
   windows: TrafficWindow[];
+  /** Plan 445: user id → 总额 (row tags); absent when unreadable */
+  quotas?: Record<string, UserQuotaBrief>;
+}
+
+/** Plan 445: one user's account total + used-up server quotas (the same
+ *  numbers as his TG 我的状态). */
+export interface UserQuotaBrief {
+  /** 99999 = 不限 */
+  flowGb: number;
+  /** in + out bytes */
+  used: number;
+  /** day of month, 0 = 不归零 */
+  resetDay: number;
+  /** servers shown 已用完 / 流量池已用完 */
+  exhausted?: number;
 }
 
 export interface UserTrafficSplitView {

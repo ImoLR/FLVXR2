@@ -3,13 +3,19 @@ import type {
   TrafficRankingView,
   TrafficWindow,
   TrafficWindowKey,
+  UserQuotaBrief,
   UserTrafficSplitView,
 } from "@/api/traffic-stats";
 
 import { useCallback, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Eye } from "lucide-react";
 
 import { getTrafficRanking, getUserTrafficSplit } from "@/api/traffic-stats";
 import { HelpTip, TipLines } from "@/components/help-tip";
+import { ServersUsedUpTag, TotalQuotaTag } from "@/components/tg/tg-quota";
+import { tgViewPath } from "@/components/tg/tg-view";
+import { UserQuotaBlock } from "@/pages/dashboard/components/user-quota-block";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Card, CardBody, CardHeader } from "@/shadcn-bridge/heroui/card";
 import {
@@ -33,6 +39,11 @@ import {
 // user's per-server split (one more request).
 // Plan 411: the how-to-read notes sit behind one ⓘ after the title (bar and %
 // = share of the window's total, not a quota), not as inline small print.
+// Plan 445 (added, nothing above changed): each user row also shows his 总额
+// (「总额 已用 / 总量」, amber ≥ 80 %, red 已用完) and a red 「N 台服务器已用完」
+// from the same answer (one batched read, `quotas`); desktop = one column at
+// the row end, H5 = its own line under the name. The user dialog adds the
+// 「额度」 block (his TG 我的状态 numbers) and 「查看他的状态页」.
 
 const POLL_MS = 60000;
 const TOP = 10;
@@ -95,11 +106,16 @@ function RankRow({
   item,
   sum,
   onOpen,
+  quotaCol = false,
+  quota,
 }: {
   rank: number;
   item: TrafficRankItem;
   sum: number;
   onOpen?: () => void;
+  /** plan 445: the 用户 list has the 总额 column (desktop alignment) */
+  quotaCol?: boolean;
+  quota?: UserQuotaBrief;
 }) {
   const value = total(item);
   const share = sum > 0 ? (value / sum) * 100 : 0;
@@ -118,6 +134,16 @@ function RankRow({
       {formatBytes(value)}
     </span>
   );
+  // Plan 445: 总额 (+ used-up servers).
+  const tags = quota ? (
+    <span
+      className="flex min-w-0 flex-wrap items-center gap-1"
+      data-rank-quota={item.userId}
+    >
+      <TotalQuotaTag b={quota} />
+      <ServersUsedUpTag b={quota} />
+    </span>
+  ) : null;
   // Desktop: one line (name | bar | amount | share). H5: name + amount, the
   // role pills, then bar + share.
   const content = (
@@ -146,6 +172,7 @@ function RankRow({
           <span className="sm:hidden">{amount}</span>
         </div>
         {pills && <div className="flex sm:hidden">{pills}</div>}
+        {tags && <div className="flex sm:hidden">{tags}</div>}
         <div className="flex min-w-0 items-center gap-3 sm:flex-1">
           <div className="min-w-0 flex-1">
             <Meter
@@ -160,6 +187,9 @@ function RankRow({
           >
             {share.toFixed(1)}%
           </span>
+          {quotaCol && (
+            <span className="hidden w-[16.5rem] shrink-0 sm:flex">{tags}</span>
+          )}
         </div>
       </div>
     </>
@@ -188,14 +218,18 @@ function SplitModal({
   win,
   split,
   loading,
+  userId,
   onClose,
 }: {
   open: boolean;
   win: TrafficWindow | undefined;
   split: UserTrafficSplitView | null;
   loading: boolean;
+  /** plan 445: the opened user (额度 block + 查看他的状态页) */
+  userId: number | null;
   onClose: () => void;
 }) {
+  const navigate = useNavigate();
   const max = split ? Math.max(1, ...split.servers.map(total)) : 1;
 
   return (
@@ -268,8 +302,21 @@ function SplitModal({
               ))}
             </ul>
           )}
+          {open && userId ? <UserQuotaBlock userId={userId} /> : null}
         </ModalBody>
         <ModalFooter>
+          {userId ? (
+            <Button
+              color="secondary"
+              data-rank-view-user={userId}
+              size="sm"
+              startContent={<Eye className="h-4 w-4" />}
+              variant="flat"
+              onPress={() => navigate(tgViewPath(userId))}
+            >
+              查看他的状态页
+            </Button>
+          ) : null}
           <Button color="danger" size="sm" variant="flat" onPress={onClose}>
             关闭
           </Button>
@@ -288,6 +335,7 @@ export default function TrafficRankingCard() {
   const [splitOpen, setSplitOpen] = useState(false);
   const [split, setSplit] = useState<UserTrafficSplitView | null>(null);
   const [splitLoading, setSplitLoading] = useState(false);
+  const [splitUser, setSplitUser] = useState<number | null>(null);
 
   const load = useCallback(() => {
     getTrafficRanking()
@@ -312,6 +360,7 @@ export default function TrafficRankingCard() {
   const openUser = (userId: number) => {
     setSplit(null);
     setSplitLoading(true);
+    setSplitUser(userId);
     setSplitOpen(true);
     getUserTrafficSplit(userId, windowKey)
       .then((res) => {
@@ -352,6 +401,7 @@ export default function TrafficRankingCard() {
                     "条长和百分比 = 该用户（服务器）占本期合计的比例，各行相加 = 100%，不是额度用了多少。",
                     "计费流量，与「已用流量」同口径；按 UTC+8 自然日统计。",
                     "用户列表不含管理员。",
+                    "用户后面的「总额」= 他账号的总流量 已用 / 总量（和他 TG「我的状态」一样），≥ 80% 变黄，用完变红；「N 台服务器已用完」= 他在这些服务器的额度用完了，经过的转发已自动暂停。点一行看明细。",
                     "服务器列表只列入口和落地，含管理员的流量；经入口到落地的流量在两台上各算一次，所以服务器相加可能大于用户合计。",
                   ]}
                 />
@@ -434,6 +484,12 @@ export default function TrafficRankingCard() {
                         : `${it.serverKind}:${it.serverRefId}`
                     }
                     item={it}
+                    quota={
+                      view === "users" && it.userId
+                        ? data?.quotas?.[String(it.userId)]
+                        : undefined
+                    }
+                    quotaCol={view === "users" && !!data?.quotas}
                     rank={i + 1}
                     sum={sum}
                     onOpen={
@@ -464,6 +520,7 @@ export default function TrafficRankingCard() {
         loading={splitLoading}
         open={splitOpen}
         split={split}
+        userId={splitUser}
         win={win}
         onClose={() => setSplitOpen(false)}
       />
