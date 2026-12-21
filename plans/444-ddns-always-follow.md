@@ -64,9 +64,9 @@ Decisions (mine):
 - [x] Tests: ddns fallback matrix; handler (a) incident (b) stale fix + 0 calls (c) alert once / 已恢复 once /
       no re-send after restart (d) offline → no alert (e) DDNS-off skipped
 - [x] Efficiency measurement (~70 records, 100 passes): duration, allocs, goroutines, CF calls, log lines
-- [ ] Gates: go vet, go test ./... SQLite (vs base), PG handler/repo/contract
-- [ ] Commit, push, CI green
-- [ ] Prod-DB-copy dry run (desired vs current_ip for every record; first-pass alerts)
+- [x] Gates: go vet, go test ./... SQLite (vs base), PG handler/repo/contract
+- [x] Commit, push, CI green
+- [x] Prod-DB-copy dry run (desired vs current_ip for every record; first-pass alerts)
 - [ ] Tag 3.0.27-fork.225, CI + images green, release assets verified
 - [ ] Prod backup + panel swap + checks (agents, DDNS rows, dig, subs, logs, 3 passes)
 - [ ] Ledger + memory; plan complete commit; summary.md
@@ -94,6 +94,9 @@ Decisions (mine):
 - go vet ./... 0. SQLite `go test ./...`: 29/30 packages ok; tests/contract fails only
   `TestTelegramNoticeContract` + `TestTelegramPanelContract` ("timeout waiting for bound") — same 2 fail on the base
   ca6733de (fork.224), pre-existing.
+- PG (local 127.0.0.1:15471, `-p 1`): handler ok 521 s, repo ok 725 s, contract 858 s — only the same 2 Telegram
+  contract tests fail (sqlite + postgres subtests), identical on base ca6733de with PG → pre-existing.
+- Branch CI 50771565759 (140cdbf3) green.
 - Prod-DB-copy dry run (12-21 ~17:26 TW, released logic over a copy of the prod DB + the prod node/list session view):
   29 records of 21 DDNS nodes checked, **0 off, 0 would sync, 0 would alert**, 0 offline/wait; every desired address =
   current_ip (马年 A 114.41.82.10 via reported, AAAA via NIC; Tcscloud Seednet + NexKR via panel-seen; Dmit Echo via
