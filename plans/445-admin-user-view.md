@@ -50,7 +50,12 @@ no release, no prod writes, no bot calls. The fork number is picked at release (
       their expected bind greeting is stale since plan 442; CI does not run them)
 - [x] lab on a prod DB copy: batched-query timing, screenshots → gallery /admin-user-view-445/
       (UserQuotaBriefs 26 users median 1.44 ms; TrafficRanking 5.86 ms; 60/60 browser checks)
-- [ ] push branch, CI green, ledger row 445 「待发布」, summary.md
+- [x] push branch, CI green (code e06d0c68, CI 50785688780: agent / backend / frontend / PG contract
+      all green), ledger row 445 「待发布」, summary.md (runs/admin-user-view-445/summary.md)
+
+## Status
+BUILT 12-21, NOT released (owner looks at the gallery first). Panel only, no OTA, no DB change.
+Release: merge on top of fork.225 (plan 444) → next free fork.
 
 ## Decisions on open details
 - Row tags also show a red 「N 台服务器已用完」 (the owner's real case was a per-server quota,
