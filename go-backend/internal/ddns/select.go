@@ -248,6 +248,117 @@ func SelectAddress(recordType, source, prefix string, addrs AgentAddrs, panelIP 
 	return "", false
 }
 
+// Inputs (plan 444) is what the panel knows right now about one node's
+// addresses — memory and the node row only, never a network lookup.
+type Inputs struct {
+	Online     bool       // the agent is connected
+	AddrReport bool       // the agent reports its NIC addresses (handshake capability)
+	HaveAddrs  bool       // this session's NIC report has arrived
+	Addrs      AgentAddrs // that report
+	PanelIP    string     // client IP of the agent's live connection
+	ReportedV4 string     // node.reported_ip_v4 (the agent's own egress check)
+}
+
+// Pick (plan 444) is the address a record should point to.
+type Pick struct {
+	Addr string // "" = no address known
+	// Via: the source that gave Addr — the configured one, or the fallback
+	// used because the configured one had nothing (SourcePanel for the
+	// panel-seen IPv6 of an AAAA record).
+	Via string
+	// Wait: the configured source reads the NIC report and this session's
+	// report has not arrived yet — keep the record as it is (no fallback for
+	// the few seconds after a reconnect).
+	Wait bool
+}
+
+// fallbackA: the dynamic IPv4 sources, in the fixed fallback order.
+var fallbackA = []string{SourcePanel, SourceReported, SourceIface}
+
+// PickAddress (plan 444) picks a record's address: the configured source
+// first; when it yields nothing and the node is online, the other dynamic
+// sources of the same family in a fixed order — A: panel-seen IPv4 → the
+// reported egress IPv4 → the first public IPv4 on a NIC; AAAA: the panel-seen
+// IPv6 when it matches the record's carrier / prefix (any for 自动). 固定 IP
+// never falls back; an offline node uses the configured source only (a
+// stored reported IPv4 must not replace a panel-seen address on a multi-IP
+// box every time it disconnects).
+func PickAddress(recordType, source, prefix string, in Inputs) Pick {
+	if source == SourceStatic {
+		if ip, ok := SelectAddress(recordType, source, prefix, AgentAddrs{}, ""); ok {
+			return Pick{Addr: ip, Via: source}
+		}
+		return Pick{}
+	}
+	addrs := AgentAddrs{}
+	if in.HaveAddrs {
+		addrs = in.Addrs
+	}
+	if recordType == "A" {
+		if ip, ok := pickA(source, addrs, in); ok {
+			return Pick{Addr: ip, Via: source}
+		}
+	} else if ip, ok := SelectAddress(recordType, source, prefix, addrs, ""); ok {
+		return Pick{Addr: ip, Via: source}
+	}
+	if !in.Online {
+		return Pick{}
+	}
+	if NeedsAgentReport(recordType, source) && in.AddrReport && !in.HaveAddrs {
+		return Pick{Wait: true}
+	}
+	if recordType == "A" {
+		for _, fb := range fallbackA {
+			if fb == source {
+				continue
+			}
+			if ip, ok := pickA(fb, addrs, in); ok {
+				return Pick{Addr: ip, Via: fb}
+			}
+		}
+		return Pick{}
+	}
+	if ip, err := netip.ParseAddr(strings.Trim(strings.TrimSpace(in.PanelIP), "[]")); err == nil && PublicIPv6(ip.WithZone("")) {
+		seen := AgentAddrs{V6: []string{ip.WithZone("").String()}}
+		if got, ok := SelectAddress(recordType, source, prefix, seen, ""); ok {
+			return Pick{Addr: got, Via: SourcePanel}
+		}
+	}
+	return Pick{}
+}
+
+func pickA(source string, addrs AgentAddrs, in Inputs) (string, bool) {
+	switch source {
+	case SourcePanel:
+		return publicV4(in.PanelIP)
+	case SourceReported:
+		return publicV4(in.ReportedV4)
+	case SourceIface:
+		if len(addrs.V4) > 0 {
+			return addrs.V4[0], true
+		}
+	}
+	return "", false
+}
+
+func publicV4(raw string) (string, bool) {
+	ip, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil || !PublicIPv4(ip) {
+		return "", false
+	}
+	return ip.Unmap().String(), true
+}
+
+// SameIP compares two addresses canonically (IPv4-mapped = IPv4).
+func SameIP(a, b string) bool {
+	x, err1 := netip.ParseAddr(strings.Trim(strings.TrimSpace(a), "[]"))
+	y, err2 := netip.ParseAddr(strings.Trim(strings.TrimSpace(b), "[]"))
+	if err1 != nil || err2 != nil {
+		return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+	}
+	return x.Unmap() == y.Unmap()
+}
+
 func matchPrefix(prefix string, ip netip.Addr) bool {
 	prefix = strings.ToLower(strings.TrimSpace(prefix))
 	if prefix == "" {
@@ -370,3 +481,7 @@ func Backoff(failures int) time.Duration {
 // DriftCheckEvery is the slow GET-only check of a synced record (someone
 // edited it in the dashboard).
 const DriftCheckEvery = 60 * time.Minute
+
+// ConsistencyEvery (plan 444) is the local check of every record against
+// the addresses the panel knows (no network call unless one is off).
+const ConsistencyEvery = 5 * time.Minute

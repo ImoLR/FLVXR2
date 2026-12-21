@@ -158,6 +158,11 @@ type DDNSNodeState struct {
 	DDNSProviderID int64 `gorm:"column:ddns_provider_id"`
 	// KeepAddress (plan 307): 「保持节点地址」.
 	KeepAddress bool `gorm:"column:ddns_keep_address"`
+	// Plan 444 (5-min consistency pass + TG alert): name, 国内入口不用域名 and
+	// the agent's reported egress IPv4 (a fallback address source).
+	Name         string `gorm:"column:name"`
+	NoDomain     bool   `gorm:"column:no_domain"`
+	ReportedIPV4 string `gorm:"column:reported_ip_v4"`
 }
 
 // ListDDNSNodes returns the DDNS columns of every node with DDNS on.
@@ -166,7 +171,7 @@ func (r *Repository) ListDDNSNodes() ([]DDNSNodeState, error) {
 		return nil, errors.New("repository not initialized")
 	}
 	var out []DDNSNodeState
-	err := r.db.Model(&model.Node{}).Select("id, ddns_enabled, ddns_provider_id, ddns_keep_address").
+	err := r.db.Model(&model.Node{}).Select("id, ddns_enabled, ddns_provider_id, ddns_keep_address, name, no_domain, reported_ip_v4").
 		Where("ddns_enabled = ?", true).Order("id ASC").Scan(&out).Error
 	return out, err
 }

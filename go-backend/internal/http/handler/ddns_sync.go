@@ -162,23 +162,17 @@ func (h *Handler) onNodeAddrs(nodeID int64, report ws.NodeAddrs) {
 
 func (h *Handler) ddnsNodeOnline(nodeID int64) { h.ddnsSyncAsync(nodeID, false) }
 
-// onNodePublicIPReport (plan 307): an agent public-IP report went through
-// the gate — a node whose DDNS record follows 「节点上报的出口 IPv4」 syncs
-// (a no-op without a Cloudflare call when the address is unchanged).
+// onNodePublicIPReport (plan 307, 444): an agent public-IP report went
+// through the gate (≤ 1 a minute per node). The reported egress IPv4 is a
+// source of every dynamic A record (configured or fallback), so the node
+// syncs — in the background: this runs in the WS read loop and must not
+// block. A node without DDNS returns after one node read; nothing changed =
+// no Cloudflare call.
 func (h *Handler) onNodePublicIPReport(nodeID int64) {
-	if h == nil || h.repo == nil {
+	if h == nil || h.repo == nil || nodeID <= 0 {
 		return
 	}
-	records, err := h.repo.GetNodeDDNSRecords(nodeID)
-	if err != nil {
-		return
-	}
-	for _, rec := range records {
-		if rec.Source == ddns.SourceReported {
-			h.ddnsSyncAsync(nodeID, false)
-			return
-		}
-	}
+	h.ddnsSyncAsync(nodeID, false)
 }
 
 func (h *Handler) ddnsNodeOffline(nodeID int64) {
@@ -243,16 +237,15 @@ func (h *Handler) ddnsSyncNode(ctx context.Context, nodeID int64, force bool) {
 		return
 	}
 	client := h.ddnsClient(provider)
-	online, addrReport, clientIP := h.ddnsSession(nodeID)
-	addrs, haveAddrs := m.addrsOf(nodeID)
+	in := h.ddnsInputs(nodeID, node.ReportedIPV4)
 	for _, rec := range records {
-		seenIP := clientIP
-		if rec.Source == ddns.SourceReported {
-			seenIP = node.ReportedIPV4 // plan 307: the agent's own egress report
-		}
-		desired, ok := ddns.SelectAddress(rec.RecordType, rec.Source, rec.SourcePrefix, addrs, seenIP)
+		// Plan 444: the configured source first, then the other dynamic
+		// sources of the family (online only) — never 「noaddr」 while the
+		// panel knows the node's address another way.
+		pick := ddns.PickAddress(rec.RecordType, rec.Source, rec.SourcePrefix, in)
+		desired, ok := pick.Addr, pick.Addr != ""
 		if !ok {
-			if !online {
+			if !in.Online {
 				// Keep the last known state while the node is away; move a
 				// due retry / check forward so the timer does not spin.
 				switch {
@@ -263,16 +256,18 @@ func (h *Handler) ddnsSyncNode(ctx context.Context, nodeID int64, force bool) {
 				}
 				continue
 			}
-			needsAgent := ddns.NeedsAgentReport(rec.RecordType, rec.Source)
-			status, msg := "", ""
-			switch {
-			case needsAgent && !addrReport:
-				status, msg = model.DDNSStatusUpgrade, "需要升级节点后生效（当前节点版本不上报网卡地址）"
-			case needsAgent && haveAddrs, !needsAgent:
-				status, msg = model.DDNSStatusNoAddr, ddnsNoAddrText(rec)
+			if pick.Wait {
+				continue // this session's NIC report is on its way
 			}
-			if status != "" && (rec.Status != status || rec.LastError != msg) {
+			status, msg := model.DDNSStatusNoAddr, ddnsNoAddrText(rec)
+			if ddns.NeedsAgentReport(rec.RecordType, rec.Source) && !in.AddrReport {
+				status, msg = model.DDNSStatusUpgrade, "需要升级节点后生效（当前节点版本不上报网卡地址）"
+			}
+			if rec.Status != status || rec.LastError != msg {
 				_ = h.repo.UpdateDDNSRecordState(rec.ID, map[string]interface{}{"status": status, "last_error": msg})
+				if rec.Status != status {
+					log.Printf("[ddns] node %d %s %s: %s (%s), DNS stays %s", nodeID, rec.RecordType, rec.Domain, status, msg, ddnsIPText(rec.CurrentIP))
+				}
 			}
 			continue
 		}
@@ -303,8 +298,17 @@ func (h *Handler) ddnsSyncNode(ctx context.Context, nodeID int64, force bool) {
 			log.Printf("[ddns] node %d %s: save state: %v", nodeID, rec.Domain, err)
 			continue
 		}
-		if written {
-			log.Printf("[ddns] node %d %s %s -> %s", nodeID, rec.RecordType, rec.Domain, desired)
+		via := ""
+		if pick.Via != rec.Source {
+			via = fmt.Sprintf(" (via %s: %s has no address)", pick.Via, rec.Source)
+		}
+		switch {
+		case written:
+			log.Printf("[ddns] node %d %s %s -> %s%s", nodeID, rec.RecordType, rec.Domain, desired, via)
+		case rec.Status != model.DDNSStatusSynced:
+			// Transition only (noaddr / failed / pending → synced); a drift
+			// check that found the record right logs nothing.
+			log.Printf("[ddns] node %d %s %s synced at %s (was %s)%s", nodeID, rec.RecordType, rec.Domain, desired, rec.Status, via)
 		}
 		rec.CurrentIP = desired
 		switch {
@@ -320,24 +324,60 @@ func (h *Handler) ddnsSyncNode(ctx context.Context, nodeID int64, force bool) {
 	m.wakeUp()
 }
 
+// ddnsNoAddrText (plan 444): what was tried — the configured source first,
+// then the fallbacks of PickAddress — all without an address.
 func ddnsNoAddrText(rec model.NodeDDNSRecord) string {
-	switch rec.Source {
-	case ddns.SourcePanel:
-		return "面板看到的连接不是公网 IPv4（可能经 IPv6 连接面板）"
-	case ddns.SourceIface:
-		return "节点网卡上没有公网 IPv4（NAT 机器请选「面板看到的出口 IPv4」）"
-	case ddns.SourceReported:
-		return "节点还没有上报出口 IPv4（节点在线后会自动上报）"
-	case ddns.SourceCT:
-		return "节点没有电信 240e 开头的 IPv6"
-	case ddns.SourceCU:
-		return "节点没有联通 2408 开头的 IPv6"
-	case ddns.SourceCM:
-		return "节点没有移动 2409 开头的 IPv6"
-	case ddns.SourcePrefix:
-		return "节点没有 " + rec.SourcePrefix + " 开头的 IPv6"
+	if rec.RecordType == "A" {
+		names := map[string]string{
+			ddns.SourcePanel:    "面板看到的连接",
+			ddns.SourceReported: "节点上报的出口 IPv4",
+			ddns.SourceIface:    "节点网卡",
+		}
+		tried := []string{names[rec.Source]}
+		for _, s := range []string{ddns.SourcePanel, ddns.SourceReported, ddns.SourceIface} {
+			if s != rec.Source {
+				tried = append(tried, names[s])
+			}
+		}
+		return "找不到公网 IPv4（已试：" + strings.Join(tried, "、") + "）"
 	}
-	return "节点没有公网 IPv6"
+	what := "公网 IPv6"
+	switch rec.Source {
+	case ddns.SourceCT:
+		what = "电信 240e 开头的 IPv6"
+	case ddns.SourceCU:
+		what = "联通 2408 开头的 IPv6"
+	case ddns.SourceCM:
+		what = "移动 2409 开头的 IPv6"
+	case ddns.SourcePrefix:
+		what = rec.SourcePrefix + " 开头的 IPv6"
+	}
+	return "找不到" + what + "（已试：节点网卡、面板看到的连接）"
+}
+
+// ddnsStoredText: last_error as the repository stores it (≤ 250 runes).
+func ddnsStoredText(s string) string {
+	runes := []rune(s)
+	if len(runes) <= 250 {
+		return s
+	}
+	return string(runes[:249]) + "…"
+}
+
+func ddnsIPText(ip string) string {
+	if strings.TrimSpace(ip) == "" {
+		return "无"
+	}
+	return ip
+}
+
+// ddnsInputs (plan 444): everything the panel knows right now about the
+// node's addresses — WS session + last NIC report (memory) and the stored
+// reported egress IPv4. No network call.
+func (h *Handler) ddnsInputs(nodeID int64, reportedV4 string) ddns.Inputs {
+	online, addrReport, clientIP := h.ddnsSession(nodeID)
+	addrs, haveAddrs := h.ddnsState().addrsOf(nodeID)
+	return ddns.Inputs{Online: online, AddrReport: addrReport, HaveAddrs: haveAddrs, Addrs: addrs, PanelIP: clientIP, ReportedV4: reportedV4}
 }
 
 func (h *Handler) ddnsFail(rec model.NodeDDNSRecord, err error, now time.Time) {
@@ -356,9 +396,12 @@ func (h *Handler) ddnsFail(rec model.NodeDDNSRecord, err error, now time.Time) {
 		"status": model.DDNSStatusFailed, "last_error": msg, "fail_count": fails,
 		"next_retry_at": now.Add(delay).UnixMilli(), "last_check_at": now.UnixMilli(),
 	})
+	// Plan 444: one line when the record turns failed (or the error text
+	// changes), at most one per 10 minutes — a Cloudflare outage logs once
+	// per record, not once per retry.
 	m.mu.Lock()
 	last := m.logAt[rec.ID]
-	due := now.Sub(last) >= 10*time.Minute
+	due := (rec.Status != model.DDNSStatusFailed || rec.LastError != ddnsStoredText(msg)) && now.Sub(last) >= 10*time.Minute
 	if due {
 		m.logAt[rec.ID] = now
 	}
@@ -585,6 +628,9 @@ func (h *Handler) runDDNSLoop(ctx context.Context) {
 	h.noDomainCleanupAll(ctx)
 	timer := time.NewTimer(2 * time.Minute)
 	defer timer.Stop()
+	// Plan 444: the consistency pass runs every ddns.ConsistencyEvery in
+	// this same goroutine (no ticker / goroutine per node or record).
+	nextCheck := m.now().Add(ddns.ConsistencyEvery)
 	for {
 		select {
 		case <-ctx.Done():
@@ -599,19 +645,125 @@ func (h *Handler) runDDNSLoop(ctx context.Context) {
 				}
 			}
 		}
+		if !m.now().Before(nextCheck) {
+			h.ddnsConsistencyPass(ctx)
+			nextCheck = m.now().Add(ddns.ConsistencyEvery)
+		}
 		next := h.ddnsDuePass(ctx)
-		wait := time.Hour
-		if !next.IsZero() {
-			wait = next.Sub(m.now())
-			if wait < 5*time.Second {
-				wait = 5 * time.Second
-			}
-			if wait > time.Hour {
-				wait = time.Hour
-			}
+		if next.IsZero() || nextCheck.Before(next) {
+			next = nextCheck
+		}
+		wait := next.Sub(m.now())
+		if wait < 5*time.Second {
+			wait = 5 * time.Second
+		}
+		if wait > time.Hour {
+			wait = time.Hour
 		}
 		timer.Reset(wait)
 	}
+}
+
+// ddnsCheck (plan 444) is one record of a DDNS node against what the panel
+// knows right now.
+type ddnsCheck struct {
+	Rec      model.NodeDDNSRecord
+	NodeName string
+	In       ddns.Inputs
+	Pick     ddns.Pick
+	// Off: Pick has an address and the record does not hold it.
+	Off bool
+}
+
+// ddnsChecks evaluates every record of the nodes with DDNS on (国内入口不用
+// 域名 nodes excluded): 2 queries + memory, no network call.
+func (h *Handler) ddnsChecks() ([]ddnsCheck, error) {
+	nodes, err := h.repo.ListDDNSNodes()
+	if err != nil {
+		return nil, err
+	}
+	if len(nodes) == 0 {
+		return nil, nil
+	}
+	records, err := h.repo.ListAllDDNSRecords()
+	if err != nil {
+		return nil, err
+	}
+	type nodeIn struct {
+		name string
+		in   ddns.Inputs
+	}
+	byID := make(map[int64]*nodeIn, len(nodes))
+	for _, n := range nodes {
+		if !n.DDNSEnabled || n.NoDomain {
+			continue
+		}
+		byID[n.ID] = &nodeIn{name: n.Name, in: h.ddnsInputs(n.ID, n.ReportedIPV4)}
+	}
+	out := make([]ddnsCheck, 0, len(records))
+	for _, rec := range records {
+		n := byID[rec.NodeID]
+		if n == nil {
+			continue
+		}
+		pick := ddns.PickAddress(rec.RecordType, rec.Source, rec.SourcePrefix, n.in)
+		out = append(out, ddnsCheck{Rec: rec, NodeName: n.name, In: n.in, Pick: pick,
+			Off: pick.Addr != "" && !ddns.SameIP(pick.Addr, rec.CurrentIP)})
+	}
+	return out, nil
+}
+
+// ddnsCheckNeedsSync: the record is off and a sync can fix it now. Failed
+// records stay with ddnsDuePass (their backoff); everything in line = false.
+func ddnsCheckNeedsSync(c ddnsCheck) bool {
+	rec := c.Rec
+	if rec.Status == model.DDNSStatusFailed {
+		return false
+	}
+	if c.Pick.Addr == "" {
+		// The address is gone while the record still says synced: store
+		// noaddr (DB only, no Cloudflare call).
+		return c.In.Online && !c.Pick.Wait && (rec.Status == model.DDNSStatusSynced || rec.Status == model.DDNSStatusPending)
+	}
+	return c.Off || rec.Status != model.DDNSStatusSynced || rec.RecordID == ""
+}
+
+// ddnsConsistencyMaxNodes caps the node syncs of one consistency pass; the
+// rest waits for the next pass.
+const ddnsConsistencyMaxNodes = 16
+
+// ddnsConsistencyPass (plan 444) brings every record in line with the
+// addresses the panel knows (WS session, last NIC report, reported egress
+// IPv4). It only reads the DB and memory; a node is synced (Cloudflare
+// write) only when one of its records is off, so a pass where everything
+// matches makes no Cloudflare call. Returns the nodes synced.
+func (h *Handler) ddnsConsistencyPass(ctx context.Context) int {
+	checks, err := h.ddnsChecks()
+	if err != nil {
+		return 0
+	}
+	need := map[int64]bool{}
+	ids := []int64{}
+	for _, c := range checks {
+		if !need[c.Rec.NodeID] && ddnsCheckNeedsSync(c) {
+			need[c.Rec.NodeID] = true
+			ids = append(ids, c.Rec.NodeID)
+		}
+	}
+	if len(ids) > ddnsConsistencyMaxNodes {
+		ids = ids[:ddnsConsistencyMaxNodes]
+	}
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			break
+		}
+		// Bounded: the CF client times out each call after 15 s and this
+		// node's sync gives up after 90 s.
+		sctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		h.ddnsSyncNode(sctx, id, false)
+		cancel()
+	}
+	return len(ids)
 }
 
 // ddnsDuePass syncs nodes with a due retry / drift check and returns the

@@ -103,7 +103,9 @@ func (h *Handler) autoExtraKick(nodeID int64) {
 // autoExtraOwned: the addresses the node's DDNS records stand for (their
 // current IP and what their source selects now). Only when the records are
 // live: DDNS on, or 国内入口不用域名 (records = which source a literal follows).
-func autoExtraOwned(node *model.Node, records []model.NodeDDNSRecord, addrs ddns.AgentAddrs, clientIP string) map[string]bool {
+// Plan 444: a DDNS node's records pick like the sync does (configured source,
+// then the fallbacks) so both always agree on an address.
+func autoExtraOwned(node *model.Node, records []model.NodeDDNSRecord, in ddns.Inputs) map[string]bool {
 	owned := map[string]bool{}
 	if node == nil || !(node.DDNSEnabled || node.NoDomain) {
 		return owned
@@ -115,11 +117,15 @@ func autoExtraOwned(node *model.Node, records []model.NodeDDNSRecord, addrs ddns
 	}
 	for _, rec := range records {
 		add(rec.CurrentIP)
-		seen := clientIP
+		if !node.NoDomain {
+			add(ddns.PickAddress(rec.RecordType, rec.Source, rec.SourcePrefix, in).Addr)
+			continue
+		}
+		seen := in.PanelIP
 		if rec.Source == ddns.SourceReported {
 			seen = node.ReportedIPV4
 		}
-		if desired, ok := ddns.SelectAddress(rec.RecordType, rec.Source, rec.SourcePrefix, addrs, seen); ok {
+		if desired, ok := ddns.SelectAddress(rec.RecordType, rec.Source, rec.SourcePrefix, in.Addrs, seen); ok {
 			add(desired)
 		}
 	}
@@ -143,8 +149,7 @@ func (h *Handler) autoExtraReconcile(nodeID int64) {
 	if node.DDNSEnabled || node.NoDomain {
 		records, _ = h.repo.GetNodeDDNSRecords(nodeID)
 	}
-	_, _, clientIP := h.ddnsSession(nodeID)
-	owned := autoExtraOwned(node, records, addrs, clientIP)
+	owned := autoExtraOwned(node, records, h.ddnsInputs(nodeID, node.ReportedIPV4))
 	domainMode := node.DDNSEnabled && !node.DDNSKeepAddress && !node.NoDomain
 	nic := append(append([]string{}, addrs.V4...), addrs.V6...)
 	a := h.autoExtras()

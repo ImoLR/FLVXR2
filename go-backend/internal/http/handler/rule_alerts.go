@@ -297,6 +297,10 @@ func ruleAlertRecoveryLine(row model.RuleAlertState, subjects map[string]bool) s
 	if label == "" {
 		label = row.AlertKey
 	}
+	if strings.HasPrefix(row.Subject, "dd:") && !subjects[row.Subject] {
+		// Plan 444: the node's DDNS was turned off or the record deleted.
+		return "✅ 已不再提醒（DDNS 已关闭或记录已删除）：" + label
+	}
 	if row.Subject != "" && !subjects[row.Subject] {
 		what := "服务器"
 		if strings.HasPrefix(row.Subject, "fw:") {
@@ -471,6 +475,9 @@ func (h *Handler) collectRuleAlerts() (map[string]ruleAlert, map[string]bool, er
 		return nil, nil, err
 	}
 	if err := h.collectNodeProcAlerts(out, subjects); err != nil {
+		return nil, nil, err
+	}
+	if err := h.collectDDNSAlerts(out, subjects); err != nil { // plan 444
 		return nil, nil, err
 	}
 	return out, subjects, nil
