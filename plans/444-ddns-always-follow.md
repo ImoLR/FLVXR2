@@ -67,9 +67,9 @@ Decisions (mine):
 - [x] Gates: go vet, go test ./... SQLite (vs base), PG handler/repo/contract
 - [x] Commit, push, CI green
 - [x] Prod-DB-copy dry run (desired vs current_ip for every record; first-pass alerts)
-- [ ] Tag 3.0.27-fork.225, CI + images green, release assets verified
-- [ ] Prod backup + panel swap + checks (agents, DDNS rows, dig, subs, logs, 3 passes)
-- [ ] Ledger + memory; plan complete commit; summary.md
+- [x] Tag 3.0.27-fork.225, CI + images green, release assets verified
+- [x] Prod backup + panel swap + checks (agents, DDNS rows, dig, subs, logs, 3 passes)
+- [x] Ledger + memory; plan complete commit; summary.md
 
 ## Test results (12-21, local)
 - `internal/ddns` `TestPickAddressFallbackMatrix` (35 cases: A panel/reported/iface × which inputs exist, wait for
@@ -101,3 +101,24 @@ Decisions (mine):
   29 records of 21 DDNS nodes checked, **0 off, 0 would sync, 0 would alert**, 0 offline/wait; every desired address =
   current_ip (马年 A 114.41.82.10 via reported, AAAA via NIC; Tcscloud Seednet + NexKR via panel-seen; Dmit Echo via
   NIC; 18 static). 10 国内入口不用域名 rows (DDNS off) not checked, as designed.
+
+## Release + prod swap (12-21)
+- Tag `3.0.27-fork.225` → afaabc15 on `maintenance/3.0.27-fork.225-ddns-always-follow` (= feature branch; code
+  140cdbf3). CI 50777539779 / 50777539732 + Images 50777543732 green; release Latest, not prerelease, 10 assets
+  (same set as fork.224), compose images `ghcr.io/imolr/flvxr2-svc-*:3.0.27-fork.225`, PINNED_VERSION / REPO
+  `ImoLR/FLVXR2` in both scripts, gost-amd64 sha256 matches.
+- Second prod-copy dry run right before the swap (18:4x TW): again 29 records, 0 off / 0 sync / 0 alert (only change
+  vs the first run: 沪台 CT IPv6 had rotated and the record had already followed).
+- Swap 18:52:23–18:52:31 TW (`runs/ddns-follow-444/work/deploy-225.sh`, FORKN_NEW=225 FORKN_OLD=224). Rollback
+  `/opt/flvx-svc/rollback/pre-fork225-20261221T105223Z/rollback.sh` (→ fork.224, image swap; `--restore-db` = pre-swap
+  DB). `prune-backups.sh`: pre-fork224 + its tags + fork.223 images removed.
+- Checks: agents online 34/36 before = after (same set; 火山广州 / 火山上海 offline as before). All 39 DDNS rows
+  (current_ip, status, last_error, timestamps) identical before vs right after the restart (0 Cloudflare calls on
+  reconnect). `dig @1.1.1.1` and `@8.8.8.8`: boilhinet2 A 114.41.82.10, boilhinet2-v6 AAAA 2001:b011:9805:15db:…:2032,
+  tcsseednet A 112.104.26.96, nexkr A 218.50.130.172 = node IPs. Subs 195 (15 subs × 13 UAs): 182 identical; the 13
+  of sub 44 (user 95) differ only by forward 863 「备用线路 · 沪台 IPv4 BGP」 created 18:50:24 TW by another session
+  before the swap; last_pull restored.
+- 3 consistency passes observed (18:53:52 → 19:08:21 TW): 9 of 39 records got a new last_check_at — exactly the 9 whose
+  existing 60-min drift GET was due (4, 5, 30, 34, 35, 36, 40, 41, 42), no write; 0 other Cloudflare activity, 0
+  `[ddns]` / `[rule-alert]` log lines, rule_alert_state still only the init row (0 DDNS alerts), 0 panic
+  (107 backend log lines in 16 min).
