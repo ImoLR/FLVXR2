@@ -54,13 +54,20 @@ no release, no prod writes, no bot calls. The fork number is picked at release (
       all green), ledger row 445 「待发布」, summary.md (runs/admin-user-view-445/summary.md)
 
 ## Status
-BUILT 12-21, NOT released (owner looks at the gallery first). Panel only, no OTA, no DB change.
-Release: merge on top of fork.225 (plan 444) → next free fork.
+BUILT 12-21 (r1). Owner OK 12-21 ~21:15 TW with one change (r2, below); released as fork.226
+(release doc plan 447). Panel only, no OTA, no DB change.
+
+## r2 (owner 12-21 ~21:15 TW, rule h5-expand-row)
+- [x] H5 ranking row: no extra 总额 line (row height = fork.225); tiny red dot after the name
+  when 总额 or ≥ 1 server is used up (nothing for ≥ 80 %); the 总额 + 「N 台服务器已用完」
+  tags at the top of the opened row's dialog (H5 only). Desktop unchanged. (09c24456)
+- [x] lab shots 360 / 390 / desktop, 19/19 checks (list height 1488 px before = after) →
+  gallery 「r2 手机」.
 
 ## Decisions on open details
 - Row tags also show a red 「N 台服务器已用完」 (the owner's real case was a per-server quota,
   invisible in the account total); desktop: one fixed column at the row end (a row with both
-  tags takes two lines), H5: its own line under the name.
+  tags takes two lines), H5 (r2): no line, a tiny red dot; tags in the opened row.
 - Picker order: 最近查看 (this device, ≤ 6) on top; then latest day with traffic, the same day
   used-up first, then most used. Red dot = total or any server used up.
 - View mode keeps 复制订阅 and the 总流量 refresh; 通知 shows his state read-only (no switch).
