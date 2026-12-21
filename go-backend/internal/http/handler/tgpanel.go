@@ -985,4 +985,8 @@ func (h *Handler) registerTelegramPanel(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/tg/admin/recipients", h.tgAdminRecipients)
 	mux.HandleFunc("/api/v1/tg/admin/broadcast", h.tgAdminBroadcast)
 	mux.HandleFunc("/api/v1/tg/admin/broadcast/list", h.tgAdminBroadcastList)
+	// Plan 445: the admin's read-only view of a user's pages.
+	mux.HandleFunc("/api/v1/tg/admin/view/users", h.tgAdminViewUsers)
+	mux.HandleFunc("/api/v1/tg/admin/view/status", h.tgAdminViewStatus)
+	mux.HandleFunc("/api/v1/tg/admin/view/lines", h.tgAdminViewLines)
 }

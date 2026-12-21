@@ -1,3 +1,5 @@
+import type { UserQuotaBrief } from "@/api/traffic-stats";
+
 import axios from "axios";
 
 import Network from "./network";
@@ -293,6 +295,38 @@ export interface TgLines {
 /** Short timeout: the page asks again every few seconds while visible. */
 export const getTgLines = (signal?: AbortSignal) =>
   Network.post<TgLines>("/tg/lines", {}, { timeout: 10000, signal });
+
+// ─── Plan 445: the admin's read-only view of a user's pages ───────────
+
+/** One row of the 「查看用户」 list (non-admin users, most recently active
+ *  first). */
+export interface TgViewUser extends UserQuotaBrief {
+  id: number;
+  /** login name */
+  name: string;
+  status: number;
+  expTime: number;
+  /** latest day with traffic, YYYYMMDD (UTC+8); absent = none kept */
+  lastDay?: number;
+}
+
+/** 线路状态 of the viewed user (+ who it is; 诊断 always off). */
+export interface TgViewLines extends TgLines {
+  user: { id: number; name: string };
+}
+
+export const getTgViewUsers = () =>
+  Network.post<{ users: TgViewUser[] }>("/tg/admin/view/users", {});
+
+export const getTgViewStatus = (userId: number) =>
+  Network.post<TgStatus>("/tg/admin/view/status", { userId });
+
+export const getTgViewLines = (userId: number, signal?: AbortSignal) =>
+  Network.post<TgViewLines>(
+    "/tg/admin/view/lines",
+    { userId },
+    { timeout: 10000, signal },
+  );
 
 /** The existing per-forward 诊断 (owner only; once per 10 s per line; the
  *  panel gives up after 2 minutes). */

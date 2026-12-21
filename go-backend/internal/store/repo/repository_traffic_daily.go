@@ -438,6 +438,24 @@ type TrafficWindow struct {
 type TrafficRankingView struct {
 	Since   int64           `json:"since"`
 	Windows []TrafficWindow `json:"windows"`
+	// Plan 445: every ranked user's 总额 + used-up server quotas (row tags),
+	// one batched read (UserQuotaBriefs); absent when it could not be read.
+	Quotas map[int64]UserQuotaBrief `json:"quotas,omitempty"`
+}
+
+// RankedUserIDs lists every user of any window (each once).
+func (v TrafficRankingView) RankedUserIDs() []int64 {
+	seen := map[int64]bool{}
+	ids := []int64{}
+	for _, w := range v.Windows {
+		for _, it := range w.Users {
+			if it.UserID > 0 && !seen[it.UserID] {
+				seen[it.UserID] = true
+				ids = append(ids, it.UserID)
+			}
+		}
+	}
+	return ids
 }
 
 type trafficWindowSpec struct {

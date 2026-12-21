@@ -44,7 +44,8 @@ type Phase =
 /** Round 2: the Mini App's own first page 「我的状态」. */
 export const TG_HOME = "/tg";
 /** Round 3: the Mini App's own pages (no BackButton; the tab bar switches). */
-const TG_ROOTS = new Set(["/", TG_HOME, "/tg/lines"]);
+// plan 445: /tg/users (查看用户) is a tab too
+const TG_ROOTS = new Set(["/", TG_HOME, "/tg/lines", "/tg/users"]);
 /** Root pages of the full panel: Telegram's BackButton leads to 我的状态. */
 const PANEL_ROOTS = new Set(["/dashboard", "/myhome"]);
 

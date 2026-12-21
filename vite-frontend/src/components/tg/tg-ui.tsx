@@ -60,6 +60,8 @@ export function Tag({
   shrink?: boolean;
   children: ReactNode;
   className?: string;
+  /** plan 445: hover text (desktop) */
+  title?: string;
 } & DataAttrs) {
   return (
     <span

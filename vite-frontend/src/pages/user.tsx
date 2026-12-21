@@ -27,6 +27,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Play, StopCircle } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import {
   LandingUserSettings,
@@ -120,6 +121,7 @@ import { getToken } from "@/utils/session";
 import { getTgDirectory } from "@/api/tgpanel";
 import { TgBindDialog } from "@/components/tg/tg-bind-panel";
 import { TgBroadcastDialog } from "@/components/tg/tg-broadcast-dialog";
+import { tgViewPath } from "@/components/tg/tg-view";
 
 // 扩展 User 类型，添加流量历史相关字段
 type UserWithHistory = User & {
@@ -287,6 +289,7 @@ const normalizeUserTunnelItem = (item: Partial<UserTunnel>): UserTunnel => {
 
 export default function UserPage() {
   const isH5UserSub = useH5Mode(); // plan 303 专属域名 section
+  const navigate = useNavigate(); // plan 445: 状态页 (read-only view)
   // 视图模式状态
   const [viewMode, setViewMode] = useState<"card" | "list">(() => {
     const stored = localStorage.getItem(USER_VIEW_MODE_KEY);
@@ -2413,6 +2416,17 @@ export default function UserPage() {
                                 TG
                               </Button>
                             )}
+                            {/* Plan 445: his TG 我的状态 / 线路状态, read only */}
+                            <Button
+                              className="min-h-7 px-2"
+                              color="warning"
+                              data-user-view-status={user.user}
+                              size="sm"
+                              variant="flat"
+                              onPress={() => navigate(tgViewPath(user.id))}
+                            >
+                              状态页
+                            </Button>
                             <Button
                               className="min-h-7 px-2"
                               color="danger"
@@ -2751,6 +2765,24 @@ export default function UserPage() {
                                 </button>
                               </div>
                             )}
+                            {/* Plan 445: his TG 我的状态 / 线路状态, read only */}
+                            <div className="col-span-2 flex justify-between text-sm items-center">
+                              <span className="text-default-600 text-xs">
+                                状态页
+                              </span>
+                              <button
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                data-user-view-status={user.user}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(tgViewPath(user.id));
+                                }}
+                              >
+                                只读查看
+                                <span aria-hidden>›</span>
+                              </button>
+                            </div>
                           </div>
                           <div className="flex gap-1.5 mt-3">
                             <Button

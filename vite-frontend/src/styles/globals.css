@@ -1967,6 +1967,12 @@ textarea:focus-visible {
   background: #e2f5f1;
 }
 
+/* Plan 445: the admin's one-line 「正在查看」 banner (49px) sticks above the
+   线路状态 page; an open line's header pins right under it. */
+[data-tg-viewing] .flvx-rule-group-head-open {
+  top: calc(env(safe-area-inset-top, 0px) + 49px);
+}
+
 /* Desktop: sticky offsets count from inside the layout <main> scroller's 24px
    padding; cancel it so the header pins right under the top bar and no rows
    peek out above it (and matches the scroll target used by the page). */

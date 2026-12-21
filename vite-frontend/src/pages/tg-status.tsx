@@ -11,6 +11,9 @@
 // look; 切换账号 = the purple ⇄ in the 账号 tile), one slim 订阅 strip
 // (tg-status-top.tsx); 入口服务器 / 落地服务器 in the 线路状态 section look.
 // 状态 / 通知 as two tiles = a gallery variant (BOTTOM_TILES).
+// Plan 445: `?view=<id>` (admin only) = that user's page, read-only — the
+// 「正在查看」 banner on top; no 接收通知 switch, 去绑定, 切换账号, 管理 or
+// 完整面板 (复制订阅 stays).
 
 import type { TgStatus } from "@/api/tgpanel";
 
@@ -18,7 +21,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Activity, Bell, Megaphone, Shield, Users } from "lucide-react";
 
-import { getTgStatus } from "@/api/tgpanel";
+import { getTgStatus, getTgViewStatus } from "@/api/tgpanel";
 import { Button } from "@/shadcn-bridge/heroui/button";
 import { Spinner } from "@/shadcn-bridge/heroui/spinner";
 import { TgNotifyRow, tgNotifyHint } from "@/components/tg/tg-bind-panel";
@@ -27,6 +30,12 @@ import { AccountTile, SubStrip } from "@/components/tg/tg-status-top";
 import { TgTabBar } from "@/components/tg/tg-tabbar";
 import { EntryCard, FlowTile, LandingCard } from "@/components/tg/tg-traffic";
 import { IconTile, Section, Tag } from "@/components/tg/tg-ui";
+import {
+  TgViewBanner,
+  exitTgView,
+  rememberViewed,
+  useTgViewId,
+} from "@/components/tg/tg-view";
 import { isRestricted } from "@/utils/session";
 import { isTelegramMode, tgLinkedAccounts } from "@/utils/tg-webapp";
 
@@ -88,6 +97,8 @@ function StateRows({ st, tile }: { st: TgStatus; tile: boolean }) {
 
 export default function TgStatusPage() {
   const navigate = useNavigate();
+  const viewId = useTgViewId();
+  const viewing = viewId !== null;
   const [st, setSt] = useState<TgStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,18 +106,20 @@ export default function TgStatusPage() {
 
   const load = useCallback(async () => {
     setBusy(true);
-    const res = await getTgStatus();
+    const res = viewId ? await getTgViewStatus(viewId) : await getTgStatus();
 
     setBusy(false);
     if (res.code === 0 && res.data) {
       setSt(res.data);
       setError("");
     } else setError(res.msg || "读取失败");
-  }, []);
+  }, [viewId]);
 
   useEffect(() => {
+    setSt(null);
     void load();
-  }, [load]);
+    if (viewId) rememberViewed(viewId);
+  }, [load, viewId]);
 
   const openPanel = () => navigate(isRestricted() ? "/myhome" : "/dashboard");
 
@@ -125,9 +138,20 @@ export default function TgStatusPage() {
               >
                 重试
               </Button>
-              <Button color="primary" size="sm" onPress={openPanel}>
-                打开完整面板
-              </Button>
+              {viewing ? (
+                <Button
+                  color="danger"
+                  size="sm"
+                  variant="flat"
+                  onPress={() => exitTgView(navigate)}
+                >
+                  退出查看
+                </Button>
+              ) : (
+                <Button color="primary" size="sm" onPress={openPanel}>
+                  打开完整面板
+                </Button>
+              )}
             </div>
           </div>
         ) : (
@@ -137,7 +161,7 @@ export default function TgStatusPage() {
     );
   }
 
-  const accounts = isTelegramMode() ? tgLinkedAccounts() : [];
+  const accounts = isTelegramMode() && !viewing ? tgLinkedAccounts() : [];
   const multi = accounts.length > 1;
   const onNotify = (v: { notify?: boolean; blocked?: boolean }) =>
     setSt((cur) =>
@@ -153,13 +177,17 @@ export default function TgStatusPage() {
       {st.tg.notify ? "已开启" : "已关闭"}
     </Tag>
   );
-  const bottomTiles = BOTTOM_TILES && st.tg.bound;
+  const bottomTiles = BOTTOM_TILES && st.tg.bound && !viewing;
 
   return (
     <div
       data-tg-status-page
       className="min-h-screen bg-background text-foreground"
+      data-tg-viewing={viewing ? "" : undefined}
     >
+      {viewing ? (
+        <TgViewBanner name={st.user.name} onExit={() => exitTgView(navigate)} />
+      ) : null}
       <div className="mx-auto max-w-md space-y-3 px-3 pb-28 pt-3">
         {/* 1. 账号 + 总流量 (plan 435: two tiles), 订阅 strip */}
         <div className="grid grid-cols-2 gap-3" data-tg-status-top="">
@@ -210,7 +238,28 @@ export default function TgStatusPage() {
             >
               <StateRows st={st} tile={false} />
             </Section>
-            {st.tg.bound ? (
+            {viewing ? (
+              // Plan 445: his 通知 state, read only (no switch, no 去绑定).
+              <Section
+                extra={
+                  st.tg.bound ? (
+                    notifyTag
+                  ) : (
+                    <Tag tone="slate">未绑定 Telegram</Tag>
+                  )
+                }
+                icon={<Bell />}
+                name="notify"
+                title="通知"
+                tone="amber"
+              >
+                <p className="text-sm text-default-600">
+                  {st.tg.bound
+                    ? `已绑定 Telegram${st.tg.tgUsername ? ` @${st.tg.tgUsername}` : st.tg.tgName ? `（${st.tg.tgName}）` : ""}${st.tg.blocked ? "，已屏蔽机器人" : ""}`
+                    : "还没有绑定 Telegram"}
+                </p>
+              </Section>
+            ) : st.tg.bound ? (
               <Section
                 extra={notifyTag}
                 icon={<Bell />}
@@ -247,7 +296,7 @@ export default function TgStatusPage() {
         )}
 
         {/* 5. 管理（只有管理员） */}
-        {st.admin ? (
+        {st.admin && !viewing ? (
           <Section icon={<Shield />} name="admin" title="管理" tone="blue">
             <div className="flex flex-wrap gap-1.5">
               <Tag tone="sky">已绑定 {st.admin.people} 人</Tag>
@@ -286,7 +335,7 @@ export default function TgStatusPage() {
       {/* Round 3: 我的状态 · 线路状态 · 完整面板 */}
       <TgTabBar />
 
-      {st.admin && dialog ? (
+      {st.admin && !viewing && dialog ? (
         <Suspense fallback={null}>
           {dialog === "broadcast" ? (
             <TgBroadcastDialog isOpen onClose={() => setDialog("")} />
