@@ -52,8 +52,8 @@ release waits for the owner's OK on the shots.
 - [x] 7. Lab panel on a fresh copy of the prod DB (no agents/DDNS/TG/share jobs), shots
       desktop + H5 390 light, one dark, one 360; 改前 vs 改后 按用户 pixel compare
 - [x] 8. Gallery /root/mmwx-preview/all-users-by-server-448/ (captions 简体, newest on top)
-- [ ] 9. Commit, push, CI green; ledger row 448 「待发布」
-- [ ] 10. Delete lab + DB copy; summary.md
+- [x] 9. Commit, push, CI green (52470557678); ledger row 448 「待发布」
+- [x] 10. Delete lab + DB copy (reviewer removed the leftover lab dir 12-29); summary.md
 
 ## Results (round 1)
 
