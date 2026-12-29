@@ -9,7 +9,16 @@ import {
   useState,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Link2, Lock, Minus, Plug, Plus, RefreshCw } from "lucide-react";
+import {
+  Link2,
+  Lock,
+  Minus,
+  Plug,
+  Plus,
+  RefreshCw,
+  Server,
+  Users,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
 import { SharedDetailsDialog } from "./landing/server-card";
@@ -17,16 +26,25 @@ import { LandingLinkCard } from "./landing/link-card";
 import { SharedDeleteDialog } from "./landing/shared-delete";
 import { EgressPill, LandingTone, Pill } from "./landing/pill";
 import {
+  NODE_PROBLEMS,
   NodeProblemKey,
   NodeServerGroup,
   groupNodesByServer,
   LandingCardTree,
 } from "./landing/admin-groups";
 import {
+  BYSRV_EXTERNALS_KEY,
   ServerStatusPill,
+  TreeExternalUser,
   TreeRegion,
+  TreeServer,
+  TreeServerUser,
   TreeUser,
+  bysrvServerKey,
+  bysrvUserKey,
+  bysrvExternalUserKey,
   groupServersIntoRegions,
+  groupTreeByServer,
   groupTreeByUser,
   regionKeyOf,
   regionLayerOn,
@@ -495,6 +513,18 @@ const SERVER_OUTLINE: "thin" | "none" = "none";
 // so every box inside stays where it is).
 const OUTER_FRAME: "normal" | "thick" = "thick";
 
+// Plan 448: admin 全部用户 「按用户 | 按服务器」, remembered per browser
+// (只看我的 stays the default on every visit).
+type AllArrange = "user" | "server";
+const ARRANGE_KEY = "flvx.mytree.allArrange";
+const readArrange = (): AllArrange => {
+  try {
+    return localStorage.getItem(ARRANGE_KEY) === "server" ? "server" : "user";
+  } catch {
+    return "user";
+  }
+};
+
 export default function LandingPage() {
   const admin = isAdmin();
   const h5 = useH5Mode();
@@ -509,6 +539,15 @@ export default function LandingPage() {
   const [error, setError] = useState("");
   // Plan 327 (admin): 只看我的 (default on every visit) / 全部用户.
   const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [arrange, setArrange] = useState<AllArrange>(readArrange);
+  const chooseArrange = (next: AllArrange) => {
+    setArrange(next);
+    try {
+      localStorage.setItem(ARRANGE_KEY, next);
+    } catch {
+      // private mode: the choice lasts for this page only
+    }
+  };
   const [search, setSearch] = useState("");
   const [settings, setSettings] = useState<LandingServer | null>(null);
   const [details, setDetails] = useState<LandingNode | null>(null);
@@ -587,9 +626,9 @@ export default function LandingPage() {
   };
 
   // Plan 372 (plan 355 filler): shrink it after every render; a scope switch
-  // (只看我的 ↔ 全部用户) never inherits it.
+  // (只看我的 ↔ 全部用户, plan 448: 按用户 ↔ 按服务器) never inherits it.
   useLayoutEffect(() => trimLkFiller());
-  useLayoutEffect(() => dropLkFiller(), [scope]);
+  useLayoutEffect(() => dropLkFiller(), [scope, arrange]);
   const rulesStale = useRef(false);
 
   const load = useCallback(async () => {
@@ -721,6 +760,8 @@ export default function LandingPage() {
 
   // ------------------------------------------------------------ tree data
   const mineOnly = !admin || scope === "mine";
+  // Plan 448: 全部用户 按服务器 = 服务器 → 用户 → 节点.
+  const byServer = !mineOnly && arrange === "server";
   const ownerOf = (userId?: number) => !mineOnly || userId === currentUserId;
   const query = search.trim().toLowerCase();
   const serverById = useMemo(
@@ -917,13 +958,15 @@ export default function LandingPage() {
   // nobody has a node on (incl. chain-only exits) as one-line rows below.
   const allTree = (() => {
     if (mineOnly) return { users: [] as TreeUser[], bare: [] };
-    const users = groupTreeByUser(
-      visibleNodes,
-      servers,
-      visibleExternals,
-      currentUserId,
-      problemsOf,
-    );
+    const users = byServer
+      ? []
+      : groupTreeByUser(
+          visibleNodes,
+          servers,
+          visibleExternals,
+          currentUserId,
+          problemsOf,
+        );
     const used = new Set(nodes.map((node) => node.landingServerId));
     const bare = query
       ? []
@@ -934,6 +977,18 @@ export default function LandingPage() {
 
     return { users, bare };
   })();
+  // Plan 448: 按服务器 = 服务器 → 用户 → 节点 (+ 外部节点 → 用户); the same
+  // bare servers below.
+  const srvTree: { servers: TreeServer[]; externals: TreeExternalUser[] } =
+    byServer
+      ? groupTreeByServer(
+          visibleNodes,
+          servers,
+          visibleExternals,
+          currentUserId,
+          problemsOf,
+        )
+      : { servers: [], externals: [] };
   // A search opens every matching group (taps still close one).
   const [searchClosed, setSearchClosed] = useState<Set<string>>(new Set());
 
@@ -1015,8 +1070,14 @@ export default function LandingPage() {
     };
   }, [glowKey, endGlow]);
   // The open path to a target: [top key, mid key?] in the given scope.
+  // Plan 448: outside 只看我的 the path follows the 全部用户 arrangement
+  // (read from `arrange`: a jump may switch the scope in the same tick).
   const pathOfServer = (serverId: number, mine: boolean): string[] => {
-    if (!mine) return [];
+    if (!mine)
+      return arrange === "server" &&
+        nodes.some((node) => node.landingServerId === serverId)
+        ? [bysrvServerKey(serverId)]
+        : [];
     const key = `server:${serverId}`;
 
     return mineRegionMode
@@ -1029,12 +1090,21 @@ export default function LandingPage() {
   ) =>
     mine
       ? pathOfServer(node.landingServerId, true)
-      : [
-          userKeyOf(node.userId),
-          userServerKey(node.userId, node.landingServerId),
-        ];
+      : arrange === "server"
+        ? [
+            bysrvServerKey(node.landingServerId),
+            bysrvUserKey(node.landingServerId, node.userId),
+          ]
+        : [
+            userKeyOf(node.userId),
+            userServerKey(node.userId, node.landingServerId),
+          ];
   const pathOfExternal = (userId: number, mine: boolean) =>
-    mine ? [EXTERNAL_GROUP_KEY] : [userKeyOf(userId), userExternalKey(userId)];
+    mine
+      ? [EXTERNAL_GROUP_KEY]
+      : arrange === "server"
+        ? [BYSRV_EXTERNALS_KEY, bysrvExternalUserKey(userId)]
+        : [userKeyOf(userId), userExternalKey(userId)];
   // Opens the target's groups, then (after render) scrolls it to the middle.
   const reveal = useCallback(
     (path: string[], selector: string, key: string, ms = GLOW_MS) => {
@@ -1200,7 +1270,13 @@ export default function LandingPage() {
 
     if (!id || !servers.some((item) => item.id === id)) return;
     revealServer.current = 0;
-    if (!mineOnly) return;
+    // Plan 448: 按服务器 reopens the server box (按用户: the user frames stay
+    // as they were).
+    if (!mineOnly) {
+      if (byServer) openTop(pathOfServer(id, false));
+
+      return;
+    }
     const path = pathOfServer(id, true);
 
     if (path[0]) openTop([path[0]]);
@@ -1900,9 +1976,12 @@ export default function LandingPage() {
     server: LandingServer | undefined,
     state: "open" | "closed" | "none",
     owner: CardOwner,
+    // Plan 448 (全部用户 按服务器): the server-wide row — every user's
+    // warnings, no owner 「＋ 节点」, row ④ = the users summary chip.
+    agg?: { warnings: ServerWarning[]; summary: ReactNode },
   ) => {
     const flag = regionFlag(group.region);
-    const warnings = warningsOf(group, owner, server);
+    const warnings = agg ? agg.warnings : warningsOf(group, owner, server);
     const egress = server ? (
       <ServerEgressChip admin={admin} nodes={group.nodes} server={server} />
     ) : null;
@@ -1966,7 +2045,7 @@ export default function LandingPage() {
                 onClick={stop}
                 onKeyDown={stop}
               >
-                {createButton(server, slotsOf(server, owner), owner)}
+                {!agg && createButton(server, slotsOf(server, owner), owner)}
                 <ServerMoreMenu
                   actions={serverMenuActions(server)}
                   admin={admin}
@@ -1988,12 +2067,15 @@ export default function LandingPage() {
               {egress}
             </div>
           )}
-          {server && (
-            <ServerTrafficBar
-              handshake={handshakeOf(group.nodes)}
-              meter={meterOf(group, owner, server)}
-            />
-          )}
+          {server &&
+            (agg ? (
+              agg.summary
+            ) : (
+              <ServerTrafficBar
+                handshake={handshakeOf(group.nodes)}
+                meter={meterOf(group, owner, server)}
+              />
+            ))}
         </div>
       </div>
     );
@@ -2460,28 +2542,453 @@ export default function LandingPage() {
             body
             cols="one"
             gridClassName="grid gap-3"
-            items={cards.map((card) => ({
-              key: card.key,
-              node: (
-                <div className="min-w-0">
-                  <ExternalNodeCard
-                    card={card}
-                    chainUsers={card.id ? chainUsersOf(card.id) : []}
-                    compact={h5}
-                    glow={glowKey === card.key}
-                    onLocateNode={(id) => locateNode(id)}
-                  />
-                  {kidsOf(
-                    `kids-${card.key}`,
-                    externalCards.kids.get(card.key) || [],
-                    "external",
-                  )}
-                </div>
-              ),
-            }))}
+            items={externalCardItems(cards)}
           />
         )}
         {!collapsed && <TreeGroupFooter name={title} onToggle={toggle} />}
+      </div>
+    );
+  };
+  // 外部节点 cards + their child rows (我的外部节点, a user's 外部节点).
+  const externalCardItems = (cards: TreeExternalCard[]) =>
+    cards.map((card) => ({
+      key: card.key,
+      node: (
+        <div className="min-w-0">
+          <ExternalNodeCard
+            card={card}
+            chainUsers={card.id ? chainUsersOf(card.id) : []}
+            compact={h5}
+            glow={glowKey === card.key}
+            onLocateNode={(id) => locateNode(id)}
+          />
+          {kidsOf(
+            `kids-${card.key}`,
+            externalCards.kids.get(card.key) || [],
+            "external",
+          )}
+        </div>
+      ),
+    }));
+
+  // ------------------------------------------- plan 448: 全部用户 按服务器
+  // A user inside an open server box (or the 外部节点 group): the 全部用户
+  // user-row look (user colour: lime = me, blue = admins, violet = users;
+  // avatar) as a box row with that user's numbers on THIS server; open = the
+  // user's node cards hanging off a line in the user colour + 「收起」.
+  const userTone = (userId: number, accountAdmin: boolean) =>
+    userId === currentUserId ? "lime" : accountAdmin ? "blue" : "violet";
+  const renderSrvUserRow = ({
+    rowKey,
+    userId,
+    name,
+    accountAdmin,
+    count,
+    marks,
+    right,
+    below,
+    items,
+  }: {
+    rowKey: string;
+    userId: number;
+    name: string;
+    accountAdmin: boolean;
+    /** desktop always; phones only without a right-side control (the
+     *  slots pill already shows the user's node count there) */
+    count: string;
+    marks?: ReactNode;
+    right?: ReactNode;
+    below?: ReactNode;
+    items: { key: string | number; node: ReactNode }[];
+  }) => {
+    const collapsed = !isOpen("mid", rowKey);
+    const toggle = () => toggleOpen("mid", rowKey);
+    // Desktop: one line (the traffic chip right of the name, so a server's
+    // users read like a list); phones: the chip on a second line.
+    const oneLine = !h5;
+
+    return (
+      <div
+        key={rowKey}
+        className="flvx-landing-region flvx-mytree-bysrv-user"
+        data-group-key={rowKey}
+        data-mytree-bysrv-user={rowKey}
+        data-region-tone={userTone(userId, accountAdmin)}
+        {...accAttrs("mid", rowKey)}
+      >
+        <TreeGroupHeader
+          guardTaps
+          className={`flvx-landing-region-head flvx-mytree-bysrv-head${oneLine ? " flvx-mytree-bysrv-head-one items-center" : " items-start"}${collapsed ? "" : " flvx-mytree-bysrv-head-open"} relative flex gap-2 px-2 py-1.5 md:px-3`}
+          collapsed={collapsed}
+          onToggle={toggle}
+        >
+          <TreeGroupChevron collapsed={collapsed} />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div
+              className={`flex min-h-7 min-w-0 items-center ${h5 ? "gap-1" : "gap-1.5"}`}
+              data-bysrv-user-row="head"
+            >
+              <span
+                aria-hidden
+                className="flvx-mytree-avatar flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+              >
+                {userInitial(name)}
+              </span>
+              <span
+                className="min-w-0 truncate text-sm font-semibold text-foreground"
+                title={name}
+              >
+                {name}
+              </span>
+              {(!h5 || !right) && (
+                <span className="flvx-landing-region-count shrink-0 whitespace-nowrap text-xs font-medium">
+                  {count}
+                </span>
+              )}
+              {accountAdmin && !h5 && (
+                <Pill title="管理员账号" tone="cyan">
+                  管理员
+                </Pill>
+              )}
+              {marks}
+              {oneLine && below && (
+                <div
+                  className="ml-auto w-[21rem] min-w-[10rem] shrink pl-2"
+                  data-bysrv-user-traffic=""
+                >
+                  {below}
+                </div>
+              )}
+              {right && (
+                <span
+                  className={`${oneLine && below ? "min-w-[7rem] justify-end " : "ml-auto "}flex shrink-0 items-center ${h5 ? "gap-1" : "gap-1.5 pl-1"}`}
+                  data-bysrv-user-actions=""
+                  role="presentation"
+                  onClick={stop}
+                  onKeyDown={stop}
+                >
+                  {right}
+                </span>
+              )}
+            </div>
+            {!oneLine && below}
+          </div>
+        </TreeGroupHeader>
+        {!collapsed && (
+          <LandingCardTree
+            body
+            cols="one"
+            gridClassName="grid gap-3"
+            items={items}
+          />
+        )}
+        {!collapsed && (
+          <TreeGroupFooter name={name} variant="region" onToggle={toggle} />
+        )}
+      </div>
+    );
+  };
+  // The user rows of an open server box / 外部节点 group: right under the
+  // header, no indent and no connector lines (like a 用户 frame holds its
+  // servers in 按用户); a user's node cards hang off the user's own line.
+  const srvUserList = (rows: ReactNode[]) => (
+    <div
+      className="flvx-mytree-bysrv-users grid gap-3 p-3 max-md:p-2"
+      data-group-body=""
+    >
+      {rows}
+    </div>
+  );
+  // The card owner of a 按服务器 user row (another user's = read-only slots).
+  const srvOwner = (user: {
+    userId: number;
+    name: string;
+    admin: boolean;
+  }): CardOwner => ({
+    userId: user.userId,
+    name: user.name,
+    own: user.userId === currentUserId,
+    accountAdmin: user.admin,
+  });
+  // A user row's ⚠ = their own node problems + their quota here (like the
+  // 按用户 user header); server-wide admin reasons stay on the server row.
+  const ownWarning = (warning: ServerWarning) =>
+    warning.key.startsWith("node-") || warning.key === "cap";
+  const capSpent = (meter: TrafficMeter) => meter.limit > 0 && meter.ratio >= 1;
+  const renderSrvServer = (entry: TreeServer) => {
+    const server = serverById.get(entry.serverId);
+    const collapsed = !isOpen("top", entry.key);
+    const toggle = () => toggleOpen("top", entry.key);
+    // Users with a red problem (incl. 已用完) first, then amber, then the
+    // 按用户 order (me → admins → name; stable sort).
+    const rows = entry.users
+      .map((user) => {
+        const owner = srvOwner(user);
+        const warnings = server
+          ? warningsOf(user.group, owner, server).filter(ownWarning)
+          : [];
+
+        return {
+          user,
+          owner,
+          warnings,
+          meter: meterOf(user.group, owner, server),
+          tier: !warnings.length
+            ? 2
+            : warningLevel(warnings) === "error"
+              ? 0
+              : 1,
+        };
+      })
+      .sort((a, b) => a.tier - b.tier);
+    const spent = rows.filter((row) => capSpent(row.meter));
+    // The server row's ⚠: its own reasons + every user's node problems +
+    // one line per user at ≥ 80 % of their quota here (查看节点 → that
+    // user's node on this server).
+    const warnings: ServerWarning[] = server
+      ? [
+          ...serverWarnings({
+            server,
+            admin,
+            attention: attentionById.get(server.id) ?? null,
+            problems: entry.group.problems,
+            now,
+          }).map((warning) => {
+            // Several users' nodes here: name the owner of each node.
+            const problem = NODE_PROBLEMS.find(
+              (item) => `node-${item.key}` === warning.key,
+            );
+            const list = problem ? entry.group.problems.get(problem.key) : [];
+
+            return problem && list?.length
+              ? {
+                  ...warning,
+                  text: `${problem.label} ${list.length} 个：${list.map((node) => `${node.userName || `用户 ${node.userId}`}「${node.name}」`).join("、")}`,
+                }
+              : warning;
+          }),
+          ...rows.flatMap(({ user, warnings: own }) => {
+            const cap = own.find((warning) => warning.key === "cap");
+
+            return cap
+              ? [
+                  {
+                    ...cap,
+                    key: `cap-${user.userId}`,
+                    text: `${user.name}：${cap.text}`,
+                    action: "node" as const,
+                    nodeId: user.group.nodes[0]?.id,
+                  },
+                ]
+              : [];
+          }),
+        ]
+      : [];
+    const hs = handshakeOf(entry.group.nodes);
+    const summary = (
+      <div
+        className="flex min-w-0 flex-wrap items-center gap-1.5"
+        data-server-row="users"
+      >
+        <div
+          className="flvx-traffic flvx-mytree-bysrv-sum"
+          data-traffic-level="none"
+          title="这台服务器上有节点的用户 · 节点 · 这些节点本期已用（计费流量）"
+        >
+          <div className="flvx-traffic-text">
+            <Users aria-hidden className="h-3.5 w-3.5 shrink-0 opacity-70" />
+            <span className="min-w-0 truncate">
+              {entry.users.length} 个用户
+              <span className="flvx-traffic-sep"> · </span>
+              {entry.group.nodes.length} 个节点
+              {/* Phones: the two counts only (全部用户已用 is in 「⋯」). */}
+              {!h5 && (
+                <>
+                  <span className="flvx-traffic-sep"> · </span>
+                  已用 {landingGB(entry.group.used)} GB
+                </>
+              )}
+            </span>
+            {!h5 && (
+              <RealityHandshakeTip
+                className="-my-1 ml-0.5 shrink-0"
+                down={hs.out}
+                up={hs.in}
+              />
+            )}
+          </div>
+        </div>
+        {spent.length > 0 && (
+          <Pill
+            title={`本期流量已用完：${spent.map((row) => row.user.name).join("、")}`}
+            tone="red"
+          >
+            {spent.length} 人已用完
+          </Pill>
+        )}
+      </div>
+    );
+
+    return (
+      <div
+        key={entry.key}
+        className={`${treeGroupWrapperClass(collapsed)} flvx-landing-user-group flvx-mytree-server flvx-mytree-box flvx-mytree-bysrv-box${glowKey === `server:${entry.serverId}` ? " flvx-mytree-glow" : ""}`}
+        data-group-key={entry.key}
+        data-landing-server-group={`server:${entry.serverId}`}
+        data-mytree-bysrv-server={entry.serverId}
+        data-mytree-server={entry.serverId}
+        {...accAttrs("top", entry.key)}
+        {...(server && attentionById.get(server.id)
+          ? { "data-attention-card": String(server.id) }
+          : {})}
+      >
+        <TreeGroupHeader
+          guardTaps
+          className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
+          collapsed={collapsed}
+          onToggle={toggle}
+        >
+          {renderServerHead(
+            entry.group,
+            server,
+            collapsed ? "closed" : "open",
+            meOwner,
+            { warnings, summary },
+          )}
+        </TreeGroupHeader>
+        {!collapsed &&
+          srvUserList(
+            rows.map(({ user, owner, warnings: own, meter }) =>
+              renderSrvUser(user, owner, own, meter, server),
+            ),
+          )}
+        {!collapsed && (
+          <TreeGroupFooter name={entry.group.name} onToggle={toggle} />
+        )}
+      </div>
+    );
+  };
+  const renderSrvUser = (
+    user: TreeServerUser,
+    owner: CardOwner,
+    warnings: ServerWarning[],
+    meter: TrafficMeter,
+    server?: LandingServer,
+  ) =>
+    renderSrvUserRow({
+      rowKey: user.key,
+      userId: user.userId,
+      name: user.name,
+      accountAdmin: user.admin,
+      count: `${user.group.nodes.length} 个节点`,
+      marks: (
+        <>
+          {capSpent(meter) && (
+            <Pill title="本期流量已用完（这台服务器）" tone="red">
+              已用完
+            </Pill>
+          )}
+          {server && warnings.length > 0 && (
+            <span
+              className="flex shrink-0"
+              role="presentation"
+              onClick={stop}
+              onKeyDown={stop}
+            >
+              <ServerWarningMark
+                name={`${user.name} · ${user.group.name}`}
+                warnings={warnings}
+                onAction={(warning) => onWarning(warning, server)}
+              />
+            </span>
+          )}
+        </>
+      ),
+      right: server
+        ? createButton(server, slotsOf(server, owner), owner)
+        : undefined,
+      below: server ? (
+        <ServerTrafficBar
+          handshake={handshakeOf(user.group.nodes)}
+          meter={meter}
+        />
+      ) : undefined,
+      items: user.group.nodes.map((node) => ({
+        key: node.id,
+        node: renderNodeItem(node),
+      })),
+    });
+  // Users' 外部节点 (on no landing server): one indigo group at the end of
+  // the servers → 用户 → cards (「管理」 only on the signed-in account's own).
+  const renderSrvExternals = (users: TreeExternalUser[]) => {
+    if (!users.length) return null;
+    const key = BYSRV_EXTERNALS_KEY;
+    const collapsed = !isOpen("top", key);
+    const toggle = () => toggleOpen("top", key);
+    const kidsOfUser = (user: TreeExternalUser) =>
+      user.cards.reduce(
+        (sum, card) => sum + (externalCards.kids.get(card.key)?.length || 0),
+        0,
+      );
+    const cardCount = users.reduce((sum, user) => sum + user.cards.length, 0);
+    const kidCount = users.reduce((sum, user) => sum + kidsOfUser(user), 0);
+
+    return (
+      <div
+        key={key}
+        className={`${treeGroupWrapperClass(collapsed)} flvx-mytree-ext flvx-mytree-box flvx-mytree-bysrv-box`}
+        data-group-key={key}
+        data-mytree-external-group={key}
+        {...accAttrs("top", key)}
+      >
+        <TreeGroupHeader
+          guardTaps
+          className={`${treeGroupHeaderClass(collapsed)} flvx-mytree-server-head`}
+          collapsed={collapsed}
+          onToggle={toggle}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <TreeGroupChevron collapsed={collapsed} />
+            <Link2
+              aria-hidden
+              className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300"
+            />
+            <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-foreground">
+              外部节点
+            </span>
+            <span className="shrink-0 whitespace-nowrap text-xs text-default-500">
+              {`${users.length} 个用户 · ${cardCount} 个外部节点${kidCount ? ` · ${kidCount} 条转发` : ""}`}
+            </span>
+          </div>
+        </TreeGroupHeader>
+        {!collapsed &&
+          srvUserList(
+            users.map((user) => {
+              const kids = kidsOfUser(user);
+
+              return renderSrvUserRow({
+                rowKey: user.key,
+                userId: user.userId,
+                name: user.name,
+                accountAdmin: user.admin,
+                count: `${user.cards.length} 个外部节点${kids ? ` · ${kids} 条转发` : ""}`,
+                right:
+                  user.userId === currentUserId ? (
+                    <Button
+                      className="h-7 px-2.5 text-xs"
+                      color="secondary"
+                      size="sm"
+                      variant="flat"
+                      onPress={() => setExternalsOpen(true)}
+                    >
+                      管理
+                    </Button>
+                  ) : undefined,
+                items: externalCardItems(user.cards),
+              });
+            }),
+          )}
+        {!collapsed && <TreeGroupFooter name="外部节点" onToggle={toggle} />}
       </div>
     );
   };
@@ -2510,7 +3017,42 @@ export default function LandingPage() {
     !visibleExternals.length;
   const noTree =
     !loading &&
-    (mineOnly ? mineEmpty : !allTree.users.length && !allTree.bare.length);
+    (mineOnly
+      ? mineEmpty
+      : byServer
+        ? !srvTree.servers.length &&
+          !srvTree.externals.length &&
+          !allTree.bare.length
+        : !allTree.users.length && !allTree.bare.length);
+  // Plan 448: 「按用户 | 按服务器」 — only in 全部用户 (desktop: next to the
+  // scope switch; phones: its own full-width row under the toolbar).
+  const arrangeToggle = (
+    <div
+      aria-label="排列方式"
+      className={`inline-flex h-8 items-center rounded-lg bg-default-100 p-0.5 dark:bg-default-50/20 ${h5 ? "w-full" : "shrink-0"}`}
+      data-mytree-arrange={arrange}
+      role="radiogroup"
+    >
+      {(
+        [
+          ["user", "按用户", Users],
+          ["server", "按服务器", Server],
+        ] as const
+      ).map(([key, label, Icon]) => (
+        <button
+          key={key}
+          aria-checked={arrange === key}
+          className={`inline-flex h-7 items-center justify-center gap-1 rounded-md px-3 text-xs transition-colors ${h5 ? "flex-1" : ""} ${arrange === key ? "bg-content1 font-semibold text-foreground shadow-sm" : "font-medium text-default-500 hover:text-foreground"}`}
+          role="radio"
+          type="button"
+          onClick={() => chooseArrange(key)}
+        >
+          <Icon aria-hidden className="h-3.5 w-3.5 shrink-0" />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
   // Plan 272: 利群汇聚 rule links (kind leikwan) after the direct link.
   const directLinks = links.filter((link) => link.kind === "direct");
   const leikwanLinks = links.filter((link) => link.kind === "leikwan");
@@ -2560,6 +3102,7 @@ export default function LandingPage() {
                 ))}
               </div>
             )}
+            {admin && !mineOnly && !h5 && arrangeToggle}
             {admin && (
               <input
                 aria-label="搜索节点"
@@ -2585,6 +3128,7 @@ export default function LandingPage() {
               <RefreshCw size={16} />
             </Button>
           </div>
+          {admin && !mineOnly && h5 && arrangeToggle}
         </div>
         {/* Plan 339: 推荐用订阅 (users + admin 只看我的; never 全部用户). */}
         {mineOnly && loaded && (
@@ -2617,7 +3161,13 @@ export default function LandingPage() {
           data-mytree=""
           data-mytree-frame={OUTER_FRAME}
           data-mytree-layout={
-            !mineOnly ? "users" : mineRegionMode ? "regions" : "flat"
+            !mineOnly
+              ? byServer
+                ? "servers"
+                : "users"
+              : mineRegionMode
+                ? "regions"
+                : "flat"
           }
           data-mytree-outline={SERVER_OUTLINE}
         >
@@ -2635,7 +3185,13 @@ export default function LandingPage() {
               "top",
               true,
             )}
-          {!mineOnly && allTree.users.map((user) => renderUser(user))}
+          {!mineOnly &&
+            !byServer &&
+            allTree.users.map((user) => renderUser(user))}
+          {/* Plan 448: 按服务器 — servers with nodes, the users' 外部节点, then
+              the same bare servers as 按用户. */}
+          {byServer && srvTree.servers.map((entry) => renderSrvServer(entry))}
+          {byServer && renderSrvExternals(srvTree.externals)}
           {!mineOnly &&
             allTree.bare.length > 0 &&
             serverList(

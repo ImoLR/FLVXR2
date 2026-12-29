@@ -187,6 +187,166 @@ export function groupTreeByUser(
   );
 }
 
+// Plan 448: admin 全部用户 「按服务器」 = 服务器 → 用户 → 节点 (+ one 外部节点
+// group → 用户 → cards). Two lk-accordion levels only, so no 地区 layer: the
+// servers are one flat list (地区 → name), the flag sits on the row.
+
+/** One user's nodes on one server (按服务器 mid level). */
+export interface TreeServerUser {
+  key: string;
+  userId: number;
+  name: string;
+  admin: boolean;
+  /** the user's nodes here (key = `key`) */
+  group: NodeServerGroup;
+}
+
+/** One server with every user's nodes on it (按服务器 top level). */
+export interface TreeServer {
+  key: string;
+  serverId: number;
+  /** every user's nodes here (key = `server:<id>`, problems of all users) */
+  group: NodeServerGroup;
+  users: TreeServerUser[];
+}
+
+/** One user's 外部节点 (按服务器 「外部节点」 group). */
+export interface TreeExternalUser {
+  key: string;
+  userId: number;
+  name: string;
+  admin: boolean;
+  cards: TreeExternalCard[];
+}
+
+export const BYSRV_EXTERNALS_KEY = "bysrv:externals";
+export const bysrvServerKey = (serverId: number) => `bysrv:server:${serverId}`;
+export const bysrvUserKey = (serverId: number, userId: number) =>
+  `bysrv:server:${serverId}/user:${userId}`;
+export const bysrvExternalUserKey = (userId: number) =>
+  `bysrv:externals/user:${userId}`;
+
+export function groupTreeByServer(
+  nodes: LandingNode[],
+  servers: LandingServer[],
+  externals: TreeExternalCard[],
+  currentUserId: number,
+  problemsOf: (node: LandingNode) => NodeProblemKey[],
+): { servers: TreeServer[]; externals: TreeExternalUser[] } {
+  const byId = new Map(servers.map((server) => [server.id, server]));
+  const result = new Map<number, TreeServer>();
+  const admins = new Set<number>([currentUserId]);
+  const names = new Map<number, string>();
+  const emptyGroup = (
+    key: string,
+    serverId: number,
+    name: string,
+    region: string,
+  ): NodeServerGroup => ({
+    key,
+    serverId,
+    name,
+    region,
+    nodes: [],
+    used: 0,
+    problems: new Map(),
+  });
+  const add = (group: NodeServerGroup, node: LandingNode, keys: string[]) => {
+    group.nodes.push(node);
+    group.used += (node.billedIn || 0) + (node.billedOut || 0);
+    for (const problem of keys as NodeProblemKey[])
+      group.problems.set(problem, [
+        ...(group.problems.get(problem) || []),
+        node,
+      ]);
+  };
+
+  for (const node of nodes) {
+    if (node.userAdmin) admins.add(node.userId);
+    if (node.userName && !names.has(node.userId))
+      names.set(node.userId, node.userName);
+  }
+  for (const node of nodes) {
+    const serverId = node.landingServerId;
+    let entry = result.get(serverId);
+
+    if (!entry) {
+      const server = byId.get(serverId);
+      const name = server?.name || node.serverName || `服务器 ${serverId}`;
+      const region = (server?.region || "").toUpperCase();
+
+      entry = {
+        key: bysrvServerKey(serverId),
+        serverId,
+        group: emptyGroup(`server:${serverId}`, serverId, name, region),
+        users: [],
+      };
+      result.set(serverId, entry);
+    }
+    const userKey = bysrvUserKey(serverId, node.userId);
+    let user = entry.users.find((item) => item.key === userKey);
+
+    if (!user) {
+      user = {
+        key: userKey,
+        userId: node.userId,
+        name: names.get(node.userId) || `用户 ${node.userId}`,
+        admin: admins.has(node.userId),
+        group: emptyGroup(
+          userKey,
+          serverId,
+          entry.group.name,
+          entry.group.region,
+        ),
+      };
+      entry.users.push(user);
+    }
+    const problems = [...new Set(problemsOf(node))];
+
+    add(entry.group, node, problems);
+    add(user.group, node, problems);
+  }
+  // Same order as 按用户 inside a server: the signed-in admin, other admin
+  // accounts, then by name (landing.tsx puts users with problems first).
+  const rank = (user: { userId: number; admin: boolean }) =>
+    user.userId === currentUserId ? 0 : user.admin ? 1 : 2;
+  const byUser = (
+    a: { userId: number; admin: boolean; name: string },
+    b: { userId: number; admin: boolean; name: string },
+  ) =>
+    rank(a) - rank(b) ||
+    a.name.localeCompare(b.name, "zh-CN") ||
+    a.userId - b.userId;
+
+  for (const entry of result.values()) entry.users.sort(byUser);
+  const extUsers = new Map<number, TreeExternalUser>();
+
+  for (const card of externals) {
+    let user = extUsers.get(card.userId);
+
+    if (!user) {
+      user = {
+        key: bysrvExternalUserKey(card.userId),
+        userId: card.userId,
+        name: card.userName || names.get(card.userId) || `用户 ${card.userId}`,
+        admin: admins.has(card.userId),
+        cards: [],
+      };
+      extUsers.set(card.userId, user);
+    }
+    user.cards.push(card);
+  }
+
+  return {
+    servers: [...result.values()].sort(
+      (a, b) =>
+        compareRegions(a.group.region, b.group.region) ||
+        byName(a.group, b.group),
+    ),
+    externals: [...extUsers.values()].sort(byUser),
+  };
+}
+
 // ------------------------------------------------------------- server row
 
 /** The fork.179 card status pill: 在线 green, 离线 red, 已停用 slate. */

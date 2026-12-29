@@ -3691,3 +3691,38 @@ td.flvx-rule-tree-dim > * {
     opacity: 0.7;
   }
 }
+
+/* Plan 448: admin 全部用户 「按服务器」 (服务器 → 用户 → 节点). The user rows
+   sit right under an open server box's header (and the 外部节点 group's) —
+   no indent, no line from the box chevron, like a 用户 frame holds its
+   servers in 按用户. They take the 全部用户 user-row look
+   (.flvx-landing-region-head in the user colour, avatar) but do not stick
+   (the server header above already does); an open row draws its line in the
+   user colour from the chevron down to the node cards. */
+.flvx-mytree-bysrv-box > .flvx-rule-group-head-open::after {
+  display: none;
+}
+
+.flvx-mytree-bysrv-head-open::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--flvx-tree-x) - 1px);
+  top: 34px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--flvx-tree-line);
+  pointer-events: none;
+}
+
+/* Desktop user row = one line (chevron centred): the line starts under it. */
+.flvx-mytree-bysrv-head-one.flvx-mytree-bysrv-head-open::after {
+  top: calc(50% + 14px);
+}
+
+/* The server row's summary chip (「N 个用户 · M 个节点 · 已用 X GB」): the
+   traffic chip's box without the bar, only as wide as its text. */
+.flvx-traffic.flvx-mytree-bysrv-sum {
+  width: auto;
+  min-width: 0;
+  padding-bottom: 4px;
+}
