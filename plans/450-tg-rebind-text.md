@@ -33,9 +33,21 @@ frontend change. Pinned strings updated: `tgbot/notice_test.go` (TextUnbound str
     before the changed 40410 assertion at :185; CI does not run these). The 40410 path was exercised by a temporary
     copy of the test (setup → unbound login, not committed): PASS with the new message.
 - [x] Commit + push branch, CI Build Check green (703da321, CI 52693519810)
-- [ ] Maintenance branch + annotated tag 3.0.27-fork.228, Images green, release assets verified
-- [ ] Prod: confirm running fork.227, snapshots before (agents, subs, DDNS)
-- [ ] Prod backup + rollback dir pre-fork228-*, prune (keep one)
-- [ ] Swap to fork.228, checks after (version, agents, subs, DDNS, logs 15 min, bot polling / Mini App / menu)
-- [ ] New texts verified from the released code (unit level, no real bot messages)
-- [ ] Memory + ledger updates, plan marked complete
+- [x] Maintenance branch + annotated tag 3.0.27-fork.228, Images green, release assets verified
+  - Tag → 3e8146d1. CI 52695451516 / 52695451340 green. Images 52695455712: attempt 1 frontend job hung 60 min at
+    rolldown 「rendering chunks」 → cancel + `gh run rerun --failed` → green. Latest, not prerelease, 10 assets = fork.227 set,
+    compose images `:3.0.27-fork.228`, PINNED_VERSION / REPO=ImoLR/FLVXR2 in both scripts, gost-amd64 sha256 OK.
+- [x] Prod: confirm running fork.227, snapshots before (agents, subs, DDNS) — .env + version.json = fork.227; 34/36 online; 195 subs; DDNS; bot state
+- [x] Prod backup + rollback dir pre-fork228-*, prune (keep one) — /opt/flvx-svc/rollback/pre-fork228-20261230T074647Z (DB quick_check ok,
+  images local/flvxx-*:pre-fork228-20261230T074647Z); prune removed pre-fork227 + fork.226 images
+- [x] Swap to fork.228, checks after (version, agents, subs, DDNS, logs 15 min, bot polling / Mini App / menu)
+  - Swap 15:46:48–15:46:55 TW; version.json `3.0.27-fork.228-my9tmqc0`, backend healthy, 0 restarts.
+  - Agents 34/36 before = after = +15 min (same nodes/versions); subs 195/195 byte-identical (last_pull restored on 14);
+    DDNS rows + dig identical, 0 alerts; bot webhook empty (polling), commands / menu button / Mini App switch identical;
+    logs 15 min: 198 lines, 0 panic, 0 error, `[tgbot] polling as @Fxboard_bot`.
+- [x] New texts verified from the released code (unit level, no real bot messages) — all 5 new strings present in the
+  running image's /app/paneld, none of the 5 old ones; no message sent through the real bot.
+- [x] Memory + ledger updates, plan marked complete
+
+## Rollback
+`/opt/flvx-svc/rollback/pre-fork228-20261230T074647Z/rollback.sh` (→ fork.227 images; `--restore-db` not needed, no DB change).
