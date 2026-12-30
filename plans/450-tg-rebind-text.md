@@ -26,8 +26,13 @@ frontend change. Pinned strings updated: `tgbot/notice_test.go` (TextUnbound str
 ## Checklist
 - [x] Worktree + branch from fork.227 maintenance branch
 - [x] Text edits (5 strings) + pinned test strings
-- [ ] Gates: go vet 0; tgbot + handler unit tests; TG panel contract test (base comparison for known flakes)
-- [ ] Commit + push branch, CI Build Check green
+- [x] Gates: go vet 0; tgbot + handler unit tests; TG panel contract test (base comparison for known flakes)
+  - go vet ./... 0; `internal/tgbot` ok; `internal/http/handler` ok (278 s).
+  - Contract `TestTelegram*` (SQLite): AdminView + Bot PASS; Panel (`:160 timeout waiting for bound`) + Notice
+    (`:183 timeout waiting for bound alive`) FAIL — identical on untouched tag 3.0.27-fork.227 (pre-existing, fails
+    before the changed 40410 assertion at :185; CI does not run these). The 40410 path was exercised by a temporary
+    copy of the test (setup → unbound login, not committed): PASS with the new message.
+- [x] Commit + push branch, CI Build Check green (703da321, CI 52693519810)
 - [ ] Maintenance branch + annotated tag 3.0.27-fork.228, Images green, release assets verified
 - [ ] Prod: confirm running fork.227, snapshots before (agents, subs, DDNS)
 - [ ] Prod backup + rollback dir pre-fork228-*, prune (keep one)
