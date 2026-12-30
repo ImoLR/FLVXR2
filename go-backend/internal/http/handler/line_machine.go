@@ -92,6 +92,17 @@ func forwardLineCompliant(f model.Forward, chained bool, landingProtocol map[int
 	return f.LandingNodeID > 0 && lineMachineLandingProtocol(landingProtocol[f.LandingNodeID])
 }
 
+// pausedOnDeletedLanding (plan 451): the rule is paused (status != 1) and its
+// landing_node_id points at a landing node absent from a successful
+// LandingNodeProtocols lookup. Active rules on a missing node stay 不合规.
+func pausedOnDeletedLanding(f model.Forward, landingProtocol map[int64]string) bool {
+	if f.Status == 1 || f.LandingNodeID <= 0 {
+		return false
+	}
+	_, exists := landingProtocol[f.LandingNodeID]
+	return !exists
+}
+
 // loopbackTargetError: users must never type loopback/unspecified targets
 // (they would reach node-local services such as the landing Core API).
 // Chain rules use 127.0.0.1 only through the system-generated target.
@@ -249,7 +260,7 @@ func (h *Handler) decorateForwardChains(items []map[string]interface{}, admin bo
 	if err != nil {
 		return 0
 	}
-	protocols, _ := h.repo.LandingNodeProtocols(landingIDs)
+	protocols, protoErr := h.repo.LandingNodeProtocols(landingIDs)
 	var nonCompliant []map[string]interface{}
 	var ackable []int64
 	for _, item := range items {
@@ -267,7 +278,14 @@ func (h *Handler) decorateForwardChains(items []map[string]interface{}, admin bo
 			continue
 		}
 		item["lineMachine"] = true
-		f := model.Forward{LandingNodeID: asInt64(item["landingNodeId"], 0)}
+		f := model.Forward{LandingNodeID: asInt64(item["landingNodeId"], 0), Status: int(asInt64(item["status"], 1))}
+		// Plan 451: a paused rule whose landing node was deleted (the
+		// lifecycle removes an expired user's nodes after the grace period)
+		// is a leftover that carries no traffic — not 不合规. Only when the
+		// lookup succeeded, so a failed query keeps today's behaviour.
+		if protoErr == nil && pausedOnDeletedLanding(f, protocols) {
+			continue
+		}
 		if !forwardLineCompliant(f, chained && c.State == model.ChainStateActive, protocols) {
 			nonCompliant = append(nonCompliant, item)
 			if !chained && f.LandingNodeID <= 0 {

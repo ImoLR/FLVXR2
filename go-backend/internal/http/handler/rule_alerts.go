@@ -593,7 +593,7 @@ func (h *Handler) collectForwardRuleAlerts(out map[string]ruleAlert, subjects ma
 				Fix:    "请用户把落地地址改到大陆以外；「转发」页这条转发上有 ⚠ 提示"}
 		}
 		if lines[f.TunnelID] && !strings.EqualFold(f.Mode, "wg_path") {
-			items = append(items, map[string]interface{}{"id": f.ID, "tunnelId": f.TunnelID, "mode": f.Mode, "landingNodeId": f.LandingNodeID, "remoteAddr": f.RemoteAddr})
+			items = append(items, map[string]interface{}{"id": f.ID, "tunnelId": f.TunnelID, "mode": f.Mode, "landingNodeId": f.LandingNodeID, "remoteAddr": f.RemoteAddr, "status": f.Status})
 		}
 	}
 	if len(items) == 0 {
