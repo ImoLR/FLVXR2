@@ -38,11 +38,22 @@ Branch: `feature/3.0.27-451-line-dangling` → `maintenance/3.0.27-fork.229-line
     `TestTelegramPanelContract` (:160 「timeout waiting for bound」) FAIL — identical on untouched tag 3.0.27-fork.228
     (pre-existing). All forward / line_protocol / chain / landing contract tests PASS.
 - [x] Commit + push branch, CI Build Check green — e99850cf, CI 52805425669 (incl. PostgreSQL contract) green
-- [ ] Maintenance branch + annotated tag 3.0.27-fork.229, Images green, release assets verified
-- [ ] Prod: confirm fork.228, snapshots before (agents, subs, DDNS, 线路机不合规 set)
-- [ ] Prod backup + rollback dir pre-fork229-*, prune (keep one)
-- [ ] Swap to fork.229, checks after (version, agents, subs, DDNS, logs 15 min, 不合规 set, fw:714 resolved)
-- [ ] Memory + ledger updates, plan marked complete
+- [x] Maintenance branch + annotated tag 3.0.27-fork.229, Images green, release assets verified
+  - Tag → 05335fe2. CI 52807666531 / 52807669809 green, Images 52807673458 green (1st attempt, ~18 min). Latest, not
+    prerelease, 10 assets = fork.228 set, compose images `:3.0.27-fork.229`, PINNED_VERSION / REPO=ImoLR/FLVXR2 in
+    both scripts, gost-amd64 sha256 OK.
+- [x] Prod: confirm fork.228, snapshots before (agents, subs, DDNS, 线路机不合规 set) — .env/compose = fork.228;
+  34/36 online; 195 subs; DDNS rows + dig; admin forward/list `lineNonCompliantCount` 1, flagged {714}
+- [x] Prod backup + rollback dir pre-fork229-*, prune (keep one) — /opt/flvx-svc/rollback/pre-fork229-20261230T181717Z
+  (DB quick_check ok, images local/flvxx-*:pre-fork229-20261230T181717Z); prune removed pre-fork228 + fork.227 images
+- [x] Swap to fork.229, checks after (version, agents, subs, DDNS, logs 15 min, 不合规 set, fw:714 resolved)
+  - Swap 02:17:18–02:17:25 TW (12-31); version.json `3.0.27-fork.229-myafwxic`, backend healthy, 0 restarts.
+  - Agents 34/36 before = after = +15 min (same nodes/versions); DDNS rows + dig identical, 0 ddns alerts; subs
+    195/195 byte-identical (last_pull restored on 14); logs 15 min: 56 lines, 0 panic, 0 error.
+  - 线路机不合规: before count 1 {714} → after count 0 {}; nothing else changed (0 acked before/after).
+  - `[rule-alert] ✅ 已恢复：转发「dmit」：线路机不合规` at 02:25:19 TW (one admin TG resolve, normal path);
+    rule_alert_state id 14 fw:714:line `sent` → `cleared`. No user message, no data change.
+- [x] Memory + ledger updates, plan marked complete
 
 ## Rollback
-(filled in at release)
+`/opt/flvx-svc/rollback/pre-fork229-20261230T181717Z/rollback.sh` (→ fork.228 images; `--restore-db` not needed, no DB change).
