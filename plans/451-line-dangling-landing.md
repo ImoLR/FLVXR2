@@ -31,8 +31,13 @@ Branch: `feature/3.0.27-451-line-dangling` → `maintenance/3.0.27-fork.229-line
 - [x] Unit tests `handler/line_dangling_landing_test.go`: paused + missing → not flagged; active + missing → flagged;
   paused + existing SS node → flagged; paused hand-typed → flagged; active Reality → compliant; list count + TG
   alert collector agree; resume → flagged again. Test fails with the skip disabled (verified), passes with it.
-- [ ] Gates: go vet, handler package, contract suite (base comparison)
-- [ ] Commit + push branch, CI Build Check green
+- [x] Gates: go vet, handler package, contract suite (base comparison)
+  - go vet ./... 0. `internal/http/handler` full package: only `TestLandingRateTrackerMemoryFootprint` failed once
+    (heap delta underflow = known GC flake, fork.219 note) → 3/3 PASS alone; new tests + `TestLineComplianceAck` PASS.
+  - Contract suite (SQLite, 261 s): only `TestTelegramNoticeContract` (:183 「timeout waiting for bound alive」) +
+    `TestTelegramPanelContract` (:160 「timeout waiting for bound」) FAIL — identical on untouched tag 3.0.27-fork.228
+    (pre-existing). All forward / line_protocol / chain / landing contract tests PASS.
+- [x] Commit + push branch, CI Build Check green — e99850cf, CI 52805425669 (incl. PostgreSQL contract) green
 - [ ] Maintenance branch + annotated tag 3.0.27-fork.229, Images green, release assets verified
 - [ ] Prod: confirm fork.228, snapshots before (agents, subs, DDNS, 线路机不合规 set)
 - [ ] Prod backup + rollback dir pre-fork229-*, prune (keep one)
