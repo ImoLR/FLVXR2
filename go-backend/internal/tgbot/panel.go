@@ -98,8 +98,8 @@ const (
 // Texts (简体). Plan 419: the user-facing ones are parse_mode=HTML (icon +
 // bold title, short); the admin-side refusals stay plain.
 const (
-	TextUnbound      = "🔑 <b>还没有绑定面板账号</b>\n把管理员给你的 <b>授权码</b> 直接发过来，或者点管理员给的绑定链接。"
-	TextBadCode      = "❌ <b>授权码不对或已过期</b>\n请核对后再发，或找管理员重新要一个。"
+	TextUnbound      = "🔑 <b>还没有绑定面板账号</b>\n把 <b>授权码</b> 直接发过来（在网页面板「个人中心 → Telegram」自己生成，或找管理员要），或者点绑定链接。"
+	TextBadCode      = "❌ <b>授权码不对或已过期</b>\n请核对后再发，或在网页面板「个人中心 → Telegram」重新生成一个（也可以找管理员要）。"
 	TextTooManyTries = "⏳ <b>尝试太多</b>\n10 分钟后再试。"
 	TextCodeFormat   = "🔑 授权码是 <b>8 位字母和数字</b>，例如 <code>ABCD-2345</code>，直接发给我就行。"
 	TextTooMany      = "⏳ <b>消息太多了</b>，请稍后再发。"
@@ -109,7 +109,7 @@ const (
 	TextReadFailed   = "⚠️ <b>暂时读不到</b>，请稍后再试。"
 	TextNotifyUsage  = "🔔 用法：<code>/notify on</code> 开启 · <code>/notify off</code> 关闭 · <code>/notify</code> 查看"
 	TextSubOff       = "📎 <b>订阅功能已关闭</b>"
-	TextUnbindDone   = "✅ <b>已解除绑定</b>\n以后要用请找管理员重新要授权码。"
+	TextUnbindDone   = "✅ <b>已解除绑定</b>\n以后要用：在网页面板「个人中心 → Telegram」生成授权码发给我，或找管理员要一个。"
 	TextUnbindCancel = "↩️ <b>已取消</b>，绑定不变。"
 	// Plan 442 r2: the 💬 联系管理员 button (nothing goes to the admins).
 	TextContact = "💬 <b>联系管理员</b>\n直接在这里发消息给我（文字、图片、语音都行），我会转给管理员。\n管理员的回复也会发到这里。"

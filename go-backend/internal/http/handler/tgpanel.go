@@ -249,7 +249,7 @@ func (h *Handler) tgWebAppLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(links) == 0 {
-		response.WriteJSON(w, response.Err(tgLoginUnbound, "这个 Telegram 还没绑定面板账号，请找管理员要绑定链接"))
+		response.WriteJSON(w, response.Err(tgLoginUnbound, "这个 Telegram 还没绑定面板账号：在网页面板「个人中心 → Telegram」生成授权码发给 bot，或找管理员要绑定链接"))
 		return
 	}
 	accounts := make([]tgAccountView, 0, len(links))

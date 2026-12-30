@@ -116,7 +116,7 @@ func HelpText() string {
 
 // UnbindAskText: the /unbind confirmation.
 func UnbindAskText(accs []Account) string {
-	return "🔓 <b>解除绑定？</b>\n将解除这个 Telegram 和面板账号 " + accountNamesHTML(accs) + " 的绑定。\n<i>解除后要找管理员重新要授权码。</i>"
+	return "🔓 <b>解除绑定？</b>\n将解除这个 Telegram 和面板账号 " + accountNamesHTML(accs) + " 的绑定。\n<i>解除后可以在网页面板「个人中心 → Telegram」重新生成授权码，或找管理员要。</i>"
 }
 
 // NotifyText: the /notify answer (round 3: one line + one hint).

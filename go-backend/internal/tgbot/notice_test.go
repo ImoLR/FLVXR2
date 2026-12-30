@@ -181,7 +181,7 @@ func TestTypedCodeFormats(t *testing.T) {
 	if got := texts(r.f, 6010); len(got) != 3 || got[0] != tgbot.TextUnbound || got[1] != tgbot.TextUnbound || got[2] != tgbot.TextUnbound {
 		t.Fatalf("guide %q", got)
 	}
-	if tgbot.StripHTML(tgbot.TextUnbound) != "🔑 还没有绑定面板账号\n把管理员给你的 授权码 直接发过来，或者点管理员给的绑定链接。" {
+	if tgbot.StripHTML(tgbot.TextUnbound) != "🔑 还没有绑定面板账号\n把 授权码 直接发过来（在网页面板「个人中心 → Telegram」自己生成，或找管理员要），或者点绑定链接。" {
 		t.Fatal("guide text changed")
 	}
 	// Malformed: a format hint, not counted as a wrong try.

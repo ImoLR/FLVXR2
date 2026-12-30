@@ -182,7 +182,7 @@ func TestTelegramPanelContract(t *testing.T) {
 
 			// Login: unknown Telegram user.
 			out, _ = login(tgbot.WebAppUser{ID: 999, FirstName: "Nobody"}, 0)
-			if out.Code != 40410 || out.Msg != "这个 Telegram 还没绑定面板账号，请找管理员要绑定链接" {
+			if out.Code != 40410 || out.Msg != "这个 Telegram 还没绑定面板账号：在网页面板「个人中心 → Telegram」生成授权码发给 bot，或找管理员要绑定链接" {
 				t.Fatalf("unbound login %+v", out)
 			}
 			// One link: the password login's token.
